@@ -1,0 +1,40 @@
+name: Publish Windows full to CD R2
+on:
+  push:
+    branches: [codex/windows-r2-full-6875c72f180e]
+permissions:
+  contents: read
+jobs:
+  publish:
+    if: github.repository == 'ddkuiauou-ai/cd4'
+    runs-on: cd4-r2-win-6875c72f180e
+    concurrency:
+      group: cd-r2-mac
+      cancel-in-progress: false
+    timeout-minutes: 300
+    steps:
+      - name: Wait for the approved local Windows build
+        shell: powershell
+        run: |
+          if ($env:RUNNER_OS -ne 'Windows' -or !$env:CD4_PUBLISH_HOME) { throw 'Expected the CD Windows runner' }
+          $log = Join-Path $env:CD4_PUBLISH_HOME 'stage-rehearsal/release-builds/release-yqTyl9/report.json'
+          $deadline = [DateTime]::UtcNow.AddHours(3)
+          while (!(Test-Path -LiteralPath $log -PathType Leaf)) {
+            if ([DateTime]::UtcNow -ge $deadline) { throw 'Local build exceeded the waiting limit' }
+            Start-Sleep -Seconds 30
+          }
+          if (!(Get-Content -LiteralPath $log -Raw | ConvertFrom-Json).success) { throw 'Local Windows build failed' }
+      - name: Publish and smoke-test the CD release
+        shell: powershell
+        env:
+          R2_BUCKET_NAME: cd-static
+          R2_STATE_BUCKET_NAME: cd-static-state
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_PUBLIC_ORIGIN: ${{ vars.R2_PUBLIC_ORIGIN || 'https://cd4.craigchoi-ktnet.workers.dev' }}
+        run: |
+          $node = Join-Path $env:CD4_PUBLISH_HOME 'tools/node.exe'
+          $publish = Join-Path $env:CD4_PUBLISH_HOME 'publish-built.cjs'
+          & $node $publish 'release-yqTyl9' '079783335e857137e81b8306187419cae88caea8'
+          exit $LASTEXITCODE
