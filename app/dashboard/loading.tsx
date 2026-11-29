@@ -1,11 +1,10 @@
 import { dashboardLabel } from "@/config/site";
 import styles from "@/components/dashboard-arena.module.css";
-import pageStyles from "@/components/dashboard.module.css";
 
 export default function DashboardLoading() {
   return (
     <>
-      <header className={pageStyles.pageHeading}><h1>{dashboardLabel}</h1></header>
+      <h1 className="sr-only">{dashboardLabel}</h1>
       <p role="status" className="sr-only">대회장 데이터를 불러오는 중입니다.</p>
       <div className={styles.arena} aria-hidden="true">
         <div className={`${styles.controls} ${styles.loadingMenu}`}><span /></div>

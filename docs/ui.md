@@ -691,7 +691,6 @@ const breakpoints = {
 
 - Dashboard.tsx (Main dashboard with market overviews)
 - MarketSummary.tsx (Market indices overview)
-- MarketTrends.tsx (Trending stocks display)
 - NetworkStatus.tsx (Real-time data connection status)
 - SearchBar.tsx (Enhanced stock search component)
 - StockCard.tsx (Stock information card)

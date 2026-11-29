@@ -9,6 +9,11 @@ on:
         options:
           [status, provision, full, daily, verify, promote, resume, smoke]
         default: status
+      full_runner:
+        description: Runner for manual full builds and full candidate recovery
+        type: choice
+        options: [macos, windows]
+        default: macos
       candidate_id:
         description: Reviewed candidate for promote, or a registered full candidate for resume
         type: string
@@ -93,11 +98,14 @@ jobs:
           PENDING_MODE: ${{ steps.state.outputs.pending_mode }}
           ACTIVE_PORTABLE: ${{ steps.state.outputs.active_portable }}
           CANDIDATE_ID: ${{ inputs.candidate_id }}
+          FULL_RUNNER: ${{ inputs.full_runner }}
         run: |
           set -euo pipefail
           labels='["self-hosted","macOS","X64"]'
           if [[ "$MODE" = daily || "$MODE" = status || "$MODE" = smoke || ( "$MODE" = resume && -z "$CANDIDATE_ID" && ( "$PENDING_MODE" = daily || ( -z "$PENDING_MODE" && "$ACTIVE_PORTABLE" = true ) ) ) ]]; then
             labels='"ubuntu-latest"'
+          elif [[ "$FULL_RUNNER" = windows && ( "$MODE" = full || ( "$MODE" = resume && ( "$PENDING_MODE" = full || ( -z "$PENDING_MODE" && -n "$CANDIDATE_ID" ) ) ) ) ]]; then
+            labels='["cd4-r2-windows"]'
           fi
           printf 'labels=%s\n' "$labels" >> "$GITHUB_OUTPUT"
 
@@ -106,7 +114,7 @@ jobs:
     if: needs.route.outputs.mode != ''
     runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
     concurrency:
-      # Mac runner availability must not queue the hosted jobs. R2's
+      # Self-hosted full jobs share a queue apart from the hosted jobs. R2's
       # conditional current.json update still chooses a single pending writer.
       group: ${{ needs.route.outputs.mode == 'status' && 'cd-r2-status' || needs.route.outputs.mode == 'smoke' && 'cd-r2-smoke' || needs.route.outputs.runner == '"ubuntu-latest"' && 'cd-r2-hosted' || 'cd-r2-mac' }}
       cancel-in-progress: false
@@ -116,7 +124,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       NODE_OPTIONS: ${{ needs.route.outputs.runner == '"ubuntu-latest"' && '--max-old-space-size=3072' || '--max-old-space-size=12288' }}
 
-      # Mac 기본값은 ~/.local/state/cd4-r2다. 호스팅 러너는 RUNNER_TEMP를 사용한다.
+      # Mac과 Ubuntu는 아래 기본 경로를 쓰고 Windows는 러너의 전용 경로를 받는다.
       STATIC_RELEASE_HOME: ""
 
       # 사이트 파일과 비공개 배포 기록을 저장할 R2 버킷
@@ -130,7 +138,7 @@ jobs:
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
 
-      # 두 러너가 같은 인증서를 검증한다. TLS 전용 주소가 있으면 기본 주소를 대신한다.
+      # 러너는 같은 인증서를 검증한다. TLS 전용 주소가 있으면 기본 주소를 대신한다.
       POSTGRES_HOST: ${{ secrets.POSTGRES_TLS_HOST || secrets.POSTGRES_HOST }}
       POSTGRES_PORT: ${{ secrets.POSTGRES_TLS_PORT || secrets.POSTGRES_PORT }}
       POSTGRES_TLS_CA: ${{ vars.POSTGRES_TLS_CA }}
@@ -139,13 +147,49 @@ jobs:
       POSTGRES_DB: ${{ secrets.POSTGRES_DB }}
 
     steps:
+      - name: Set up dedicated Windows release paths
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $homeDir = $env:CD4_WINDOWS_RELEASE_HOME
+          $tools = $env:CD4_WINDOWS_TOOLS
+          foreach ($dir in $homeDir,$tools) {
+            if ($dir -notmatch '^[a-zA-Z]:[\\/]' -or $dir -match '[\r\n]') {
+              throw 'Set CD4_WINDOWS_RELEASE_HOME and CD4_WINDOWS_TOOLS to absolute local paths'
+            }
+          }
+          $rsyncDir = Join-Path $tools 'cwrsync/bin'
+          if (!(Test-Path -LiteralPath (Join-Path $tools 'pnpm.exe') -PathType Leaf) -or
+              !(Test-Path -LiteralPath (Join-Path $rsyncDir 'rsync.exe') -PathType Leaf)) {
+            throw 'Install the pinned pnpm executable and cwRsync in CD4_WINDOWS_TOOLS'
+          }
+          $store = Join-Path (Split-Path -Parent $tools) 'pnpm-store'
+          $utf8 = [System.Text.UTF8Encoding]::new($false)
+          [IO.File]::AppendAllLines($env:GITHUB_PATH, [string[]]@($tools, $rsyncDir), $utf8)
+          [IO.File]::AppendAllLines($env:GITHUB_ENV, [string[]]@(
+            "STATIC_RELEASE_HOME=$homeDir"
+            "npm_config_store_dir=$store"
+            'GIT_CONFIG_COUNT=1'
+            'GIT_CONFIG_KEY_0=core.autocrlf'
+            'GIT_CONFIG_VALUE_0=false'
+          ), $utf8)
+
       - name: Checkout trusted branch
         uses: actions/checkout@v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Normalize the Windows checkout
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          git checkout-index --force --all
+          exit $LASTEXITCODE
+
       - name: Setup pnpm
+        if: runner.os != 'Windows'
         uses: pnpm/action-setup@v6.1.1
 
       - name: Detect native Node architecture on Mac
@@ -161,7 +205,7 @@ jobs:
         uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+          cache: ${{ runner.os != 'Windows' && 'pnpm' || '' }}
           architecture: ${{ steps.native.outputs.arch }}
 
       - name: Set dedicated release directory
@@ -209,7 +253,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ ! "$RELEASE_COMMIT" =~ ^[0-9a-f]{40}$ || "$PORTABLE" != true ]]; then
-            echo 'Run a full release on the Mac to publish the daily baseline.' >&2
+            echo 'Run a full release to publish the daily baseline.' >&2
             exit 1
           fi
           git merge-base --is-ancestor "$RELEASE_COMMIT" origin/main
@@ -222,6 +266,7 @@ jobs:
           fi
 
       - name: Build, verify or promote the release
+        if: runner.os != 'Windows'
         shell: bash
         env:
           MODE: ${{ needs.route.outputs.mode }}
@@ -235,6 +280,24 @@ jobs:
             args+=(--candidate-id "$CANDIDATE_ID")
           fi
           node scripts/deploy-static-r2.cjs "${args[@]}"
+
+      - name: Build or resume the full release on Windows
+        if: runner.os == 'Windows'
+        shell: powershell
+        env:
+          MODE: ${{ needs.route.outputs.mode }}
+          STATIC_RELEASE_POSTGRES_TLS: verify-full
+          CANDIDATE_ID: ${{ inputs.candidate_id }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:MODE -notin 'full','resume') { throw 'Expected a full release or full recovery' }
+          $releaseArgs = @('--mode', $env:MODE)
+          if ($env:MODE -eq 'resume' -and $env:CANDIDATE_ID) {
+            if ($env:CANDIDATE_ID -cnotmatch '^[0-9a-f]{64}$') { throw 'Invalid candidate ID' }
+            $releaseArgs += @('--candidate-id', $env:CANDIDATE_ID)
+          }
+          node scripts/deploy-static-r2.cjs @releaseArgs
+          exit $LASTEXITCODE
 
       - name: Inspect registered full candidates
         if: needs.route.outputs.mode == 'status'

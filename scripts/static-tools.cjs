@@ -14,6 +14,13 @@ const OUT = path.join(ROOT, 'out');
 const WORKSPACE = path.join(STAGE, 'workspace');
 const MARKER = '_static-build.json';
 
+function linkPrivateInput(source, target, type) {
+  if (process.platform !== 'win32') return fs.symlinkSync(source, target, type);
+  const directory = type === 'dir' || (type === undefined && fs.statSync(source).isDirectory());
+  if (directory) return fs.symlinkSync(source, target, 'junction');
+  return fs.linkSync(source, target);
+}
+
 function relativeFile(value) {
   if (typeof value !== 'string' || !value || value.includes('\\') || value.includes('\0')
     || path.posix.isAbsolute(value) || value.split('/').some(part => part === '..' || part === '.')) {
@@ -248,6 +255,6 @@ function runtimeInfo({ enforce = false } = {}) {
     cpuCount: os.availableParallelism(), totalMemoryBytes: os.totalmem() };
 }
 
-module.exports = { ROOT, STAGE, OUT, WORKSPACE, MARKER, relativeFile, routePath, outputFileForRoute, readJson, writeJson, directoryUsage,
+module.exports = { ROOT, STAGE, OUT, WORKSPACE, MARKER, linkPrivateInput, relativeFile, routePath, outputFileForRoute, readJson, writeJson, directoryUsage,
   readManifest, filesBelow, sha256, familyForRoute, measureOutput, freeBytes, diskPreflight, diskProjection,
   sourceFingerprint, sourceFingerprintPaths, runtimeInfo };

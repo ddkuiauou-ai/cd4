@@ -43,6 +43,21 @@ function linkFile(source, target) {
   }
 }
 
+async function moveExport(source, destination) {
+  const deadline = Date.now() + 60_000;
+  for (;;) {
+    try {
+      await fs.promises.rename(source, destination);
+      return;
+    } catch (error) {
+      if (process.platform !== 'win32' || !['EPERM', 'EACCES', 'EBUSY'].includes(error.code)
+        || fs.existsSync(destination) || Date.now() >= deadline) throw error;
+      // A just-closed export can still have open handles on Windows.
+      await sleep(500);
+    }
+  }
+}
+
 function rankingObjects(input) {
   const assets = new Set();
   const unavailable = new Set();
@@ -265,7 +280,7 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
         }
       } else {
         report.stages.push(await runNodeStage(name, buildArgs, { cwd: workspace, env: envNext, reportDirectory: run, reserveBytes }));
-        fs.renameSync(exported, output);
+        await moveExport(exported, output);
         // The export is self-contained. Keep the compiler cache for subsequent builds.
         fs.rmSync(path.join(workspace, '.next', 'server'), { recursive: true, force: true });
       }
@@ -295,7 +310,7 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
       catch (error) {
         if (error.code !== 'IMMUTABLE_OBJECT_COLLISION' || !error.key.startsWith('_next/static/')) throw error;
         if (portable) return finishPrepare({ requiresFull: true, reason: 'incompatible-compiler-output', key: error.key });
-        fs.renameSync(output, path.join(run, 'incompatible-out'));
+        await moveExport(output, path.join(run, 'incompatible-out'));
         envNext.STATIC_RELEASE_PARAMS = '';
         envNext.STATIC_RELEASE_BUILD_ID = createHash('sha256').update(`${sourceCode}:${error.key}:${error.digest}`).digest('hex');
         candidateState.buildId = envNext.STATIC_RELEASE_BUILD_ID;
@@ -347,4 +362,4 @@ if (require.main === module) {
   })); }).catch(error => { console.error(error.message); process.exitCode = 1; });
 }
 
-module.exports = { buildRelease, assembleCandidate };
+module.exports = { buildRelease, assembleCandidate, moveExport };

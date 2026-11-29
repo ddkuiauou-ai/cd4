@@ -2,8 +2,8 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import * as schema from "@/db/schema-postgres";
-import { compareBusinessValues } from "@/lib/business-analysis";
-import { arenaEntry, arenaMetrics, arenaTodayRowLimit, historicalRepresentative, scoreArena, type ArenaEntry, type ArenaHistory, type ArenaRankings } from "@/lib/dashboard-arena";
+import { arenaClosing, arenaEntry, arenaFinancialMetrics, arenaHistoricalWindow, arenaMetrics, arenaPastRankLimit, arenaTodayRowLimit, historicalRepresentative, historicalTopGroups, scoreArena,
+  type ArenaEntry, type ArenaHistory, type ArenaRankings, type HistoricalCandidate } from "@/lib/dashboard-arena";
 import { securityPath } from "@/lib/entity-paths";
 import { createRankingRows, type RankingMetric } from "@/lib/ranking-view";
 import { getStaticRankingManifest, isStaticBuild, readStaticJson, staticInputDirectory } from "@/lib/static-build/server";
@@ -14,19 +14,10 @@ import { currentRankFilter, readPublication, readSnapshot, securityRankPublicati
 export const ARENA_HISTORY_FILE = "data/dashboard-arena-history.json";
 export type ArenaHistoricalSnapshot = { anchor: string; leaders: ArenaHistory };
 
-const financialMetrics = ["per", "pbr", "eps", "bps", "dps", "div"] as const;
 const exchanges = ["KOSPI", "KOSDAQ"];
 
-function historicalWindow(anchor: string) {
-  const [year, month, day] = anchor.split("-").map(Number);
-  const cutoff = new Date(Date.UTC(year - 1, month - 1, Math.min(day, new Date(Date.UTC(year - 1, month, 0)).getUTCDate())));
-  const start = new Date(cutoff);
-  start.setUTCDate(start.getUTCDate() - 14);
-  return [start, cutoff].map(date => new Date(`${date.toISOString().slice(0, 10)}T00:00:00+09:00`));
-}
-
 export async function readArenaHistory(tx: ReadDatabase, anchor: string): Promise<ArenaHistoricalSnapshot> {
-  const [start, cutoff] = historicalWindow(anchor);
+  const [start, cutoff] = arenaHistoricalWindow(anchor).map(day => new Date(`${day}T00:00:00+09:00`));
   const financial = schema.bppedd;
   const capitalization = schema.marketcap;
   const stock = schema.security;
@@ -40,19 +31,11 @@ export async function readArenaHistory(tx: ReadDatabase, anchor: string): Promis
 
   const codes = await readRouteCodes(tx);
   const leaders: ArenaHistory = {};
-  function save(metric: RankingMetric, date: Date, candidates: {
-    id: string; name: string; ticker: string; type: string | null; value: string | null; observedMarketcap: string | null;
-  }[]) {
-    const direction = metric === "per" || metric === "pbr" ? 1 : -1;
-    const valid = candidates.filter(row => {
-      const sign = compareBusinessValues(row.value, 0);
-      return sign != null && (direction === -1 || sign > 0);
-    }).sort((a, b) => direction * compareBusinessValues(a.value, b.value)! || a.id.localeCompare(b.id));
-    if (!valid.length) return;
-    const tied = valid.filter(row => compareBusinessValues(row.value, valid[0].value) === 0);
-    const unique = new Map(tied.map(row => [row.id, row]));
-    leaders[metric] = { date: businessDate(date)!, entries: [...unique.values()]
-      .map(row => ({ ...row, rank: 1, href: securityPath({ securityId: row.id, routeCode: codes.get(row.id) ?? null }, metric) })) };
+  function save(metric: RankingMetric, date: Date, candidates: HistoricalCandidate[]) {
+    const entries = historicalTopGroups(metric, candidates);
+    if (!entries.length) return;
+    leaders[metric] = { date: businessDate(date)!, entries: entries
+      .map(row => ({ ...row, href: securityPath({ securityId: row.id, routeCode: codes.get(row.id) ?? null }, metric) })) };
   }
   if (financialDay) {
     const rows = await tx.select({ id: stock.securityId, ticker: financial.ticker, type: stock.type,
@@ -65,7 +48,7 @@ export async function readArenaHistory(tx: ReadDatabase, anchor: string): Promis
       .leftJoin(capitalization, and(eq(capitalization.date, financial.date), eq(capitalization.exchange, financial.exchange),
         eq(capitalization.ticker, financial.ticker))).where(and(
       eq(financial.date, financialDay.date), inArray(financial.exchange, exchanges)));
-    for (const metric of financialMetrics) save(metric, financialDay.date, rows.map(({ id, ticker, name, type, observedMarketcap, ...values }) => ({
+    for (const metric of arenaFinancialMetrics) save(metric, financialDay.date, rows.map(({ id, ticker, name, type, observedMarketcap, ...values }) => ({
       id, ticker, name, type, observedMarketcap, value: values[metric],
     })));
   }
@@ -84,13 +67,22 @@ function assemble(rankings: ArenaRankings, history: ArenaHistory, anchor: string
   const score = scoreArena(rankings, anchor);
   const past = arenaMetrics.map(metric => {
     const records = history[metric];
-    const representative = historicalRepresentative(records?.entries ?? []);
-    const current = representative ? rankings[metric].rows.find(row => row.id === representative.id) ?? null : null;
-    return { metric, date: records?.date ?? null, currentDate: rankings[metric].date, tiedCount: records?.entries.length ?? 0,
-      row: representative ? { ...representative, current } : null };
+    const groups = Map.groupBy((records?.entries ?? []).filter(row => row.rank >= 1 && row.rank <= arenaPastRankLimit), row => row.rank);
+    const rows = [...groups.keys()].sort((a, b) => a - b).flatMap(rank => {
+      const group = groups.get(rank)!;
+      const representative = historicalRepresentative(group);
+      return representative ? [{ ...representative, tiedCount: group.length,
+        current: rankings[metric].rows.find(row => row.id === representative.id) ?? null }] : [];
+    });
+    return { metric, date: records?.date ?? null, currentDate: rankings[metric].date, rows };
   });
   const today = arenaMetrics.map(metric => ({ metric, date: rankings[metric].date, rows: rankings[metric].rows.slice(0, arenaTodayRowLimit) }));
   return { today, past, score };
+}
+
+function closingPopulation(rankings: ArenaRankings, anchor: string) {
+  const { date, rows } = rankings.marketcap;
+  return date === anchor ? rows.filter(row => row.type === "보통주") : [];
 }
 
 function readFrozenArena(anchor: string) {
@@ -104,7 +96,8 @@ function readFrozenArena(anchor: string) {
   })) as ArenaRankings;
   const history = existsSync(path.join(staticInputDirectory(), ARENA_HISTORY_FILE))
     ? readStaticJson<ArenaHistoricalSnapshot>(ARENA_HISTORY_FILE) : null;
-  return assemble(rankings, history?.anchor === anchor ? history.leaders : {}, anchor);
+  return { ...assemble(rankings, history?.anchor === anchor ? history.leaders : {}, anchor),
+    closing: arenaClosing(closingPopulation(rankings, anchor), anchor) };
 }
 
 export async function getDashboardArena(anchor: string) {
@@ -133,7 +126,9 @@ export async function getDashboardArena(anchor: string) {
       if (date && candidates.length) dates.set(date, [...(dates.get(date) ?? []), ...candidates]);
     }
     for (const { date, rows } of result.today) addQuotes(date, rows);
-    for (const { currentDate, row } of result.past) if (row?.current) addQuotes(currentDate, [row.current]);
+    for (const { currentDate, rows } of result.past) {
+      addQuotes(currentDate, rows.flatMap(row => row.current ? [row.current] : []));
+    }
     addQuotes(anchor, result.score.scores.map(score => score.entry));
     for (const [date, candidates] of dates) {
       const prices = await readRecentPrices(tx, candidates.map(entry => entry.id), 1, date);
@@ -142,6 +137,14 @@ export async function getDashboardArena(anchor: string) {
         if (quote) entry.quote = { close: quote.close, rate: quote.rate, priceDate: quote.date, volume: quote.volume };
       }
     }
-    return result;
+    const closing = closingPopulation(rankings, anchor);
+    const price = schema.price;
+    const closingPrices = closing.length ? await tx.select({ id: price.securityId, rate: price.rate,
+      close: sql<string>`${price.close}::text`, volume: sql<string>`${price.volume}::text`,
+    }).from(price).innerJoin(stock, and(eq(stock.securityId, price.securityId), eq(stock.exchange, price.exchange),
+      eq(stock.ticker, price.ticker))).where(and(eq(price.date, new Date(`${anchor}T00:00:00+09:00`)),
+      inArray(price.exchange, exchanges), eq(stock.type, "보통주"))) : [];
+    const quotes = new Map(closingPrices.map(({ id, ...quote }) => [id, { ...quote, priceDate: anchor }]));
+    return { ...result, closing: arenaClosing(closing.map(entry => ({ ...entry, quote: quotes.get(entry.id) })), anchor) };
   });
 }

@@ -146,11 +146,6 @@ export function exactRankingValue(metric: RankingMetric, value: RankingAmount): 
   return value == null ? "지표 정보 없음" : `${formatBusinessValue(value)}${RANKING_METRICS[metric].unit}`;
 }
 
-export function getPriceDateRange(rows: readonly RankingRow[]): string | null {
-  const dates = rows.flatMap(row => row.priceDate ? [row.priceDate] : []).sort();
-  return !dates.length ? null : dates[0] === dates.at(-1) ? dates[0] : `${dates[0]}–${dates.at(-1)}`;
-}
-
 export function compareVolumes(a: RankingAmount, b: RankingAmount): number {
   const parse = (value: RankingAmount) => value == null || !/^\d+$/.test(String(value)) ? null : BigInt(value);
   const left = parse(a), right = parse(b);

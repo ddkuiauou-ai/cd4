@@ -6,6 +6,7 @@
 
 - 개발 절차는 [작업 안내](development-guidelines.md), 실행 환경과 명령은 [검증 규칙](rules/verification.md)을 따른다.
 - 제품 범위는 [PRODUCT](../PRODUCT.md), 승인된 화면은 [DESIGN](../DESIGN.md), 화면별 적용 범위는 [brief 색인](../.impeccable/implementation-brief.md)에서 확인한다.
+- 대회장은 [장면별 데이터와 검수 기준](../.impeccable/surfaces/app-dashboard-page-tsx.md)에서 현행 전광판과 랭킹으로 이어지는 범위를 확인한다.
 - 기업·종목 상세는 [화면별 순서·다운로드 범위](../.impeccable/surfaces/components-detail-surface-tsx.md#화면별-기본-펼침)를 먼저 보고, 작업할 영역의 [시가총액](../DESIGN.md#시가총액-상세)·[재무와 배당](../DESIGN.md#재무배당-지표-상세)·[연도별 기록](../DESIGN.md#연도별-기록) 표현을 확인한다.
 - 실패 사례와 최종 기준은 [Learnings](learnings.md)에서 찾는다. 결정이 바뀌면 해당 기준 문서와 이를 가리키는 링크를 맞추고, 이전 결정·검증 결과는 날짜별 기록에 보존한다.
 - `.impeccable/design.json`은 DESIGN의 토큰을 보완하는 도구용 예시다. 화면 동작은 DESIGN·화면별 brief와 실제 구현에서 확인한다. `.impeccable/preview/`의 시안, `.impeccable/mocks/`와 검토 폴더의 이전 결과, `.next/`의 로컬 캡처는 검토 당시의 자료다. `out/`과 `.static-build/`는 생성 당시의 소스와 동결 자료를 보여준다.
@@ -18,6 +19,7 @@
 | [상장기·이벤트 계약](security-lifecycle-contract-2026-10-13.md) | 코드별 식별자·상장기·이벤트·기간 선택; 이전 식별자 전제를 대체 |
 | [PostgreSQL 안내](postgresql.md) | 연결 우선순위·격리 검사·설치 이력; 실행 전에 현행 SQL/journal과 대조 |
 | [정적 빌드와 R2 배포](static-export.md#r2-운영) | 운영 모드·러너 선택, 복구·공개 검사, HTML·공유 JSON/CSV와 로컬 미리보기 |
+| [Windows GitHub 러너 전 종목 후보](windows-full-runner.md) | 이 PC의 1회용 러너 설정, 전체 빌드 실행, 후보와 로그 검증 |
 | [업무 스키마 변경 계획](cd-business-schema-web-plan-2026-10-07.md) | 기존 테이블과 공개 헤더를 선택한 당시 설계 근거 |
 
 CD는 업무 스키마·DTO·조회·표시와 선택 기간 분석을 담당한다.
@@ -32,6 +34,7 @@ tem은 별도 프로젝트에서 수집·정정·공식 계산·검증·공개�
 
 | 기록 | 확인 범위 |
 | --- | --- |
+| [2026-11-30 대회장 작업 정리](archive/dashboard-session-2026-11-30.md) | 기록실 제거, 전광판 재생·데이터 기준, 검증 범위 |
 | [2026-11-28 R2 전체 배포와 독립 검증](archive/r2-release-2026-11-28.md) | Mac 운영 배포·공개 삼성전자 PER와 전체 CSV, GitHub Ubuntu의 7일 전체 + 8일 데일리 대조 |
 | [2026-11-24 대회장·랭킹·상세 작업 정리](archive/ui-session-2026-11-24.md) | 적용 화면의 소스와 기준, 대체된 시안과 로컬 보관 위치 |
 | [2026-11-20까지의 Learnings 검증 발췌](archive/learning-evidence-2026-11-20.md) | 최근 기록·랭킹·빌드 환경·상장기·검색의 당시 측정과 표본 범위 |

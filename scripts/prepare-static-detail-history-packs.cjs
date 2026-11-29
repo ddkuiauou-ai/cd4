@@ -2,6 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { gunzipSync } = require('node:zlib');
 const { createStaticAssetWriter } = require('./static-asset-writer.cjs');
+const { linkPrivateInput } = require('./static-tools.cjs');
 
 const INDEX = 'history-packs.json';
 const SOURCES = 'history-sources.json';
@@ -120,7 +121,7 @@ function augmentDetailHistoryPacks({ input, output, previous }) {
   for (const name of fs.readdirSync(input)) {
     if (['manifest.json', 'assets', INDEX].includes(name)) continue;
     const file = path.join(input, name);
-    fs.symlinkSync(fs.realpathSync(file), path.join(output, name));
+    linkPrivateInput(fs.realpathSync(file), path.join(output, name));
   }
   const assets = new Map();
   function linkAsset(entry, source) {

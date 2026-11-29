@@ -71,7 +71,8 @@ async function getDescriptor(client, config, id) {
   if (!valid(digest, id)) throw new Error('Invalid candidate ID');
   const entry = await client.getJson(config.stateBucket, reviewKey(id), { forUpdate: false });
   if (!entry || entry.value.version !== 1 || jsonHash(entry.value) !== id || !valid(runName, entry.value.run)
-    || !valid(commitHash, entry.value.commit) || !valid(daySyntax, entry.value.day)) {
+    || !valid(commitHash, entry.value.commit) || !valid(daySyntax, entry.value.day)
+    || (entry.value.runnerPlatform !== undefined && (entry.value.mode !== 'full' || entry.value.runnerPlatform !== 'win32'))) {
     throw new Error('Invalid or missing release candidate');
   }
   if (jsonHash(entry.value.inventory) !== entry.value.releaseId) throw new Error('R2 release inventory digest mismatch');
@@ -266,7 +267,10 @@ async function checkPortableRecovery(client, config, id, descriptor, source, sta
 }
 
 async function verifyFullRecovery({ client, config, descriptor, id, current, store, scratch, fingerprint, platform }) {
-  if (platform !== 'darwin') throw new Error('A registered full candidate requires its owning Mac runner');
+  const ownerPlatform = descriptor.runnerPlatform ?? 'darwin';
+  if (platform !== ownerPlatform) {
+    throw new Error(`A registered full candidate requires its owning ${ownerPlatform === 'win32' ? 'Windows' : 'Mac'} runner`);
+  }
   if (!fs.lstatSync(RUNS, { throwIfNoEntry: false })?.isDirectory()) {
     throw new Error('Owning runner is missing its full candidate storage');
   }
@@ -451,7 +455,8 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
       const operations = mode === 'daily' ? plan.operations : fullOperations(plan);
       descriptor = { version: 1, mode, run: path.basename(report.run), base, baseCandidateId: entry.value.current?.candidateId ?? null,
         releaseId: plan.releaseId, commit,
-        day: report.day, inventory: plan.inventory, operations };
+        day: report.day, inventory: plan.inventory, operations,
+        ...(mode === 'full' && platform === 'win32' && { runnerPlatform: platform }) };
       if (mode === 'daily' && !operations.length) return { mode, releaseId: base, ...plannedCounts([]) };
       if (report.state) {
         descriptor.portable = await archiveSource({ client, state: report.state, run: descriptor.run, temporary: scratch(),
@@ -467,6 +472,9 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
     }
     if (descriptor.base !== base || descriptor.baseCandidateId !== (entry.value.current?.candidateId ?? null)) {
       throw new Error('Review candidate base is stale; build another candidate');
+    }
+    if (descriptor.runnerPlatform === 'win32' && platform !== 'win32') {
+      throw new Error('A registered full candidate requires its owning Windows runner');
     }
     if (targetedResume && !entry.value.pending) {
       await verifyFullRecovery({ client, config, descriptor, id, current, store, scratch, fingerprint, platform });

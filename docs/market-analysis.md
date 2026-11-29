@@ -86,7 +86,6 @@ The technical analysis results are visualized in various components:
 
 - **StockChart**: Displays price movements with technical overlays
 - **StockInfo**: Shows summarized technical signals
-- **MarketTrends**: Uses technical signals for trend identification
 
 ## Usage Example
 

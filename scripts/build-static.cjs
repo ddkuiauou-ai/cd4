@@ -1,7 +1,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
-const { ROOT, STAGE, OUT, WORKSPACE, MARKER, readJson, readManifest, writeJson, freeBytes, diskPreflight, sourceFingerprint, runtimeInfo } = require('./static-tools.cjs');
+const { ROOT, STAGE, OUT, WORKSPACE, MARKER, readJson, readManifest, writeJson, freeBytes, diskPreflight, sourceFingerprint, runtimeInfo,
+  linkPrivateInput } = require('./static-tools.cjs');
 const { finalize } = require('./finalize-static.cjs');
 const { verifyStatic } = require('./verify-static.cjs');
 
@@ -103,8 +104,16 @@ function syncWorkspace({ projectRoot = ROOT, workspace = WORKSPACE, mirrorDepend
   fs.mkdirSync(workspace, { recursive: true });
   if (fs.lstatSync(workspace).isSymbolicLink()) throw new Error('Static workspace cannot be a symbolic link');
   const exclusions = ['.git', 'node_modules', '.next', '.next-static', '.static-build', 'out', '.env*', '.pnpm-store', '.impeccable', '.kilo', '.vercel', '.aws', '.codex', '.agents'];
+  const windows = process.platform === 'win32';
+  const rsyncFlags = windows ? ['-a', '--no-owner', '--no-group', '--no-perms'] : ['-a'];
+  const rsyncPath = directory => {
+    if (!windows) return `${directory}/`;
+    if (!/^[a-z]:[\\/]/i.test(directory)) throw new Error('cwRsync requires a local drive path');
+    return directory.replace(/^([a-z]):[\\/]/i, (_, drive) => `/cygdrive/${drive.toLowerCase()}/`).replaceAll('\\', '/') + '/';
+  };
   // Excluded compiler/output directories survive --delete; source files mirror the current checkout.
-  const result = spawnSync('rsync', ['-a', '--checksum', '--delete', ...exclusions.map(name => `--exclude=/${name}`), `${projectRoot}/`, `${workspace}/`], { encoding: 'utf8' });
+  const result = spawnSync('rsync', [...rsyncFlags, '--checksum', '--delete', ...exclusions.map(name => `--exclude=/${name}`),
+    rsyncPath(projectRoot), rsyncPath(workspace)], { encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`Could not copy the static build workspace: ${result.stderr || result.error?.message || result.status}`);
   const dependencyLink = path.join(workspace, 'node_modules');
   const dependencies = fs.realpathSync(path.join(projectRoot, 'node_modules'));
@@ -118,10 +127,13 @@ function syncWorkspace({ projectRoot = ROOT, workspace = WORKSPACE, mirrorDepend
     if (existing?.isSymbolicLink()) fs.unlinkSync(dependencyLink);
     else if (existing && !existing.isDirectory()) throw new Error('Static workspace has an unexpected node_modules path');
     fs.mkdirSync(dependencyLink, { recursive: true });
-    const mirror = spawnSync('rsync', ['-a', '--delete', `--link-dest=${dependencies}`, `${dependencies}/`, `${dependencyLink}/`],
-      { encoding: 'utf8' });
+    // Windows pnpm uses junctions. Install from the checkout's populated store
+    // so the compiler has its own dependency tree and relative module paths.
+    const mirror = windows
+      ? spawnSync('pnpm.exe', ['install', '--offline', '--prod=false', '--frozen-lockfile'], { cwd: workspace, encoding: 'utf8' })
+      : spawnSync('rsync', ['-a', '--delete', `--link-dest=${dependencies}`, `${dependencies}/`, `${dependencyLink}/`], { encoding: 'utf8' });
     if (mirror.status !== 0) throw new Error(`Could not mirror static build dependencies: ${mirror.stderr || mirror.error?.message || mirror.status}`);
-  } else if (!existing) fs.symlinkSync(path.join(projectRoot, 'node_modules'), dependencyLink, 'dir');
+  } else if (!existing) linkPrivateInput(path.join(projectRoot, 'node_modules'), dependencyLink, 'dir');
   else if (!existing.isSymbolicLink()) throw new Error('Static workspace has an unexpected node_modules path');
   return { name: 'workspace-copy', seconds: (performance.now() - started) / 1000, directory: workspace,
     compilerDirectory: path.join(workspace, '.next'), exportDirectory: path.join(workspace, 'out') };

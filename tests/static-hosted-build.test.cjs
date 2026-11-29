@@ -5,7 +5,7 @@ const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { gunzipSync } = require('node:zlib');
 const { test } = require('node:test');
-const { assembleCandidate } = require('../scripts/build-static-release.cjs');
+const { assembleCandidate, moveExport } = require('../scripts/build-static-release.cjs');
 const { hostedBatchHtmlBytes, hostedRenderBatches, mergeHostedExport } = require('../scripts/static-hosted-build.cjs');
 const { planRelease, publishRelease, readRelease } = require('../scripts/static-release-store.cjs');
 
@@ -108,10 +108,12 @@ test('export waves bound previous HTML estimates and reject differing shared bun
   const chunk = '_next/static/chunks/release.js';
   write(exported, 'per/1/index.html', 'First');
   write(exported, 'per/1/__next._full.txt', 'RSC');
+  write(exported, 'per/1/__next.security/$d$secCode/per/__PAGE__.txt', 'nested RSC');
   write(exported, chunk, 'unchanged');
   mergeHostedExport({ exported, output });
   assert.ok(!fs.existsSync(exported));
   assert.ok(!fs.existsSync(path.join(output, 'per/1/__next._full.txt')));
+  assert.ok(!fs.existsSync(path.join(output, 'per/1/__next.security/$d$secCode/per/__PAGE__.txt')));
   write(exported, 'per/2/index.html', 'Second');
   write(exported, chunk, 'unchanged');
   mergeHostedExport({ exported, output });
@@ -119,6 +121,28 @@ test('export waves bound previous HTML estimates and reject differing shared bun
   assert.equal(fs.readFileSync(path.join(output, 'per/2/index.html'), 'utf8'), 'Second');
   write(exported, chunk, 'different');
   assert.throws(() => mergeHostedExport({ exported, output }), /disagree on shared output/);
+});
+
+test('Windows retries a transient lock while moving the Next export', async t => {
+  const root = scratch(t);
+  const source = path.join(root, 'export');
+  const destination = path.join(root, 'candidate');
+  write(source, 'index.html', 'Full output');
+  const rename = fs.promises.rename;
+  let attempts = 0;
+  t.mock.method(fs.promises, 'rename', async (from, to) => {
+    attempts += 1;
+    if (attempts === 1) throw Object.assign(new Error('Export handle is still open'), { code: 'EPERM' });
+    return rename(from, to);
+  });
+  if (process.platform !== 'win32') {
+    await assert.rejects(moveExport(source, destination), { code: 'EPERM' });
+    assert.equal(attempts, 1);
+    return;
+  }
+  await moveExport(source, destination);
+  assert.equal(attempts, 2);
+  assert.equal(fs.readFileSync(path.join(destination, 'index.html'), 'utf8'), 'Full output');
 });
 
 test('year rollover compresses candidate HTML while preserving its public body, dependencies and headers', t => {

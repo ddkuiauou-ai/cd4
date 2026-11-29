@@ -1,10 +1,13 @@
 import { compareBusinessValues } from "./business-analysis";
 import { compareVolumes, type RankingAmount, type RankingMetric, type RankingRow } from "./ranking-view";
 
-export const arenaMetrics = ["marketcap", "per", "pbr", "eps", "bps", "dps", "div"] as const;
-export const arenaTodayRounds = 3;
+export const arenaFinancialMetrics = ["per", "pbr", "eps", "bps", "dps", "div"] as const;
+export const arenaMetrics = ["marketcap", ...arenaFinancialMetrics] as const;
 export const arenaTodayWindowSize = 3;
-export const arenaTodayRowLimit = arenaTodayRounds + arenaTodayWindowSize - 1;
+export const arenaTodayRowLimit = 30;
+export const arenaPastRankLimit = 4;
+const arenaOverallRankLimit = 30;
+const arenaClosingRankLimit = 30;
 export const arenaDivisions = [
   { label: "이익", metric: "per", source: "eps" },
   { label: "자산", metric: "pbr", source: "bps" },
@@ -13,10 +16,44 @@ export const arenaDivisions = [
 
 export type ArenaQuote = Pick<RankingRow, "close" | "rate" | "priceDate" | "volume">;
 export type ArenaEntry = { id: string; name: string; href: string | null; rank: number; value: RankingAmount; type: string | null; quote?: ArenaQuote };
-export type ArenaRanking = { date: string | null; rows: ArenaEntry[] };
+type ArenaRanking = { date: string | null; rows: ArenaEntry[] };
 export type ArenaRankings = Record<RankingMetric, ArenaRanking>;
 type HistoricalEntry = ArenaEntry & { observedMarketcap?: string | null; ticker?: string };
 export type ArenaHistory = Partial<Record<RankingMetric, { date: string; entries: HistoricalEntry[] }>>;
+export type HistoricalCandidate = Omit<ArenaEntry, "rank" | "href" | "quote"> & { ticker: string; observedMarketcap: string | null };
+
+/** Calendar bounds shared by the live query and frozen archive. */
+export function arenaHistoricalWindow(anchor: string): [start: string, cutoff: string] {
+  const [year, month, day] = anchor.split("-").map(Number);
+  const previousYear = year - 1;
+  const lastDay = new Date(Date.UTC(previousYear, month, 0)).getUTCDate();
+  const cutoff = new Date(Date.UTC(previousYear, month - 1, Math.min(day, lastDay)));
+  const start = new Date(cutoff);
+  start.setUTCDate(start.getUTCDate() - 14);
+  return [start.toISOString().slice(0, 10), cutoff.toISOString().slice(0, 10)];
+}
+
+export function historicalTopGroups(metric: RankingMetric, candidates: readonly HistoricalCandidate[]) {
+  const direction = metric === "per" || metric === "pbr" ? 1 : -1;
+  const ordered = candidates.filter(({ value }) => {
+    const sign = compareBusinessValues(value, 0);
+    return sign != null && (direction === -1 || sign > 0);
+  }).sort((a, b) => direction * compareBusinessValues(a.value, b.value)! || a.id.localeCompare(b.id));
+  const entries: (HistoricalCandidate & { rank: number })[] = [];
+  const seen = new Set<string>();
+  let rank = 1;
+  for (const row of ordered) {
+    if (seen.has(row.id)) continue;
+    const previous = entries.at(-1);
+    if (previous && compareBusinessValues(row.value, previous.value) !== 0) {
+      rank = entries.length + 1;
+      if (rank > arenaPastRankLimit) break;
+    }
+    entries.push({ ...row, rank });
+    seen.add(row.id);
+  }
+  return entries;
+}
 
 export function historicalRepresentative(entries: readonly HistoricalEntry[]): ArenaEntry | null {
   return entries.toSorted((a, b) => compareVolumes(a.observedMarketcap ?? null, b.observedMarketcap ?? null)
@@ -31,7 +68,7 @@ export function arenaEntry(row: RankingRow): ArenaEntry | null {
 }
 
 type Division = typeof arenaDivisions[number];
-export type ArenaScore = { entry: ArenaEntry; divisions: { label: Division["label"]; metric: Division["metric"]; source: Division["source"];
+type ArenaScore = { entry: ArenaEntry; divisions: { label: Division["label"]; metric: Division["metric"]; source: Division["source"];
   value: RankingAmount; raw: RankingAmount; rank: number }[]; total: number; place: number };
 
 /** Display analysis on the intersection of six matching public snapshots. */
@@ -64,19 +101,37 @@ export function scoreArena(rankings: ArenaRankings, date: string) {
   const scores: ArenaScore[] = sorted.map((row, index) => {
     if (index === 0 || row.total !== sorted[index - 1].total) place = index + 1;
     return { ...row, place };
-  }).filter(row => row.place <= 5);
+  }).filter(row => row.place <= arenaOverallRankLimit);
   return { count: eligible.length, scores, ready: true };
 }
 
-export function arenaClosing(rows: RankingRow[], date: string) {
-  const sample = rows.filter(row => row.securityHref && row.priceDate === date);
-  const gainers = sample.filter(row => row.rate != null && row.rate > 0).sort((a, b) => b.rate! - a.rate!);
-  const decliners = sample.filter(row => row.rate != null && row.rate < 0).sort((a, b) => a.rate! - b.rate!);
-  const volume = sample.filter(row => row.volume != null).sort((a, b) => compareVolumes(a.volume, b.volume));
+type ClosingRow = Pick<ArenaEntry, "id" | "name" | "href"> & ArenaQuote;
+
+function closingRanks(ordered: ClosingRow[], compare: (a: ClosingRow, b: ClosingRow) => number) {
+  const ranked: (ClosingRow & { place: number; tied: boolean })[] = [];
+  let place = 0;
+  for (const [index, row] of ordered.entries()) {
+    const tiesPrevious = index > 0 && compare(row, ordered[index - 1]) === 0;
+    if (!tiesPrevious) place += 1;
+    if (place > arenaClosingRankLimit) break;
+    const next = ordered[index + 1];
+    ranked.push({ ...row, place, tied: tiesPrevious || (next !== undefined && compare(row, next) === 0) });
+  }
+  return ranked;
+}
+
+export function arenaClosing(entries: readonly ArenaEntry[], date: string) {
+  const sample: ClosingRow[] = entries.flatMap(({ id, name, href, quote }) =>
+    quote?.priceDate === date ? [{ id, name, href, ...quote }] : []);
+  const compareRate = (a: ClosingRow, b: ClosingRow) => a.rate! - b.rate!;
+  const compareVolume = (a: ClosingRow, b: ClosingRow) => compareVolumes(a.volume, b.volume);
+  const gainers = sample.filter(row => row.rate != null && row.rate > 0).sort((a, b) => compareRate(b, a));
+  const decliners = sample.filter(row => row.rate != null && row.rate < 0).sort(compareRate);
+  const volume = sample.filter(row => row.volume != null).sort(compareVolume);
   const flat = sample.filter(row => row.rate === 0).length;
-  return { sampleCount: rows.length, up: gainers.length, down: decliners.length,
-    flat, unknown: rows.length - gainers.length - decliners.length - flat,
-    groups: [{ label: "상승률", key: "up" as const, rows: gainers.slice(0, 3) },
-      { label: "하락률", key: "down" as const, rows: decliners.slice(0, 3) },
-      { label: "거래량", key: "volume" as const, rows: volume.slice(0, 3) }] };
+  return { sampleCount: entries.length, up: gainers.length, down: decliners.length,
+    flat, unknown: entries.length - gainers.length - decliners.length - flat,
+    groups: [{ label: "상승률", key: "up" as const, rows: closingRanks(gainers, compareRate) },
+      { label: "하락률", key: "down" as const, rows: closingRanks(decliners, compareRate) },
+      { label: "거래량", key: "volume" as const, rows: closingRanks(volume, compareVolume) }] };
 }

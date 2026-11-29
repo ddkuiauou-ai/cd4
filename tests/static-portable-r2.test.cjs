@@ -172,9 +172,11 @@ test('the owning Mac can safely claim an exact registered full candidate before 
   const index = path.join(saved.output, 'index.html');
   const originalIndex = fs.readFileSync(index);
   fs.unlinkSync(index);
-  fs.symlinkSync(sourceFile, index);
+  if (process.platform === 'win32') fs.symlinkSync(saved.state.source, index, 'junction');
+  else fs.symlinkSync(sourceFile, index);
   await assert.rejects(resume(), /could not verify the full candidate output/);
-  fs.unlinkSync(index);
+  if (process.platform === 'win32') fs.rmdirSync(index);
+  else fs.unlinkSync(index);
   fs.writeFileSync(index, 'tampered output');
   await assert.rejects(resume(), /output or operations differ from the registered inventory/);
   fs.writeFileSync(index, originalIndex);
@@ -199,6 +201,26 @@ test('the owning Mac can safely claim an exact registered full candidate before 
   await assert.rejects(run('resume', { candidateId: first.candidateId }), /base is stale/);
   const review = await run('verify', {}, { build: options => fixture(secondDay, 'independent review', options) });
   await assert.rejects(run('resume', { candidateId: review.candidateId }), /Only a registered full candidate/);
+});
+
+test('a registered Windows full candidate is recovered by its Windows runner', async () => {
+  const mock = memoryR2();
+  const store = path.join(home, 'recover-windows');
+  const run = (mode, extra = {}, dependencies = {}) => deploy({ mode, store, commit, ...extra }, {
+    client: mock.client, config, platform: 'win32', fingerprint: () => 'f'.repeat(64),
+    build: () => assert.fail('recovery must reuse the saved candidate'), ...dependencies,
+  });
+  mock.failClaim = true;
+  await assert.rejects(run('full', {}, { build: options => fixture(firstDay, '1000', options) }), /state changed concurrently/);
+  mock.failClaim = false;
+  const [key, { value: candidate }] = [...mock.metadata].find(([name]) => name.startsWith('cd-release/candidates/'));
+  const candidateId = path.basename(key, '.json');
+  assert.equal(candidate.runnerPlatform, 'win32');
+  await assert.rejects(run('resume', { candidateId }, { platform: 'darwin' }), /requires its owning Windows runner/);
+  assert.equal(mock.publicWrites.length, 0);
+  const result = await run('resume', { candidateId });
+  assert.equal(result.candidateId, candidateId);
+  assert.equal(mock.metadata.get(CURRENT).value.current.candidateId, candidateId);
 });
 
 test('a full seeds portable input, no-op reads only heads, and a clean runner resumes a daily batch', async () => {

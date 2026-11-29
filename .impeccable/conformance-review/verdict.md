@@ -1,8 +1,10 @@
 disposition: ship
 
+> 2026-10-05 작업의 보존 자료입니다. 당시 검토 결과의 적용 범위는 아래와 같습니다. 현재 구현 기준은 [화면별 구현 기준](../implementation-brief.md)에 있습니다.
+
 ## verdict
 
-Scope: verdict pass on F1–F4 from [full-review.md](/Users/craigchoi/silla/cd4/.impeccable/conformance-review/full-review.md), not a new full review. I opened all 29 replacement PNGs and the fresh four-material-fixes-verdict capture context, inspected the relevant source and targeted SSR tests, and used readable crops for the changed detail regions. The regions needed to score these fixes are valid. No browser, build, detector, test execution, or product edit was performed by this reviewer.
+Scope: verdict pass on F1–F4 from [full-review.md](full-review.md), not a new full review. I opened all 29 replacement PNGs and the fresh four-material-fixes-verdict capture context, inspected the relevant source and targeted SSR tests, and used readable crops for the changed detail regions. The regions needed to score these fixes are valid. No browser, build, detector, test execution, or product edit was performed by this reviewer.
 
 | Finding | Verdict | Exit evidence |
 | --- | --- | --- |

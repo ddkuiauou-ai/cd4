@@ -1,5 +1,7 @@
 disposition: fix
 
+> 2026-10-05 작업의 보존 자료입니다. 당시 계획과 캡처에 대한 검토입니다. 현재 구현 기준은 [화면별 구현 기준](../implementation-brief.md)에 있습니다.
+
 Missing inputs: no formal QUALITY BAR card, dedicated approved main comp, comp spec/state, or pixel-diff artifact exists; this semantic review uses the accepted final white-shell prototypes, the original product decisions, the implementation plan, and the main structure brief. Native share/failure, multi-preferred browser fixtures, and the complete interaction/state matrix are not captured.
 
 ## persistence

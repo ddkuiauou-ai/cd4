@@ -11,7 +11,8 @@ const IMMUTABLE = 'public, max-age=31536000, immutable';
 const REVALIDATE = 'public, max-age=0, must-revalidate';
 const marketDate = key => /^downloads\/market\/(\d{4}-\d{2}-\d{2})\.csv$/.exec(key)?.[1];
 const hashedData = /^static-data\/(?:[a-z\d-]+\/)*[a-f0-9]{16,64}\.(?:json|csv)$/;
-const isRsc = key => /(?:^|\/)(?:index\.txt|__next[^/]*\.txt)$/.test(key) || /\.rsc$/.test(key);
+const isRsc = key => /(?:^|\/)(?:index\.txt|__next[^/]*\.txt)$/.test(key) || /\.rsc$/.test(key)
+  || /(?:^|\/)__next\.[^/]+\/.+\.txt$/.test(key);
 const immutable = key => key.startsWith('_next/static/') || hashedData.test(key);
 const preserve = key => Boolean(marketDate(key)) || immutable(key);
 const blob = (root, hash) => path.join(root, 'objects', hash.slice(0, 2), hash);

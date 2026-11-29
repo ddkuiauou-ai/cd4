@@ -4,7 +4,7 @@
 
 | 화면 | 읽을 기준 | 구현 진입점 |
 | --- | --- | --- |
-| 대회장 | [장면별 자료·기록실](../../.impeccable/surfaces/app-dashboard-page-tsx.md) | [페이지](../../app/dashboard/page.tsx), [장면 전환](../../components/dashboard-arena-player.tsx) |
+| 대회장 | [현행 전광판과 장면별 자료](../../.impeccable/surfaces/app-dashboard-page-tsx.md) | [페이지](../../app/dashboard/page.tsx), [장면 전환](../../components/dashboard-arena-player.tsx) |
 | 랭킹 여덟 화면 | [지표 메뉴·표](../../DESIGN.md#ranking-metric-first), [하단](../../DESIGN.md#ranking-footer-and-ending) | [순위 페이지](../../components/ranking-page-view.tsx), [공통 표](../../components/server-table.tsx) |
 | 헤더·검색·푸터 | [헤더](../../DESIGN.md#global-header), [검색·최근 본](../../DESIGN.md#search-recent-and-theme), [푸터](../../DESIGN.md#global-footer) | [공통 앱 구성](../../components/app-shell.tsx) |
 | 기업·종목 상세 | [좌우 탐색](../../DESIGN.md#detail-navigation), [화면별 순서](../../.impeccable/surfaces/components-detail-surface-tsx.md#화면별-기본-펼침) | [상세 화면](../../components/detail-surface.tsx), [지표 이동·목차](../../components/detail-investor-navigation.tsx) |

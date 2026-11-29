@@ -27,7 +27,7 @@ web
 ## Capabilities and Constraints
 
 - 기존 구현: 기업·종목별 랭킹과 이전 순위 대비 변화, 검색 명령창, 최근 본 종목, 지표·기간 전환, 차트, 보통주·우선주 비교, 공유, CSV 다운로드.
-- 랭킹은 선택한 지표·집계 범위의 ‘전체 순위 CSV’를 제공한다. 대회장과 랭킹에서는 해당일 상장 종목의 가격·지표를 모은 ‘시장 전체 CSV’도 받을 수 있다. 상세에서는 현재 대상·지표·선택 상장기의 전체 이력과 화면 비교표를 각각 받을 수 있다. CSV는 UTF-8 BOM, 종목코드의 앞자리 0과 정확한 원값을 보존한다. [CSV별 범위](DESIGN.md#buttons-and-csv)
+- 랭킹은 선택한 지표·집계 범위의 ‘전체 순위 CSV’와 해당일 상장 종목의 가격·지표를 모은 ‘시장 전체 CSV’를 제공한다. 상세에서는 현재 대상·지표·선택 상장기의 전체 이력과 화면 비교표를 각각 받을 수 있다. CSV는 UTF-8 BOM, 종목코드의 앞자리 0과 정확한 원값을 보존한다. [CSV별 범위](DESIGN.md#buttons-and-csv)
 - 데이터는 수집·계산 결과를 조회한다. 디자인으로 실시간성이나 실제 대회·거래 기능을 주장하지 않는다.
 - 회원·포트폴리오·대회 참가 기능은 현재 확인된 제품 범위에 포함하지 않는다.
 - Next.js App Router로 종목 지표와 순위의 대표 HTML을 빌드한다. 운영 사이트는 HTML·공유 JSON·CSV를 R2에서 제공한다. [정적 빌드와 배포](docs/static-export.md#r2-운영)
@@ -52,7 +52,7 @@ web
 ## Evidence on Hand
 
 - 제품 이름·설명: [config/site.ts](config/site.ts), 브랜드 원본: [public/icon.svg](public/icon.svg).
-- 현재 랭킹은 [RankingPageView](components/ranking-page-view.tsx), 대회장과 기록실은 [dashboard](app/dashboard/page.tsx)에서 제공한다.
+- 현재 랭킹은 [RankingPageView](components/ranking-page-view.tsx), 대회장 전광판은 [dashboard](app/dashboard/page.tsx)에서 제공한다.
 - 현재 화면별 기준은 [랭킹](.impeccable/surfaces/app-market-page-tsx.md), [대회장](.impeccable/surfaces/app-dashboard-page-tsx.md), [기업·종목 상세](.impeccable/surfaces/components-detail-surface-tsx.md)에서 확인한다.
 - [반응형 랭킹 검증](docs/ranking-responsive-verification-2026-11-02.md), [하단·푸터 검증](docs/ranking-footer-verification-2026-11-02.md)은 해당 날짜·코드·환경의 증거이며 배포나 사용자 최종 수락을 뜻하지 않는다.
 - 이전 디자인·계획·검증의 경위는 [문서 안내](docs/README.md)와 [제품 결정 이력](docs/archive/product-decisions-2026-11-02.md)에서 찾는다.

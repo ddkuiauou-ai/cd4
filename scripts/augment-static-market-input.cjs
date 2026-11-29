@@ -1,6 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { readJson, readManifest, STAGE, writeJson } = require('./static-tools.cjs');
+const { linkPrivateInput, readJson, readManifest, STAGE, writeJson } = require('./static-tools.cjs');
 require('./register-typescript.cjs');
 const { readPrivateJsonText } = require('../lib/static-build/read-private-json.ts');
 const { MARKET_CSV_INPUT, isMarketCsvTrade, marketCsvMetrics, serializeMarketCsv } = require('../lib/csv/market.ts');
@@ -53,12 +53,12 @@ function augmentMarketInput({ input, output, expectedCsv, allowSample = false })
   fs.mkdirSync(destination);
   for (const name of ['assets', 'rankings', 'identities.json', 'companies.json', 'search-security-ids.json']) {
     const file = path.join(source, name);
-    fs.symlinkSync(file, path.join(destination, name), fs.statSync(file).isDirectory() ? 'dir' : 'file');
+    linkPrivateInput(file, path.join(destination, name), fs.statSync(file).isDirectory() ? 'dir' : 'file');
   }
   const data = path.join(destination, 'data');
   fs.mkdirSync(data);
   for (const entry of fs.readdirSync(path.join(source, 'data'), { withFileTypes: true })) {
-    fs.symlinkSync(path.join(source, 'data', entry.name), path.join(data, entry.name), entry.isDirectory() ? 'dir' : 'file');
+    linkPrivateInput(path.join(source, 'data', entry.name), path.join(data, entry.name), entry.isDirectory() ? 'dir' : 'file');
   }
   fs.writeFileSync(path.join(destination, MARKET_CSV_INPUT), csv.body, { flag: 'wx' });
   writeJson(path.join(destination, 'manifest.json'), {

@@ -20,6 +20,8 @@ CD는 업무 DB를 조회해 화면을 제공하고, 별도 `tem`은 수집·정
 
 기업·종목 상세를 변경할 때는 [상세 화면 brief](.impeccable/surfaces/components-detail-surface-tsx.md)의 화면별 순서, 종목별 제공 상태, CSV 범위와 서버·정적 검수 기준을 함께 읽는다.
 
+대회장을 변경할 때는 [대회장 brief](.impeccable/surfaces/app-dashboard-page-tsx.md)의 네 장면, 재생 방식, 자료 범위와 검수 기준을 함께 읽는다.
+
 ## 공통 작업 원칙
 
 - 성공 조건을 먼저 정한다. 해석에 따라 결과가 크게 달라질 때만 확인하고, 요청을 충족하는 가장 단순한 변경에 집중한다.

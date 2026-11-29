@@ -10,19 +10,19 @@ CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다
 
 | 모드 | 실행 시점·러너 | 처리 |
 | --- | --- | --- |
-| `full` | 최초 공개, 과거 정정, 새 앱 코드 반영 시 수동 · Mac | DB를 새로 읽어 전체를 빌드하고 활성 공개 파일 전부를 올린다. 데일리가 이어받을 기준도 기록한다. |
+| `full` | 최초 공개, 과거 정정, 새 앱 코드 반영 시 수동 · Mac 또는 Windows | `full_runner`에서 선택한다. 기본값은 `macos`다. DB를 새로 읽어 전체를 빌드하고 활성 공개 파일과 데일리 기준을 게시한다. |
 | `daily` | 월~금 17:30 또는 수동 · GitHub Ubuntu | 직전 성공 기준에 새 거래일 자료를 합쳐 바뀐 파일을 올린다. 같은 공개일·revision이면 업로드 0건이다. 날짜 누락·과거 정정 등으로 `requiresFull`이 나오면 `full`을 실행한다. |
 | `verify` | 매월 첫 토요일 09:00 또는 수동 · Mac | 마지막 성공 기준일·앱 커밋으로 독립 전체 빌드를 한다. 활성 파일의 경로·본문·응답 헤더가 같으면 공개 PUT 0건으로 끝난다. 차이가 있으면 검토할 후보 ID를 남긴다. |
 | `promote` | 차이의 원인을 확인한 후 수동 · Mac | 검토한 후보의 `candidate_id`를 지정해 전체를 게시한다. 비교 기준이 된 릴리스가 여전히 활성인지 확인한다. |
 | `status` / `smoke` | 상태 확인 / 배포 후 확인 · GitHub Ubuntu | `status`는 최근 성공·중단 후보, 버킷 접근과 DB TLS 상태를 보여준다. `smoke`는 완료된 릴리스의 삼성전자 PER과 해당일 시장 CSV를 검증한다. |
-| `resume` | 게시 중단 후 수동 · 작업에 맞는 러너 자동 선택 | 일별 변경 묶음은 Ubuntu, 전체·승격 후보는 파일을 보관한 Mac에서 마지막 체크포인트부터 이어간다. |
+| `resume` | 게시 중단 후 수동 · 후보를 만든 러너 | 일별 변경 묶음은 Ubuntu, 승격 후보는 Mac에서 이어간다. 전체 후보는 `full_runner`에서 파일을 보관한 PC를 선택한다. |
 | `provision` | 버킷 미존재 확인 후 수동 · Mac | 설정된 버킷 중 누락된 버킷을 만든다. |
 
 **접속과 공개 확인.** `status`에서 `databaseAccess: verified-tls`와 `databaseRead: verified`를 확인하면 러너가 인증서를 검증하고 실제 DB 조회까지 마친 것이다. `smoke`의 `bucket.verified`는 서명된 R2 읽기, `publicOrigin.verified`는 방문자 주소에서 내려받은 본문 SHA-256·Content-Type의 대조 결과다. 공개 주소를 확인할 때는 두 값이 모두 `true`인지 본다. `R2_PUBLIC_ORIGIN`이 비어 있으면 방문자 검사는 생략된다.
 
-**중단·복구.** 비공개 `cd-release/current.json`이 현재·직전 성공 릴리스와 게시 중인 후보를 가리킨다. 전체 후보 등록 후 첫 체크포인트 전에 멈췄다면 `status`의 `fullCandidates`에서 해당 Mac의 후보 ID를 찾아 `resume`에 지정한다. 공개 객체는 공유 파일, 데이터, HTML, 사이트맵 순으로 적용한 뒤 철회 대상 키를 정리한다. 이전 날짜의 시장 CSV는 계속 제공하며, 직전 HTML이 참조한 해시 파일은 다음 전환 동안 보존한다. [게시·재개 코드](../scripts/deploy-static-r2.cjs)
+**중단·복구.** 비공개 `cd-release/current.json`이 현재·직전 성공 릴리스와 게시 중인 후보를 가리킨다. 전체 후보는 처음 실행한 PC에서 같은 빌드 홈을 사용해 `resume`으로 이어간다. 첫 체크포인트 전에 멈췄다면 `status`의 `fullCandidates`에서 후보 ID를 찾아 함께 지정한다. 공개 객체는 공유 파일, 데이터, HTML, 사이트맵 순으로 적용한 뒤 철회 대상 키를 정리한다. 이전 날짜의 시장 CSV는 계속 제공하며, 직전 HTML이 참조한 해시 파일은 다음 전환 동안 보존한다. [게시·재개 코드](../scripts/deploy-static-r2.cjs)
 
-**빌드 환경.** `daily`와 `verify`는 마지막 성공 앱 커밋을 사용하고 배포 도구는 신뢰된 `main`에서 실행한다. 두 러너 모두 업무 DB를 인증서 검증 TLS로 조회한다. 인증서와 접속 변수는 [Windows PostgreSQL 안내](windows-postgres-tls.md), 런타임은 [검증 규칙](rules/verification.md#실행-환경)을 따른다. 워크플로의 `STATIC_RELEASE_HOME` 기본값은 Mac에서 `~/.local/state/cd4-r2`, Ubuntu에서 `RUNNER_TEMP/cd4-r2`다. Mac의 전용 디렉터리에는 중단된 게시를 재개할 파일이 있다. 비공개 버킷은 현재·직전 성공과 대기 중인 후보의 참조를 보존하고, 참조가 끝난 복구 묶음은 최소 12시간 유예 후 정리한다. [복구 자료 관리](../scripts/static-portable-r2.cjs)
+**빌드 환경.** `daily`와 `verify`는 마지막 성공 앱 커밋을 사용하고 배포 도구는 신뢰된 `main`에서 실행한다. 모든 러너는 인증서 검증 TLS로 업무 DB를 조회한다. Mac의 빌드 홈은 `~/.local/state/cd4-r2`, Ubuntu는 `RUNNER_TEMP/cd4-r2`이며, Windows는 러너를 시작할 때 전용 경로를 지정한다. 전체 후보를 재개할 파일은 해당 PC의 빌드 홈에 있고, 비공개 버킷의 참조가 끝난 복구 묶음은 최소 12시간 유예 후 정리한다. [Windows 운영 러너 설정](windows-full-runner.md#운영-풀에서-windows-선택) · [검증 규칙](rules/verification.md#실행-환경) · [복구 자료 관리](../scripts/static-portable-r2.cjs)
 
 ## 데이터와 화면
 
@@ -44,6 +44,8 @@ bun run preview:release --port 4173
 ```
 
 준비한 동결 입력은 `--input`으로 지정한다. 후보만 만들려면 빌드에 `--candidate-only`를 붙인다. 빌드가 출력한 `out` 경로를 `bun run publish:local --candidate <후보 경로> --dry-run`에 넣으면 변경 계획을 볼 수 있다. `--dry-run`을 빼면 해당 로컬 저장소에 게시돼 미리보기에 반영된다. `--store`로 별도 저장소를 선택할 수 있고 `bun run publish:local --rollback`은 그 저장소의 직전 릴리스를 복구한다.
+
+Windows PC에서 GitHub Actions로 전체 후보를 검증할 때는 [Windows 전 종목 후보 러너 절차](windows-full-runner.md)를 사용한다.
 
 후보의 `putKeys`·`putBytes`는 기준과 비교한 변경 계획이다. 운영 `full`은 활성 파일 전부를 올리므로 실제 업로드 건수와 시간은 **운영 Actions 결과**에서 읽는다. 로컬에서는 `bun run clean:release --dry-run`의 `reclaimedPaths`를 확인한 뒤 같은 저장소에 적용한다. 정리 도구는 소유 표시와 참조를 검사해 활성·직전 릴리스, 미게시 후보와 최근 실패 자료를 보존한다.
 

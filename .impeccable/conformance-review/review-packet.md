@@ -1,5 +1,7 @@
 # Fresh full review after user rejection
 
+> 2026-10-05 작업의 보존 자료입니다. 아래 내용은 당시 리뷰 요청과 검증 범위를 기록합니다. 현재 화면은 [DESIGN](../../DESIGN.md)과 [화면별 구현 기준](../implementation-brief.md)에서 확인합니다.
+
 Project: /Users/craigchoi/silla/cd4. This is a full independent review, not a verdict pass over an earlier list. Do not edit product code, run browsers, detector, builds, or reread other agents' definitions.
 
 ## Original user intent and accepted decisions

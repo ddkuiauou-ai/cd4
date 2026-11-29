@@ -688,7 +688,7 @@
       },
       "headline": {
         "displayName": "조회 제목",
-        "purpose": "공통 제목은 38px 궁서 400. 순위는 본문 컨테이너 기준 clamp(28px,3.2cqi,38px), 대회장은 clamp(32px,3.6vw,48px)와 화면별 모바일 규칙을 쓴다. 순위는 본문 폭 680px 이하에서 28px, 340px 미만에서 26px다. 모듈의 보조 크기를 전역 토큰으로 증식하지 않는다."
+        "purpose": "공통 제목은 38px 궁서 400. 순위는 본문 컨테이너 기준 clamp(28px,3.2cqi,38px)를 쓴다. 순위는 본문 폭 680px 이하에서 28px, 340px 미만에서 26px다. 대회장 장면 제목은 dashboard-arena.module.css의 화면별 크기를 따른다."
       },
       "headline-mobile": {
         "displayName": "조회 제목 · 모바일",

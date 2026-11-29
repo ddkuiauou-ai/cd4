@@ -92,4 +92,4 @@ export async function companyMetadata(code: string, marketcapDetail = false): Pr
     companyPath({ ...identity, routeCode: routes.companies.get(identity.companyId) ?? null }, marketcapDetail ? "marketcap" : undefined));
 }
 
-export const dashboardMetadata = businessMetadata(dashboardLabel, "국내 주식의 지표별 상위 종목, 가치·배당 종합 순위와 장 마감 결과를 확인하세요. 기록실에서 기업 시가총액과 전체 지표를 탐색할 수 있습니다.", "/dashboard");
+export const dashboardMetadata = businessMetadata(dashboardLabel, "전광판에서 국내 주식의 지표별 상위 종목, 1년 전 1위, 가치·배당 종합 순위와 장 마감 결과를 확인하세요.", "/dashboard");
