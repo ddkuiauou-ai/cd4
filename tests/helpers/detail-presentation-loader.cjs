@@ -12,7 +12,9 @@ function loader(stubs = {}) {
     if (cache.has(file)) return cache.get(file).exports;
     const mod = new Module(file); cache.set(file, mod); mod.paths = Module._nodeModulePaths(path.dirname(file));
     mod.require = name => {
-      const resolvedName = name.startsWith('.') ? '@/' + path.relative(root,path.resolve(path.dirname(file),name)) : name;
+      const resolvedName = name.startsWith('.')
+        ? '@/' + path.relative(root, path.resolve(path.dirname(file), name)).split(path.sep).join('/')
+        : name;
       if (name === 'next/navigation') return {notFound:()=>{throw Error('not-found')},usePathname:()=>'/security/security-id/per',useRouter:()=>({push(){}}),...stubs[name]};
       if (resolvedName in stubs) return stubs[resolvedName];
       if (name.endsWith('.module.css')) return {__esModule:true,default:new Proxy({},{get:(_,key)=>String(key)})};

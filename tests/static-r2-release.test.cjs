@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { releaseRunFixtures } = require('./helpers/release-run-fixtures.cjs');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-r2-test-'));
 process.env.STATIC_RELEASE_HOME = home;
@@ -12,6 +13,7 @@ test.after(() => fs.rmSync(home, { recursive: true, force: true }));
 const { RUNS, markReleaseRun } = require('../scripts/clean-static-release.cjs');
 const { deploy, compareActive, smokeRelease } = require('../scripts/deploy-static-r2.cjs');
 const { r2Config, createR2Client } = require('../scripts/static-r2-client.cjs');
+const createRun = releaseRunFixtures(test, RUNS);
 
 const commit = '1'.repeat(40);
 const stateFile = 'cd-release/current.json';
@@ -50,8 +52,7 @@ function memoryR2() {
 function candidate(day, revision, calls) {
   return async options => {
     calls.push(options);
-    fs.mkdirSync(RUNS, { recursive: true });
-    const run = fs.mkdtempSync(path.join(RUNS, 'release-'));
+    const run = createRun();
     const output = path.join(run, 'out'), source = path.join(run, 'source');
     fs.mkdirSync(path.join(output, 'downloads/market'), { recursive: true });
     fs.mkdirSync(source);

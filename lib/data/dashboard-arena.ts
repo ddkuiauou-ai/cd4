@@ -3,7 +3,7 @@ import path from "node:path";
 import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import * as schema from "@/db/schema-postgres";
 import { compareBusinessValues } from "@/lib/business-analysis";
-import { arenaEntry, arenaMetrics, historicalRepresentative, scoreArena, type ArenaEntry, type ArenaHistory, type ArenaRankings } from "@/lib/dashboard-arena";
+import { arenaEntry, arenaMetrics, arenaTodayRowLimit, historicalRepresentative, scoreArena, type ArenaEntry, type ArenaHistory, type ArenaRankings } from "@/lib/dashboard-arena";
 import { securityPath } from "@/lib/entity-paths";
 import { createRankingRows, type RankingMetric } from "@/lib/ranking-view";
 import { getStaticRankingManifest, isStaticBuild, readStaticJson, staticInputDirectory } from "@/lib/static-build/server";
@@ -89,7 +89,7 @@ function assemble(rankings: ArenaRankings, history: ArenaHistory, anchor: string
     return { metric, date: records?.date ?? null, currentDate: rankings[metric].date, tiedCount: records?.entries.length ?? 0,
       row: representative ? { ...representative, current } : null };
   });
-  const today = arenaMetrics.map(metric => ({ metric, date: rankings[metric].date, rows: rankings[metric].rows.slice(0, 3) }));
+  const today = arenaMetrics.map(metric => ({ metric, date: rankings[metric].date, rows: rankings[metric].rows.slice(0, arenaTodayRowLimit) }));
   return { today, past, score };
 }
 

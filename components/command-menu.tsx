@@ -37,6 +37,26 @@ export function CommandMenu() {
   const loading = entryState === "loading";
   const needsRetry = entryState === "retry";
   const TriggerIcon = loading ? LoaderCircle : needsRetry ? RotateCw : Search;
+  const triggerLabel = loading ? "기업·종목 검색 준비 중" : needsRetry ? "기업·종목 검색 다시 시도" : "기업·종목 검색 열기";
+
+  const fitVisibleViewport = React.useCallback((dialog: HTMLDivElement | null) => {
+    const viewport = window.visualViewport;
+    if (!dialog || !viewport) return;
+
+    // The on-screen keyboard can shrink the visible area without changing dvh.
+    const fit = () => {
+      dialog.style.setProperty("--search-viewport-top", `${Math.max(0, viewport.offsetTop)}px`);
+      dialog.style.setProperty("--search-viewport-height", `${viewport.height}px`);
+    };
+
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+    };
+  }, []);
 
   // Prepare fields and identity-safe destinations once per data snapshot.
   // Only the bounded result set becomes React rows; input has no debounce.
@@ -142,23 +162,20 @@ export function CommandMenu() {
   return (
     <>
       <Button type="button" ref={trigger} variant="ghost" className="header-search-trigger" disabled={loading}
-        aria-label={loading ? "기업·종목 검색 준비 중" : needsRetry ? "기업·종목 검색 다시 시도" : "기업·종목 검색 열기"}
+        aria-label={triggerLabel} title={entryState === "ready" ? "검색 (/)" : triggerLabel}
         aria-keyshortcuts={entryState === "ready" ? "Control+K Meta+K /" : undefined}
         aria-haspopup={entryState === "ready" ? "dialog" : undefined} aria-expanded={open}
         onClick={event => openSearch(event.currentTarget)}>
-        <span className="header-search-face" aria-hidden="true">
-          <span className="header-icon-slot">
-            <TriggerIcon className={loading ? "search-loading-icon" : undefined} />
-          </span>
-          <span className="header-search-label">{loading ? "준비 중" : needsRetry ? "재시도" : "검색"}</span>
-          {entryState === "ready" && <kbd className="header-search-shortcut">/</kbd>}
+        <span className="header-icon-slot" aria-hidden="true">
+          <TriggerIcon className={loading ? "search-loading-icon" : undefined} />
         </span>
       </Button>
       <span role="status" className="sr-only">
         {loading ? "검색 목록을 준비하고 있습니다." : needsRetry ? "검색 목록을 불러오지 못했습니다. 다시 시도할 수 있습니다." : "기업·종목 검색이 준비되었습니다."}
       </span>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="search-dialog translate-y-0 data-[state=open]:animate-none data-[state=closed]:animate-none"
+        <DialogContent ref={fitVisibleViewport}
+          className="search-dialog translate-y-0 data-[state=open]:animate-none data-[state=closed]:animate-none"
           showCloseButton={false} overlayClassName="search-overlay"
           onOpenAutoFocus={event => { event.preventDefault(); input.current?.focus(); }}
           onEscapeKeyDown={event => { if (composing.current || event.isComposing || event.keyCode === 229) event.preventDefault(); }}

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-11-24T12:39:03.285Z",
+  "generatedAt": "2026-11-29T07:20:00.510Z",
   "title": "Design System: 천하제일 단타대회 · B 대회 기록실",
   "extensions": {
     "colorMeta": {
@@ -767,17 +767,22 @@
       {
         "name": "reduced-motion",
         "value": ".01ms",
-        "purpose": "prefers-reduced-motion에서 애니메이션·전환을 종료."
+        "purpose": "동작 줄이기에서 일반 전환을 즉시 적용한다. 헤더 별과 대회장 재생은 DESIGN의 화면별 규칙을 따른다."
       },
       {
         "name": "brand-star",
-        "value": "transform 180ms ease-out",
-        "purpose": "워드마크 hover에서 원본 별의 작은 회전. reduced-motion 규칙을 따른다."
+        "value": "780ms cubic-bezier(.16,.7,.3,1)",
+        "purpose": "워드마크에 포인터를 올리면 원본 별이 세 바퀴 감속 회전한다. 동작 줄이기에서도 재생한다."
       },
       {
         "name": "marketcap-target-underline",
         "value": "180ms cubic-bezier(0.16, 1, 0.3, 1)",
         "purpose": "데스크톱 우측 시총 대상 탭의 밑줄 이동. 글자·체크 위치는 고정하며 동작 줄이기 설정에서는 즉시 전환한다."
+      },
+      {
+        "name": "arena-card-flip",
+        "value": "250ms ease-in-out",
+        "purpose": "오늘의 장 진입과 순위 묶음 전환에서 카드마다 250ms 시차를 두고 뒤집는다."
       }
     ],
     "breakpoints": [
@@ -802,15 +807,19 @@
         "value": "1280px"
       },
       {
-        "name": "header-search-label",
-        "value": "390px"
+        "name": "ranking-stacked-quote-container",
+        "value": "366px"
       },
       {
-        "name": "header-search-shortcut-and-footer-directory",
-        "value": "768px"
+        "name": "ranking-metric-column-container",
+        "value": "500px"
       },
       {
-        "name": "ranking-compact-container-max",
+        "name": "ranking-inline-quote-container",
+        "value": "620px"
+      },
+      {
+        "name": "ranking-compact-labels-max",
         "value": "680px"
       }
     ]
@@ -820,9 +829,9 @@
       "name": "Brand Wordmark",
       "kind": "custom",
       "refersTo": "brand-wordmark",
-      "description": "components/site-header.tsx의 대회장 링크. 320px부터 전체 이름과 원본 별을 한 줄에 표시한다. 조선궁서 400과 연속 크기를 사용한다.",
+      "description": "공통 헤더의 대회장 링크. 320px부터 전체 이름과 원본 별을 한 줄로 표시하며 포인터를 올리면 별이 감속 회전한다.",
       "html": "<a class=\"ds-wordmark\" href=\"/dashboard\" aria-label=\"천하제일 단타대회 · 대회장\"><span class=\"ds-brand-first\" aria-hidden=\"true\">천하제일</span><svg class=\"ds-brand-star\" viewBox=\"0 0 40.97 40.15\" xmlns=\"http://www.w3.org/2000/svg\" aria-hidden=\"true\"><ellipse class=\"ds-star-disc\" cx=\"20.48\" cy=\"20.08\" rx=\"19.48\" ry=\"19.08\"></ellipse><path class=\"ds-star-symbol\" d=\"M21.15,7.55l.07.04,2.91,8.63.1.15,9.65.29-7.79,5.67c.8,3.11,1.65,6.21,2.33,9.34-2.5-1.86-4.93-3.83-7.38-5.75l-.2.08-7.38,5.45c.72-3.09,1.66-6.13,2.44-9.21l-7.65-5.64,9.68-.24c1.12-2.93,2.02-5.93,3.21-8.83Z\"></path></svg><span class=\"ds-brand-last\" aria-hidden=\"true\">단타대회</span></a>",
-      "css": ".ds-wordmark{display:inline-flex;align-items:center;justify-content:center;flex:none;gap:3px;width:max-content;min-width:44px;min-height:44px;font-family:var(--font-display,var(--font-records,Gungsuh)),serif;font-weight:400;font-synthesis:none;font-size:clamp(18px,5.25vw,27px);line-height:1.2;white-space:nowrap;letter-spacing:-.035em;text-decoration:none}.ds-brand-first{color:var(--brand-red,#c61628)}.ds-brand-last{color:var(--brand-ink,#906200)}.ds-brand-star{width:1em;height:1em;flex:none}.ds-star-disc{fill:#f8ad02;stroke:#000;stroke-miterlimit:10;stroke-width:2px}.ds-star-symbol{fill:#dc3030;stroke-width:0}.ds-wordmark:focus-visible{outline:2px solid var(--ring,#a26300);outline-offset:3px}@media(min-width:768px){.ds-wordmark{font-size:clamp(27px,calc(19px + 1.05vw),30px)}}"
+      "css": ".ds-wordmark{display:inline-flex;align-items:center;justify-content:center;flex:none;gap:.11em;width:max-content;min-width:44px;min-height:44px;font-family:var(--font-display,var(--font-records,Gungsuh)),serif;font-weight:400;font-synthesis:none;font-size:clamp(16px,calc(6.25vw - 4px),27px);line-height:1.2;white-space:nowrap;letter-spacing:-.035em;text-decoration:none}.ds-brand-first{color:var(--brand-red,#c61628)}.ds-brand-last{color:var(--brand-ink,#906200)}.ds-brand-star{width:1em;height:1em;flex:none}.ds-star-disc{fill:#f8ad02;stroke:#000;stroke-miterlimit:10;stroke-width:2px}.ds-star-symbol{fill:#dc3030;stroke-width:0}.ds-wordmark:focus-visible{outline:2px solid var(--ring,#a26300);outline-offset:3px}@media(min-width:768px){.ds-wordmark{font-size:clamp(27px,calc(19px + 1.05vw),30px)}}@media(hover:hover){.ds-wordmark:hover .ds-brand-star{animation:ds-star-spin 780ms cubic-bezier(.16,.7,.3,1)}@keyframes ds-star-spin{to{transform:rotate(3turn)}}}"
     },
     {
       "name": "Primary Button",
@@ -846,7 +855,7 @@
       "refersTo": "theme-trigger",
       "description": "components/mode-toggle.tsx의 44×44px 테마 버튼. 검색·최근 본과 중심선을 맞추며 20px 슬롯에 18px 해·달 아이콘을 표시한다. 메뉴는 라이트·다크·기기 설정을 제공하고 수동 선택을 저장한다.",
       "html": "<button class=\"ds-theme\" type=\"button\" aria-label=\"테마 전환\"><span class=\"ds-theme-icons\"><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-sun ds-theme-sun\" aria-hidden=\"true\"><circle cx=\"12\" cy=\"12\" r=\"4\"></circle><path d=\"M12 2v2\"></path><path d=\"M12 20v2\"></path><path d=\"m4.93 4.93 1.41 1.41\"></path><path d=\"m17.66 17.66 1.41 1.41\"></path><path d=\"M2 12h2\"></path><path d=\"M20 12h2\"></path><path d=\"m6.34 17.66-1.41 1.41\"></path><path d=\"m19.07 4.93-1.41 1.41\"></path></svg><svg xmlns=\"http://www.w3.org/2000/svg\" width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.65\" stroke-linecap=\"round\" stroke-linejoin=\"round\" class=\"lucide lucide-moon ds-theme-moon\" aria-hidden=\"true\"><path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\"></path></svg></span></button>",
-      "css": ".ds-theme{display:inline-flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;padding:0;flex:none;border:0;border-radius:6px;background:transparent;color:var(--foreground,#111b2c);cursor:pointer}.ds-theme:hover{background:var(--muted,#f7f7f7)}.ds-theme:focus-visible{outline:2px solid var(--ring,#a26300);outline-offset:3px}.ds-theme-icons{display:grid;place-items:center;width:20px;height:20px;flex:none}.ds-theme-icons svg{grid-area:1/1;width:18px;height:18px;stroke-width:1.65;transition:opacity .15s ease-out}.ds-theme-sun{opacity:1}.ds-theme-moon{opacity:0}:host-context(.dark) .ds-theme-sun,.ds-theme[data-theme=dark] .ds-theme-sun{opacity:0}:host-context(.dark) .ds-theme-moon,.ds-theme[data-theme=dark] .ds-theme-moon{opacity:1}@media(prefers-reduced-motion:reduce){.ds-theme-icons svg{transition-duration:.01ms}}"
+      "css": ".ds-theme{display:inline-flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;padding:0;flex:none;border:0;border-radius:8px;background:transparent;color:var(--foreground,#111b2c);cursor:pointer}.ds-theme:hover{background:var(--muted,#f7f7f7)}.ds-theme:focus-visible{outline:2px solid var(--ring,#a26300);outline-offset:3px}.ds-theme-icons{display:grid;place-items:center;width:20px;height:20px;flex:none}.ds-theme-icons svg{grid-area:1/1;width:18px;height:18px;stroke-width:1.65;transition:opacity .15s ease-out}.ds-theme-sun{opacity:1}.ds-theme-moon{opacity:0}:host-context(.dark) .ds-theme-sun,.ds-theme[data-theme=dark] .ds-theme-sun{opacity:0}:host-context(.dark) .ds-theme-moon,.ds-theme[data-theme=dark] .ds-theme-moon{opacity:1}@media(prefers-reduced-motion:reduce){.ds-theme-icons svg{transition-duration:.01ms}}"
     },
     {
       "name": "Search Field",
@@ -860,9 +869,9 @@
       "name": "Metric Navigation",
       "kind": "nav",
       "refersTo": "metric-navigation",
-      "description": "전체 순위의 여덟 지표 링크를 한 줄에 표시한다. 기업 합산과 종목별 보기를 시가총액 그룹으로 묶고 현재 지표에는 금색 밑줄을 붙인다. 폭이 부족하면 메뉴 자체를 가로로 스크롤한다.",
+      "description": "여덟 지표 링크를 한 줄로 표시하고 현재 지표에 금색 밑줄을 붙인다. 스크롤바를 숨긴다. 실제 화면에서는 MarketNav가 가려진 지표가 있는 방향만 흐리게 표시한다.",
       "html": "<div class=\"ds-ranking-nav-context\"><nav class=\"ds-metrics\" aria-label=\"전체 순위 지표\"><div class=\"ds-marketcap-group\" role=\"group\" aria-labelledby=\"ds-marketcap-label\"><span class=\"ds-marketcap-label\" id=\"ds-marketcap-label\">시가총액</span><a href=\"/marketcaps\" aria-current=\"page\">기업 합산</a><a href=\"/marketcap\">종목별</a></div><a href=\"/per\">PER</a><a href=\"/pbr\">PBR</a><a href=\"/eps\">EPS</a><a href=\"/bps\">BPS</a><a href=\"/dps\">주당배당금</a><a href=\"/div\">배당수익률</a></nav></div>",
-      "css": ".ds-ranking-nav-context{container:ds-ranking-nav/inline-size}.ds-metrics{display:flex;align-items:center;gap:0 24px;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;padding:6px;scroll-padding-inline:6px;scrollbar-width:thin;font-family:var(--font-sans,\"Apple SD Gothic Neo\",\"Malgun Gothic\",system-ui,sans-serif)}.ds-metrics a{box-sizing:border-box;display:flex;flex:none;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:8px 4px;border-bottom:3px solid transparent;color:var(--muted-foreground,#506079);font-size:14px;line-height:1.4;font-weight:500;white-space:nowrap;text-align:center;text-decoration:none}.ds-metrics a[aria-current=page]{color:var(--foreground,#111b2c);border-bottom-color:var(--primary,#f0cc62);font-weight:700}.ds-metrics a:not([aria-current]):hover{color:var(--foreground,#111b2c);background:var(--muted,#f7f7f7)}.ds-metrics a:focus-visible{outline:2px solid var(--ring,#a26300);outline-offset:3px;border-radius:3px}.ds-marketcap-group{display:flex;flex:none;align-items:center;gap:4px;padding:4px 8px;border-radius:4px;background:var(--muted,#f7f7f7)}.ds-marketcap-label{padding-inline-end:8px;margin-inline-end:4px;border-inline-end:1px solid var(--border,#aebcd0);white-space:nowrap;font-size:14px;font-weight:600}.ds-marketcap-group a:not([aria-current]):hover{background:var(--accent,#e8edf4)}@container ds-ranking-nav (width <= 680px){.ds-metrics{gap:0 16px}.ds-metrics a,.ds-marketcap-label{font-size:13px}.ds-metrics a{padding:8px 6px}}"
+      "css": ".ds-ranking-nav-context{container:ds-ranking-nav/inline-size}.ds-metrics{display:flex;align-items:center;gap:0 24px;max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;padding:6px;scroll-padding-inline:6px;scrollbar-width:none;font-family:var(--font-sans,\"Apple SD Gothic Neo\",\"Malgun Gothic\",system-ui,sans-serif)}.ds-metrics a{box-sizing:border-box;display:flex;flex:none;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:8px 4px;border-bottom:3px solid transparent;color:var(--muted-foreground,#506079);font-size:14px;line-height:1.4;font-weight:500;white-space:nowrap;text-align:center;text-decoration:none}.ds-metrics a[aria-current=page]{color:var(--foreground,#111b2c);border-bottom-color:var(--primary,#f0cc62);font-weight:700}.ds-metrics a:not([aria-current]):hover{color:var(--foreground,#111b2c);background:var(--muted,#f7f7f7)}.ds-metrics a:focus-visible{outline:2px solid var(--ring,#a26300);outline-offset:3px;border-radius:3px}.ds-marketcap-group{display:flex;flex:none;align-items:center;gap:4px;padding:4px 8px;border-radius:4px;background:var(--muted,#f7f7f7)}.ds-marketcap-label{padding-inline-end:8px;margin-inline-end:4px;border-inline-end:1px solid var(--border,#aebcd0);white-space:nowrap;font-size:14px;font-weight:600}.ds-marketcap-group a:not([aria-current]):hover{background:var(--accent,#e8edf4)}@container ds-ranking-nav (width <= 680px){.ds-metrics{gap:0 16px}.ds-metrics a,.ds-marketcap-label{font-size:13px}.ds-metrics a{padding:8px 6px}}.ds-metrics::-webkit-scrollbar{display:none}"
     },
     {
       "name": "Period Chip",

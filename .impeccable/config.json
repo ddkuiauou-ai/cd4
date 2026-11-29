@@ -20,7 +20,7 @@
           ".impeccable/logo-review/styles.css"
         ],
         "createdAt": "2026-10-05T10:31:35.034Z",
-        "reason": "Agent: index.html and docs/logo-font-exploration-2026-10-05.md intentionally compare three logo fonts; Logo Nanum is a prototype-only font alias, while production DESIGN.md uses local Nanum Myeongjo ExtraBold."
+        "reason": "2026-10-05 font comparison: Logo Nanum is the local alias for the Nanum Myeongjo ExtraBold specimen in this prototype. See docs/logo-font-exploration-2026-10-05.md."
       },
       {
         "rule": "design-system-font",
@@ -48,7 +48,7 @@
           ".impeccable/logo-review/scoreboard.css"
         ],
         "createdAt": "2026-10-05T10:31:35.559Z",
-        "reason": "Agent: scoreboard.html and desktop-shell.html are explicitly labeled design-review image prototypes; Scoreboard Logo aliases the same Nanum Myeongjo ExtraBold font bytes used by production. Preserve these comparison artifacts without expanding the product typography system."
+        "reason": "2026-10-05 logo comparison: Scoreboard Logo aliases the Nanum Myeongjo ExtraBold specimen used by scoreboard.html and desktop-shell.html. This exception applies to the listed prototypes."
       },
       {
         "rule": "design-system-font",

@@ -1,4 +1,9 @@
 .preview { padding:0; }
+.rail { display:flex; flex-direction:column; gap:8px; min-block-size:0; }
+.rail > :first-child { flex:none; }
+.railListViewport { min-block-size:0; overflow:clip; padding-block-end:12px; }
+.railListViewport li[inert] { visibility:hidden; }
+.railListViewport a:focus-visible,.railListViewport button:focus-visible { outline-offset:-2px; }
 .count { color:var(--muted-foreground); font-size:12px; font-variant-numeric:tabular-nums; }
 .previewList { list-style:none; margin:0; padding:0; }
 .previewList li {

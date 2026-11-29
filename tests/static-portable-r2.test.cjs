@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { gzipSync } = require('node:zlib');
+const { releaseRunFixtures } = require('./helpers/release-run-fixtures.cjs');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-portable-test-'));
 process.env.STATIC_RELEASE_HOME = home;
@@ -15,6 +16,7 @@ const { planRelease } = require('../scripts/static-release-store.cjs');
 const { createR2Client } = require('../scripts/static-r2-client.cjs');
 const { cleanPortable } = require('../scripts/static-portable-r2.cjs');
 const { readJson, writeJson } = require('../scripts/static-tools.cjs');
+const createRun = releaseRunFixtures(test, RUNS);
 
 const CURRENT = 'cd-release/current.json';
 const commit = 'a'.repeat(40);
@@ -86,8 +88,7 @@ function memoryR2() {
 }
 
 function fixture(day, revision, options, previousRelease = options.previousRelease) {
-  fs.mkdirSync(RUNS, { recursive: true });
-  const run = fs.mkdtempSync(path.join(RUNS, 'release-'));
+  const run = createRun();
   const output = path.join(run, 'out');
   const source = path.join(run, 'source');
   for (const directory of ['data/security', 'data/security-history', 'data/company', 'assets', 'rankings']) {

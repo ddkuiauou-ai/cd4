@@ -27,6 +27,7 @@ async function withMarketNav(options, run) {
   dom.window.HTMLElement.prototype.getBoundingClientRect = function () {
     if (isNav(this)) return rect(100, layout.width);
     const nav = this.closest('nav[aria-label="전체 순위 지표"]');
+    if (nav?.firstElementChild === this) return rect(106 - nav.scrollLeft, 170);
     if (nav && this.tagName === 'A') {
       const index = [...nav.querySelectorAll('a')].indexOf(this);
       return rect(106 + index * 90 - nav.scrollLeft, 80);
@@ -82,6 +83,8 @@ test('the active rightmost metric is revealed horizontally without moving the pa
   assert.equal(active.textContent, '배당수익률');
   assert.equal(nav.scrollLeft, 482);
   assert.ok(active.getBoundingClientRect().right <= nav.getBoundingClientRect().right - 6);
+  assert.equal(nav.hasAttribute('data-overflow-left'), true);
+  assert.equal(nav.hasAttribute('data-overflow-right'), false, 'Trailing padding alone must not show a hint');
   assert.equal(context.verticalScrolls(), 0);
 }));
 
@@ -123,4 +126,28 @@ test('initial selection reveal also works when ResizeObserver is unavailable', a
   assert.equal(context.nav().scrollLeft, 482);
   assert.equal(context.observers.length, 0);
   assert.equal(context.verticalScrolls(), 0);
+}));
+
+test('both edge hints independently follow hidden items when scrolling and resizing', async () => withMarketNav({ pathname: '/marketcaps' }, async context => {
+  await context.render({});
+  const nav = context.nav();
+  const hints = () => ['left', 'right'].filter(edge => nav.hasAttribute(`data-overflow-${edge}`));
+  assert.deepEqual(hints(), ['right']);
+
+  nav.scrollLeft = 5;
+  nav.dispatchEvent(new window.Event('scroll'));
+  assert.deepEqual(hints(), ['right'], 'Leading padding alone must not show a hint');
+
+  nav.scrollLeft = 490;
+  nav.dispatchEvent(new window.Event('scroll'));
+  assert.deepEqual(hints(), ['left']);
+
+  nav.scrollLeft = 200;
+  nav.dispatchEvent(new window.Event('scroll'));
+  assert.deepEqual(hints(), ['left', 'right']);
+  assert.equal(nav.scrollLeft, 200);
+
+  context.layout.width = 760;
+  context.observers[0].emit();
+  assert.deepEqual(hints(), []);
 }));

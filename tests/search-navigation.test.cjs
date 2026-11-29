@@ -349,6 +349,37 @@ test("Escape restores the actual opener, external search still opens, and theme 
   });
 });
 
+test("search follows the visible viewport while the keyboard is open and releases it on close", async () => {
+  await withMenu([securityFixture()], async menu => {
+    menu.key("Escape");
+    const viewport = Object.assign(new menu.dom.window.EventTarget(), { height: 844, offsetTop: 0 });
+    Object.defineProperty(menu.dom.window, "visualViewport", { value: viewport });
+    await menu.open();
+
+    const dialog = menu.input().closest('[role="dialog"]');
+    assert.equal(dialog.style.getPropertyValue("--search-viewport-height"), "844px");
+
+    viewport.height = 330;
+    viewport.dispatchEvent(new Event("resize"));
+    viewport.offsetTop = 20;
+    viewport.dispatchEvent(new Event("scroll"));
+    assert.equal(dialog.style.getPropertyValue("--search-viewport-height"), "330px");
+    assert.equal(dialog.style.getPropertyValue("--search-viewport-top"), "20px");
+    assert.equal(document.activeElement, menu.input());
+
+    viewport.height = 844;
+    viewport.offsetTop = 0;
+    viewport.dispatchEvent(new Event("resize"));
+    assert.equal(dialog.style.getPropertyValue("--search-viewport-height"), "844px");
+    assert.equal(dialog.style.getPropertyValue("--search-viewport-top"), "0px");
+
+    menu.key("Escape");
+    viewport.height = 330;
+    viewport.dispatchEvent(new Event("resize"));
+    assert.equal(dialog.style.getPropertyValue("--search-viewport-height"), "844px");
+  });
+});
+
 // The approximate name engine is real here: these tests exercise the boundary
 // between direct results, typo suggestions, and the existing navigation grid.
 test("typo suggestions appear only after direct results are exhausted and disappear for exact names and codes", async () => {

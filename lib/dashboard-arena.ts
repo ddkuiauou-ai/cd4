@@ -2,6 +2,9 @@ import { compareBusinessValues } from "./business-analysis";
 import { compareVolumes, type RankingAmount, type RankingMetric, type RankingRow } from "./ranking-view";
 
 export const arenaMetrics = ["marketcap", "per", "pbr", "eps", "bps", "dps", "div"] as const;
+export const arenaTodayRounds = 3;
+export const arenaTodayWindowSize = 3;
+export const arenaTodayRowLimit = arenaTodayRounds + arenaTodayWindowSize - 1;
 export const arenaDivisions = [
   { label: "이익", metric: "per", source: "eps" },
   { label: "자산", metric: "pbr", source: "bps" },

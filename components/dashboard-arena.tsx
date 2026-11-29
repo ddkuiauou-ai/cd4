@@ -1,6 +1,7 @@
+import type { CSSProperties } from "react";
 import { SiteDocumentLink as Link } from "@/components/site-document-link";
 import { businessRatio, formatBusinessValue } from "@/lib/business-analysis";
-import { arenaClosing, type ArenaEntry, type ArenaQuote } from "@/lib/dashboard-arena";
+import { arenaClosing, arenaEntry, arenaTodayRounds, arenaTodayRowLimit, arenaTodayWindowSize, type ArenaEntry, type ArenaQuote } from "@/lib/dashboard-arena";
 import type { getDashboardArena } from "@/lib/data/dashboard-arena";
 import { formatRankingRate, formatRankingValue, RANKING_METRICS, type RankingRow } from "@/lib/ranking-view";
 import { DashboardArenaPlayer } from "./dashboard-arena-player";
@@ -25,9 +26,8 @@ function Name({ entry }: { entry: Pick<ArenaEntry, "href" | "name"> }) {
 }
 
 export function DashboardArena({ data, companyRows, date }: { data: ArenaData; companyRows: RankingRow[]; date: string }) {
-  const today = [{ metric: "marketcap" as const, date, rows: companyRows.slice(0, 3).flatMap(row => row.rank == null ? [] : [{
-    ...row, rank: row.rank, type: row.stockType, quote: { close: row.close, rate: row.rate, priceDate: row.priceDate, volume: row.volume },
-  }]) }, ...data.today];
+  const today = [{ metric: "marketcap" as const, date, rows: companyRows.slice(0, arenaTodayRowLimit).flatMap(row => arenaEntry(row) ?? []) }, ...data.today];
+  const rounds = Math.min(arenaTodayRounds, Math.max(1, ...today.map(({ rows }) => rows.length)));
   const closing = arenaClosing(companyRows, date);
   const leading = data.score.scores.filter(row => row.place === 1);
   const scoreTies = new Map<number, number>();
@@ -45,16 +45,18 @@ export function DashboardArena({ data, companyRows, date }: { data: ArenaData; c
     closing: `기업 합산 시총 상위 ${closing.sampleCount.toLocaleString("ko-KR")}개 기업의 대표 보통주를 기준일 종가로 비교합니다.`,
   }}>
     {{
-      today: <div className={styles.todayGrid}>
+      today: Array.from({ length: rounds }, (_, offset) => <div key={offset} className={styles.todayGrid}>
         {today.map(({ metric, rows, date: metricDate }, index) => {
           const name = metric === "marketcap" ? index === 0 ? "기업 합산 시총" : "종목별 시총" : RANKING_METRICS[metric].label;
           const href = index === 0 ? "/marketcaps" : `/${metric}`;
-          const [leader, ...others] = rows;
-          return <section className={styles.event} key={`${index}-${metric}`}><div className={styles.rotor} data-arena-rotor>
+          const start = Math.min(offset, Math.max(0, rows.length - 1));
+          const [leader, ...others] = rows.slice(start, start + arenaTodayWindowSize);
+          return <section className={styles.event} key={`${index}-${metric}`}><div className={styles.rotor} data-arena-rotor
+            style={{ "--arena-flip-delay": `${index * 250}ms` } as CSSProperties}>
             <div className={styles.rotorFront} aria-hidden="true">{name}</div>
             <div className={styles.rotorFace}>
               <h3><Link href={href} prefetch={false}>{name}</Link></h3>
-              {leader ? <><div className={styles.eventLead}><span className={styles.firstRank}>{leader.rank}위</span><strong><Name entry={leader} /></strong></div>
+              {leader ? <><div className={styles.eventLead}><span className={styles.eventRank}>{leader.rank}위</span><strong><Name entry={leader} /></strong></div>
                 <p className={styles.eventValue} title={formatBusinessValue(leader.value)}>{formatRankingValue(metric, leader.value)}</p>
                 <p><Quote quote={leader.quote} date={metricDate} /></p>
                 {others.length > 0 && <ul className={styles.runners}>{others.map(entry => <li key={entry.id}><span>{entry.rank}위</span> <Name entry={entry} /></li>)}</ul>}
@@ -63,7 +65,7 @@ export function DashboardArena({ data, companyRows, date }: { data: ArenaData; c
             </div>
           </div></section>;
         })}
-      </div>,
+      </div>),
       past: <div className={styles.pastGrid}>
           <article className={styles.pastRow} data-arena-past-row><h3>기업 합산 시총</h3><p className={styles.muted}>당시 기업 합산 순위 자료 없음</p></article>
           {past.map(({ metric, date: pastDate, currentDate, row, tiedCount }) => <article className={styles.pastRow} key={metric} data-arena-past-row>

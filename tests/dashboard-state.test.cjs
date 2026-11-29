@@ -70,6 +70,92 @@ test("the live dashboard shows the four arena scenes and keeps the linked market
   assert.ok(records.querySelector('a[href^="/ranking-data/companies-marketcap.csv"]'));
 });
 
+test("the arena rotates three rank windows before the next scene and recovers without animation frames", async t => {
+  const dom = new JSDOM('<!doctype html><div id="root"></div>');
+  const { window } = dom;
+  window.matchMedia = () => ({ matches: true, addEventListener() {}, removeEventListener() {} });
+  const globals = { window, document: window.document, matchMedia: window.matchMedia, IS_REACT_ACT_ENVIRONMENT: true };
+  const original = Object.getOwnPropertyDescriptors(globalThis);
+  for (const [key, value] of Object.entries(globals)) {
+    Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
+  }
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  window.setTimeout = globalThis.setTimeout;
+  window.clearTimeout = globalThis.clearTimeout;
+  const cancelledAnimations = [];
+  window.HTMLElement.prototype.animate = function () {
+    return { finished: new Promise(() => {}), cancel: () => cancelledAnimations.push(this) };
+  };
+  const { createRoot } = require("react-dom/client");
+  const loader = createBusinessPageLoader();
+  const { DashboardArena } = loader.load("components/dashboard-arena.tsx");
+  const { createRankingRows } = loader.load("lib/ranking-view.ts");
+  const date = publication.asOf;
+  const companyRows = createRankingRows(Array.from({ length: 5 }, (_, index) => withPrice(index + 1, "2", "100")), "marketcap", "company");
+  const pbrRows = [1, 2, 2, 4, 5].map((rank, index) => ({ id: `stock-${index}`, name: `종목${index + 1}`, rank,
+    value: "0.10", type: "보통주", href: `/security/stock-${index}/pbr`,
+    quote: { close: String(1000 * (index + 1)), priceDate: date } }));
+  const data = { today: [{ metric: "pbr", date, rows: pbrRows }, { metric: "eps", date, rows: pbrRows.slice(0, 1) }],
+    past: [], score: { ready: false, count: 0, scores: [] } };
+  const root = createRoot(window.document.getElementById("root"));
+  const activeScene = () => window.document.querySelector("[data-arena-scene]:not([hidden])").dataset.arenaScene;
+  const cards = () => [...window.document.querySelectorAll("#arena-panel-today .rotorFace")];
+  const displayedRanks = card => [...card.querySelectorAll(".eventRank, .runners li > span:first-child")].map(element => element.textContent);
+  const control = () => window.document.querySelector('button[aria-label^="장면 자동 순환"]');
+  const tick = time => React.act(async () => t.mock.timers.tick(time));
+  try {
+    await React.act(async () => root.render(React.createElement(DashboardArena, { data, companyRows, date })));
+    assert.equal(window.document.hidden, true);
+    assert.equal(control().hidden, false);
+    const firstCard = cards()[0];
+    assert.deepEqual(displayedRanks(firstCard), ["1위", "2위", "3위"]);
+    window.document.querySelector("#arena-panel-today a").focus();
+    await tick(4000);
+    assert.notEqual(cards()[0], firstCard);
+    assert.deepEqual(displayedRanks(cards()[0]), ["2위", "3위", "4위"]);
+    assert.equal(window.document.activeElement.getAttribute("aria-controls"), "arena-scene-options");
+    await React.act(async () => control().click());
+    await tick(5000);
+    assert.deepEqual(displayedRanks(cards()[0]), ["2위", "3위", "4위"]);
+    await React.act(async () => control().click());
+    await tick(4000);
+    assert.equal(activeScene(), "today");
+    assert.deepEqual(displayedRanks(cards()[0]), ["3위", "4위", "5위"]);
+    assert.deepEqual(displayedRanks(cards()[1]), ["2위", "4위", "5위"]);
+    assert.equal(cards()[1].querySelector(".eventLead a").getAttribute("href"), "/security/stock-2/pbr");
+    assert.equal(cards()[1].querySelector(".quote").textContent, "3,000원");
+    assert.deepEqual(displayedRanks(cards()[2]), ["1위"]);
+    await tick(4000);
+    assert.equal(activeScene(), "today");
+    await tick(370);
+    assert.equal(activeScene(), "past");
+    assert.equal(window.document.activeElement.getAttribute("aria-controls"), "arena-scene-options");
+    await tick(500);
+    assert.equal(cancelledAnimations.filter(element => element.hasAttribute("data-arena-wipe")).length, 2);
+
+    await React.act(async () => control().click());
+    await tick(9000);
+    assert.equal(activeScene(), "past");
+    assert.equal(control().getAttribute("aria-label"), "장면 자동 순환 재개");
+    await React.act(async () => control().click());
+    await tick(8000);
+    await tick(250);
+    assert.equal(activeScene(), "overall");
+    await React.act(async () => window.document.querySelector('[aria-controls="arena-scene-options"]').click());
+    await React.act(async () => window.document.querySelector('[aria-controls="arena-panel-today"]').click());
+    await tick(250);
+    assert.equal(activeScene(), "today");
+    assert.deepEqual(displayedRanks(cards()[0]), ["1위", "2위", "3위"]);
+  } finally {
+    await React.act(async () => root.unmount());
+    for (const key of Object.keys(globals)) {
+      if (original[key]) Object.defineProperty(globalThis, key, original[key]);
+      else delete globalThis[key];
+    }
+    window.close();
+  }
+});
+
 test("the historical card picks one tied leader using the exact same-day capitalization", () => {
   const { historicalRepresentative } = createBusinessPageLoader().load("lib/dashboard-arena.ts");
   const entry = (ticker, observedMarketcap, name = ticker) => ({ id: ticker, ticker, name, observedMarketcap,
