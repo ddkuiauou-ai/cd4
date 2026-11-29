@@ -21,8 +21,14 @@
 | `lib/static-build/`, `scripts/*static*` | 고정 입력 추출, 정적 HTML·공유 JSON·CSV·사이트맵 생성·검증 |
 | 별도 `tem` 프로젝트 | 원천 수집·정정·당시 종목 연결, 공식 최신값·회사 합계·순위 계산·검증·공개 |
 
-CD의 Next.js 서버는 조회·SSR·메타데이터·라우트를 처리한다. tem의 Workflow·Activity·Worker를
-이 저장소에 복제하지 않는다. 연결 경로와 현재 계약은 [데이터·Temporal 규칙](docs/rules/data-temporal.md)에 있다.
+운영 사이트는 빌드할 때 DB를 읽어 만든 HTML·JSON·CSV를 Cloudflare R2에서 제공한다.
+Next.js 서버 모드는 로컬 실행과 서버 렌더링을 지원한다. tem과의 연결 경로는 [데이터 규칙](docs/rules/data-temporal.md)에 있다.
+
+## 운영 배포
+
+[공개 사이트](https://cd4.craigchoi-ktnet.workers.dev/)는 기존 Worker 주소를 사용한다. 정식 도메인은 보류 중이다.
+수동 전체 배포는 Mac 러너, 평일 장 마감 후 갱신은 GitHub 기본 Ubuntu 러너가 맡는다. 매월 첫 토요일에는 Mac이 전체 결과를 대조한다.
+작업 선택과 복구는 [R2 운영 안내](docs/static-export.md#r2-운영), 당시 배포·공개 확인 결과는 [검증 기록](docs/archive/r2-release-2026-11-28.md)에 있다.
 
 ## 실행과 검사
 
@@ -39,30 +45,9 @@ bun run build
 bun run start
 ```
 
-## 정적 출력과 서버 실행
-
-로컬 R2 후보의 전체 빌드·일별 증분과 객체 미리보기는 [로컬 R2 후보](docs/static-export.md#로컬-r2-후보)를 따른다.
-
-두 모드를 지원한다. 정적 모드는 프리징된 PostgreSQL 입력을 한 번 추출한 뒤
-비공개 파일 입력으로 페이지를 생성한다. 새 데이터는 재빌드·배포 후 공개된다.
-서버 모드는 요청 시 DB 조회와 해당 캐시 정책을 사용한다.
-
-```sh
-bun run build:static
-bun run verify:static
-bun run preview:static
-```
-
-정적 미리보기는 `out/`만 제공하며 Next 서버나 DB를 사용하지 않는다.
-업로드할 때는 `_headers`, 공유 자료, `_next/`, `.txt`·`__next.*` 탐색 파일을 포함한
-전체 출력을 보존한다. 입력 추출·파일 형식·재사용 조건은 [정적 빌드 안내](docs/static-export.md)를 따른다.
-
-기본 `build`는 standalone 출력을 생성한다. `start`는 통상적인 로컬 production 확인 명령으로,
-standalone 경고가 발생할 수 있다. standalone 산출물을 직접 실행할 때는
-`public`과 `.next/static`을 서버 산출물에 함께 패키징하고 Node로 실행한다.
-[배포 안내](VERCEL_SETUP.md)의 모드별 설명도 현재 설정과 대조한다.
-
-R2는 수동 전체 배포와 평일 갱신·월간 검증을 지원한다. Netlify는 별도 수동 배포 경로다. [R2 운영](docs/static-export.md#r2-운영)
+로컬에서 운영 형식의 파일을 확인할 때는 [R2 후보 빌드와 미리보기](docs/static-export.md#로컬-r2-후보)를 사용한다.
+독립적인 Next.js `out/` 출력과 수동 Netlify 경로는 [일반 export 안내](docs/static-export.md#기존-전체-정적-출력과-확인)를 따른다.
+기본 `bun run build`는 standalone 서버 출력을 생성한다.
 
 ## 데이터 계약
 

@@ -1,5 +1,7 @@
 # cd4 프로젝트 현황 — 업데이트 전 조사 기록
 
+2026-10-04의 구조 조사다. 현재 공개 주소·배포 경로·스케줄은 [R2 운영 안내](static-export.md#r2-운영)에서 확인한다.
+
 ## 1. 조사 기준과 범위
 
 | 항목 | 기준 |
@@ -77,10 +79,10 @@ flowchart LR
   D --> G["기본 설정: standalone"]
 ```
 
-그림은 존재하는 코드 경로다. 실제 운영 배포가 어느 경로인지, 동시에 운영하는지는 미확인이다.
+그림은 10월 4일 조사에서 발견한 코드 경로다. 당시에는 운영 호스팅을 확인하지 못했다.
 
 - [next.config.ts](../next.config.ts) 4–9행: `NEXT_OUTPUT_MODE=export`일 때 정적 export, 그 외 기본값은 standalone.
-- [R2 workflow](../.github/workflows/deploy-r2.yml), [Netlify workflow](../.github/workflows/deploy-netlify.yml): 수동 `workflow_dispatch`, 빌드 전 SSR 사이트맵 routes 제거, DB를 읽어 export한 `out` 배포.
+- 당시 수동 워크플로는 SSR 사이트맵 경로를 제거하고 DB를 읽어 생성한 `out`을 배포했다. [당시 R2 설정](https://github.com/ddkuiauou-ai/cd4/blob/d76c45ac844a94c7e3b89912fa9df5c13bd3a8e5/.github/workflows/deploy-r2.yml) · [당시 Netlify 설정](https://github.com/ddkuiauou-ai/cd4/blob/5ceb6c2fa3b428cbe6cd5faf851e6b8796d1d50f/.github/workflows/deploy-netlify.yml)
 - [Vercel 설정](../vercel.json)과 [안내](../VERCEL_SETUP.md)도 남아 있다. 파일 존재를 현재 운영 호스팅 확정으로 해석하지 않는다.
 - 정적 배포에서는 DB 갱신 후 재빌드·배포해야 화면이 바뀐다. 서버 경로에서도 주요 `unstable_cache` 조회에 tags만 있고 TTL·명시적 재검증 호출이 없는 부분을 확인해야 한다.
 - CD→cd4 빌드/재검증 트리거와 전체 거래소·지표 갱신 완료 후 공개하는 완료 기준은 조사 범위에서 발견하지 못했다. 자세한 근거와 날짜 계약은 [DAG 연동 계약](dag-integration.md)을 따른다.

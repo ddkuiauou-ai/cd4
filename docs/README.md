@@ -17,7 +17,7 @@
 | [CD → tem 저장 계약 v2](cd-business-schema-contract-2026-10-07.md) | 업무키·날짜·정확한 숫자·결측·UPSERT·원자적 공개 계약 |
 | [상장기·이벤트 계약](security-lifecycle-contract-2026-10-13.md) | 코드별 식별자·상장기·이벤트·기간 선택; 이전 식별자 전제를 대체 |
 | [PostgreSQL 안내](postgresql.md) | 연결 우선순위·격리 검사·설치 이력; 실행 전에 현행 SQL/journal과 대조 |
-| [정적 빌드 안내](static-export.md) | 파일 입력·HTML·공유 JSON/CSV·검증·미리보기; 명령 규약은 검증 Rules 우선 |
+| [정적 빌드와 R2 배포](static-export.md#r2-운영) | 운영 모드·러너 선택, 복구·공개 검사, HTML·공유 JSON/CSV와 로컬 미리보기 |
 | [업무 스키마 변경 계획](cd-business-schema-web-plan-2026-10-07.md) | 기존 테이블과 공개 헤더를 선택한 당시 설계 근거 |
 
 CD는 업무 스키마·DTO·조회·표시와 선택 기간 분석을 담당한다.
@@ -32,6 +32,7 @@ tem은 별도 프로젝트에서 수집·정정·공식 계산·검증·공개�
 
 | 기록 | 확인 범위 |
 | --- | --- |
+| [2026-11-28 R2 전체 배포와 독립 검증](archive/r2-release-2026-11-28.md) | Mac 운영 배포·공개 삼성전자 PER와 전체 CSV, GitHub Ubuntu의 7일 전체 + 8일 데일리 대조 |
 | [2026-11-24 대회장·랭킹·상세 작업 정리](archive/ui-session-2026-11-24.md) | 적용 화면의 소스와 기준, 대체된 시안과 로컬 보관 위치 |
 | [2026-11-20까지의 Learnings 검증 발췌](archive/learning-evidence-2026-11-20.md) | 최근 기록·랭킹·빌드 환경·상장기·검색의 당시 측정과 표본 범위 |
 | [2026-11-02 랭킹·푸터 정리](ranking-cleanup-verification-2026-11-02.md) | 현행 문서·과거 이력 분리, 미사용 코드·중간 시안 제거와 정리 전후 비교 |

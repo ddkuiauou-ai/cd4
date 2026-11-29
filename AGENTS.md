@@ -15,6 +15,7 @@ CD는 업무 DB를 조회해 화면을 제공하고, 별도 `tem`은 수집·정
 | 화면·CSS·`components/**`·`hooks/**`의 설계·구현·검토 | [UI 규칙](docs/rules/ui.md) · `impeccable:impeccable` |
 | `db/**`, `drizzle/**`, `lib/data/**`, `lib/static-build/**`, 금융값·CSV·종목 식별·tem 연동 | [데이터 규칙](docs/rules/data-temporal.md) · Temporal 작업은 `temporal:temporal-developer` |
 | `tests/**`, `scripts/**`, 빌드·CI·검사 선택·완료 보고 | [검증 규칙](docs/rules/verification.md) |
+| 운영 R2 배포·데일리·월간 대조·복구·방문자 주소 확인 | [R2 운영](docs/static-export.md#r2-운영) · [실제 배포 워크플로](.github/workflows/deploy-r2.yml) |
 | 지침·계약 문서 정리 | [문서 안내](docs/README.md) · 해당 분야 규칙 · [문서 검증](docs/rules/verification.md#변경별-최소-확인) |
 
 기업·종목 상세를 변경할 때는 [상세 화면 brief](.impeccable/surfaces/components-detail-surface-tsx.md)의 화면별 순서, 종목별 제공 상태, CSV 범위와 서버·정적 검수 기준을 함께 읽는다.
@@ -23,6 +24,7 @@ CD는 업무 DB를 조회해 화면을 제공하고, 별도 `tem`은 수집·정
 
 - 성공 조건을 먼저 정한다. 해석에 따라 결과가 크게 달라질 때만 확인하고, 요청을 충족하는 가장 단순한 변경에 집중한다.
 - [package.json](package.json)의 프로젝트 스크립트는 `bun run <스크립트>`로 호출한다. 설치·Node/pnpm·CI 조건은 검증 규칙을 따른다.
+- 빌드 작업 폴더(`.static-build/`, 러너의 `STATIC_RELEASE_HOME`)에는 생성 당시의 소스·지침 사본이 있다. 작업 지침은 저장소 루트에서 읽고, 과거 결과는 [날짜별 검증 기록](docs/README.md#날짜별-구현검증-기록)에서 찾는다.
 - 날짜·정확한 숫자·결측·공개 상태·종목 식별 계약을 보존한다. 비밀값은 로그·문서·클라이언트·정적 산출물에서 제외한다.
 - 기존 수정과 미추적 파일을 보존한다. Git 작업은 현재 요청과 기존 위임 범위에서 변경 내용·branch·remote·검증을 확인하고 수행한다. 이력 재작성·작업 폐기에는 별도 위임이 필요하다.
 - DB 접근·쓰기·배포는 요청한 대상과 범위에서 수행한다. 다른 프로젝트나 전역 설정 변경은 별도 범위다. 위임한 조사·수정은 읽기 전용 또는 겹치지 않는 파일로 나눠 통합 검토한다.

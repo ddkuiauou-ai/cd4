@@ -5,7 +5,7 @@
 - [package.json](../../package.json)의 스크립트를 `bun run <스크립트>`로 호출한다. Next.js와 `node --test`는 기존 Node 런타임으로 실행한다. 설치·lockfile·CI 전환은 별도 변경이다.
 - 실행 전 `bun --version`·`node --version`을 확인한다. Node는 [.nvmrc](../../.nvmrc)·[pnpm 설정](../../pnpm-workspace.yaml), 의존성은 [pnpm 잠금파일](../../pnpm-lock.yaml)을 따른다. 전체 정적 빌드·벤치마크의 [내부 검사](../../scripts/static-tools.cjs)는 Node 22.23.3과 pnpm 10.34.6을 요구한다.
 - **프로덕션 빌드 전** `NODE_ENV`를 확인한다. 개발 셸에서 `development`가 상속됐다면 해당 실행에서 해제하거나 `production`으로 지정한다. `bun run build`와 `bun run build:static` 모두에 적용한다.
-- [Netlify](../../.github/workflows/deploy-netlify.yml)는 수동 배포다. [R2](../../.github/workflows/deploy-r2.yml)의 수동 전체 배포·장 마감 갱신·월간 검증은 [운영 안내](../static-export.md#r2-운영)를 따른다.
+- 운영 배포와 복구는 [R2 운영 안내](../static-export.md#r2-운영)를 따른다. [Netlify](../../.github/workflows/deploy-netlify.yml)는 별도 보관 중인 수동 경로다.
 
 ## 명령 선택
 
@@ -30,7 +30,8 @@
 | 스키마·migration | 체인 검사와 필요한 격리 PG18 검사를 수행한다. 지원 환경 부재나 권한 실패를 명시한다. 실제 업무 DB 적용 여부는 [DB 안내](../postgresql.md)에 따라 확인한다. |
 | UI | [UI 규칙](ui.md#구현과-확인)에 따라 변경한 흐름을 실제 브라우저에서 확인한다. |
 | 정적 출력 | [출력 계약](../static-export.md)에 따라 동결 입력과 출력의 revision·표본 값·JSON/CSV·사이트맵·이동을 대조한다. 빌드는 격리 작업 폴더에서 수행하고 표본·전체 범위를 명시한다. |
-| R2 일별 갱신·복구 | [R2 운영](../static-export.md#r2-운영)에 따라 다른 컴파일 디렉터리에서 만든 같은 날짜의 독립 전체 후보와 활성 인벤토리의 본문·헤더를 대조한다. 빈 러너의 재개, 동일 공개의 0건 전송, 동결 입력과 변경 묶음의 검증을 확인한다. 호스팅 러너에서 DB 입력을 사용하기 전에 상태 실행의 TLS 결과를 확인한다. |
+| R2 일별 갱신·복구 | [공개 경로](../../tests/r2-site-worker.test.cjs), [전체·데일리·월간 대조](../../tests/static-r2-release.test.cjs), [새 러너에서의 재개·연도 전환](../../tests/static-portable-r2.test.cjs) 회귀를 실행한다. 전 종목 변경은 별도 작업 폴더에서 만든 같은 날짜의 독립 전체 결과와 활성 파일의 경로·본문·헤더를 대조한다. 호스팅 러너의 DB 조회는 [R2 운영 안내](../static-export.md#r2-운영)의 `status`로 확인한다. |
+| 운영 배포 확인 | Actions의 완료 커밋·업무일·공개 PUT 건수/바이트와 `smoke`의 버킷·방문자 검증 결과를 확인한다. 시간을 기록할 때는 실제 R2 전송과 모의 게시를 구분한다. [검증 사례](../archive/r2-release-2026-11-28.md) |
 | Temporal 연동 | [데이터 규칙](data-temporal.md#db-변경과-tem-연동)에 따라 tem 입력부터 CD 응답까지 같은 공개 결과를 대조한다. |
 
 통과한 검사는 후속 변경·실패·미해결 문제가 있을 때 다시 실행한다. 실제 확인 결과와 기존 실패, 환경 때문에 확인하지 못한 범위를 기록한다. lint ignore나 테스트 skip으로 실패를 숨기지 않는다.

@@ -1,6 +1,6 @@
 # 전체 정적 빌드 검증·성능 보고서 — 2026-10-09
 
-전체 정적 빌드와 필수 검증을 완료했다. 업로드할 폴더는 `/Users/craigchoi/silla/cd4/out/` 전체다. Netlify 업로드는 실행하지 않았다. 원시 실측값은 [상세 JSON](static-export-verification-2026-10-09.json), 실행 방법은 [사용법](static-export.md)에 기록했다.
+2026-10-09에 로컬 Next.js `out/` 전체를 검증한 기록이다. 아래 별칭·파일 수와 시간은 당시 export 결과다. 원시 측정값은 [상세 JSON](static-export-verification-2026-10-09.json), 현재 공개 파일과 배포 절차는 [R2 운영 안내](static-export.md#r2-운영)에 있다.
 
 ## 전체 결과
 
@@ -105,6 +105,4 @@ Node 22.23.3 / pnpm 10.34.6, 동일 소스·입력·경로·컴파일 캐시 조
 
 ## 재현과 전달
 
-`pnpm build:static` → 입력 추출·전체 export·조립·전수 검증, `pnpm verify:static` → 최종 출력 검증, `pnpm preview:static` → DB/Next 서버 없이 out 파일만 제공한다. 같은 소스의 완료된 벤치마크가 있으면 8×2를 자동 적용하며, 새로운 환경에서는 `pnpm benchmark:static`으로 측정한다. 전체 out 폴더의 탐색 파일·공유 자료·헤더를 함께 보존한다.
-
-Netlify의 [디렉터리당 54,000파일 제한](https://docs.netlify.com/deploy/deploy-overview/)과 [ZIP 추출 25,000파일 제한](https://docs.netlify.com/api-and-cli-guides/api-guides/get-started-with-api/)은 서로 다르다. 큰 전체 출력은 폴더 배포 방식으로 사용자가 업로드한다. Legacy Free의 [월 100GB](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-legacy-plans/legacy-pricing-plans/)는 방문자에게 보낸 응답량이며, 출력 크기×월 배포 횟수로 계산하지 않는다. 실제 운영 CDN·청구량 확인과 데이터 프리징·자동 스케줄링은 사용자 작업 범위다.
+당시 전체 export의 입력 추출·조립·검증에는 워커 8개와 동시 작업 2개를 선택했다. `out/`의 탐색 파일·공유 자료·헤더를 포함한 측정값이다. 같은 방식의 로컬 출력을 다시 확인할 때는 [일반 export 안내](static-export.md#기존-전체-정적-출력과-확인)를 따른다.
