@@ -20,7 +20,13 @@ $tlsHost = 'postgres.example.com'
 .\scripts\windows-postgres-tls.ps1 -Mode Enable -ServiceName $service -TlsHost $tlsHost
 ```
 
-스크립트가 출력한 서비스 이름을 확인 창에 다시 입력한다. 설치된 PostgreSQL·PATH·Git for Windows에서 OpenSSL 3을 찾는다. 별도 설치를 쓰면 `-OpenSsl 'C:\실제\경로\openssl.exe'`를 추가한다. OpenSSL이 CA 키 암호문을 요청하면 새 암호문을 입력하고 따로 보관한다.
+`Enable`은 DB 비밀번호를 묻기 전에 PostgreSQL 설치 폴더, PATH, Program Files 아래의 Git for Windows와 OpenSSL 설치 폴더에서 OpenSSL 3 이상을 찾는다. 실행 파일을 찾지 못하면 신뢰할 수 있는 실행 파일의 경로를 `-OpenSsl 'C:\실제\경로\openssl.exe'`로 지정하거나 Git for Windows를 설치한다. `Inspect`와 `Rollback`은 OpenSSL 없이 실행할 수 있다. [공식 Git for Windows 설치](https://gitforwindows.org/)
+
+```powershell
+winget install --id Git.Git --exact --source winget --scope machine
+```
+
+스크립트가 출력한 서비스 이름을 확인 창에 다시 입력한다. OpenSSL이 CA 키 암호문을 요청하면 새 암호문을 입력하고 따로 보관한다.
 
 스크립트는 `%ProgramData%`의 새 작업 폴더에서 키를 만들기 전에 Windows ACL을 설정한다. CA 키는 관리자 전용 폴더에 암호화해 저장한다. PostgreSQL 서비스 계정에는 서버 인증서와 서버 키가 있는 폴더만 읽을 수 있도록 한다. 기존 `postgresql.auto.conf`를 같은 관리자 전용 폴더에 백업한다. 적용은 세 가지 TLS 설정을 `ALTER SYSTEM`으로 추가하고 `pg_reload_conf()`로 다시 읽는다. 같은 서비스의 새 연결에서 `verify-full`과 `pg_stat_ssl`이 통과하면 프로토콜·암호군과 `root.crt` 경로를 출력한다. [PostgreSQL 구성 다시 읽기](https://www.postgresql.org/docs/17/functions-admin.html) · [연결별 TLS 통계](https://www.postgresql.org/docs/17/monitoring-stats.html#MONITORING-PG-STAT-SSL-VIEW)
 

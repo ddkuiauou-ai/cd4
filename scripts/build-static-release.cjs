@@ -4,7 +4,7 @@ const { createHash } = require('node:crypto');
 const { parseArgs } = require('node:util');
 const { setTimeout: sleep } = require('node:timers/promises');
 const {
-  ROOT, STAGE, readManifest, readJson, writeJson, sha256, filesBelow, outputFileForRoute, diskPreflight, sourceFingerprint, runtimeInfo,
+  ROOT, STAGE, readManifest, readJson, writeJson, sha256, filesBelow, outputFileForRoute, diskPreflight, freeBytes, sourceFingerprint, runtimeInfo,
 } = require('./static-tools.cjs');
 const { runNodeStage, syncWorkspace, selectBuildSettings } = require('./build-static.cjs');
 const { augmentMarketInput } = require('./augment-static-market-input.cjs');
@@ -13,7 +13,7 @@ const { blob, documentAssetKeys, isRsc, operationReport, planRelease, publishRel
   acquireStoreLock, releaseBuildState, writeReleaseBuildState } = require('./static-release-store.cjs');
 const { planRender, routeFingerprints } = require('./static-render-plan.cjs');
 const { RUNS, markReleaseRun, cleanReleaseRuns } = require('./clean-static-release.cjs');
-const { hostedRenderBatches, mergeHostedExport } = require('./static-hosted-build.cjs');
+const { hostedBatchHtmlBytes, hostedRenderBatches, mergeHostedExport } = require('./static-hosted-build.cjs');
 
 const storeState = 'build-state.json';
 const metrics = ['marketcap', 'per', 'pbr', 'eps', 'bps', 'div', 'dps'];
@@ -253,7 +253,8 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
       candidateState.candidateOut = output;
       if (portable) {
         // Rollover rebuilds public archive assets while the export waves run.
-        const batches = hostedRenderBatches(selection.changed, previous, compressedHtml ? 384 * 2 ** 20 : undefined);
+        const maxBytes = hostedBatchHtmlBytes(freeBytes(STAGE) - reserveBytes, Boolean(compressedHtml));
+        const batches = hostedRenderBatches(selection.changed, previous, maxBytes);
         for (const [index, batch] of batches.entries()) {
           writeJson(envNext.STATIC_RELEASE_PARAMS, batch);
           report.stages.push(await runNodeStage(`${name}-${index + 1}`, buildArgs, {

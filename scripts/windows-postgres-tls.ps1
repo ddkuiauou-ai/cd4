@@ -46,6 +46,37 @@ if ($Port -notin $ports) {
     throw "Listening ports for $($service.Name) at ${AdminAddress}: $found. Select the correct -Port or -AdminAddress."
 }
 
+function Resolve-OpenSsl([string]$RequestedPath) {
+    if ($RequestedPath) {
+        $candidates = @($RequestedPath)
+    } else {
+        $candidates = @(Join-Path $bin 'openssl.exe')
+        $candidates += @(Get-Command openssl.exe -All -CommandType Application -ErrorAction SilentlyContinue |
+            Select-Object -ExpandProperty Source)
+        $programRoots = @($env:ProgramW6432, $env:ProgramFiles) | Where-Object { $_ } | Select-Object -Unique
+        $programPaths = @('Git\ucrt64\bin\openssl.exe', 'Git\mingw64\bin\openssl.exe', 'Git\usr\bin\openssl.exe',
+            'OpenSSL-Win64\bin\openssl.exe', 'OpenSSL\bin\openssl.exe')
+        foreach ($root in $programRoots) {
+            foreach ($relative in $programPaths) { $candidates += Join-Path $root $relative }
+        }
+    }
+    foreach ($candidate in ($candidates | Select-Object -Unique)) {
+        if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) { continue }
+        $file = (Get-Item -LiteralPath $candidate).FullName
+        try {
+            $version = & $file version 2>$null
+            if ($LASTEXITCODE -eq 0 -and $version -match '^OpenSSL (?:[3-9]|[1-9]\d+)\.') {
+                Write-Host $version
+                return $file
+            }
+        } catch { continue }
+    }
+    if ($RequestedPath) { throw '-OpenSsl must point to a trusted OpenSSL 3 or later executable.' }
+    throw 'OpenSSL 3 or later is required. Install Git for Windows from https://gitforwindows.org/ or provide the full trusted openssl.exe path with -OpenSsl.'
+}
+
+if ($Mode -eq 'Enable') { $OpenSsl = Resolve-OpenSsl $OpenSsl }
+
 function ConnField([string]$Value) { "'" + $Value.Replace('\', '\\').Replace("'", "\'") + "'" }
 function SqlField([string]$Value) { "'" + $Value.Replace('\', '/').Replace("'", "''") + "'" }
 
@@ -135,17 +166,6 @@ if ($TlsHost -match '^[0-9A-Fa-f.:]+$' -and $TlsHost -match '[.:]' -and [Net.IPA
     }
     $san = "DNS:${TlsHost}"
 }
-if (-not $OpenSsl) {
-    $installed = Get-Command openssl.exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    $candidates = @(Join-Path $bin 'openssl.exe')
-    if ($installed) { $candidates += $installed.Source }
-    $candidates += @((Join-Path $env:ProgramFiles 'Git\mingw64\bin\openssl.exe'), (Join-Path $env:ProgramFiles 'Git\usr\bin\openssl.exe'))
-    $OpenSsl = $candidates | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
-}
-if (-not $OpenSsl -or -not (Test-Path -LiteralPath $OpenSsl -PathType Leaf)) { throw 'Provide the path to OpenSSL 3 with -OpenSsl.' }
-$opensslVersion = & $OpenSsl version
-if ($LASTEXITCODE -ne 0 -or $opensslVersion -notmatch '^OpenSSL [3-9]\.') { throw 'This script requires OpenSSL 3 or later.' }
-Write-Host $opensslVersion
 if ((Read-Host "Type $($service.Name) to enable TLS for $TlsHost on port $Port") -cne $service.Name) {
     throw 'Service-name confirmation did not match.'
 }

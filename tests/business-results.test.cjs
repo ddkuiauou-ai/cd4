@@ -70,6 +70,12 @@ test('a missing field breaks chart segments and cannot turn into a zero point', 
 test('period selection validates calendar days and analyzes only the requested window', () => {
   assert.equal(analysis.isBusinessDay('2024-02-29'), true);
   assert.equal(analysis.isBusinessDay('2025-02-29'), false);
+  for (const date of ['0000-02-29', '2000-02-29', '2026-04-30', '9999-12-31']) {
+    assert.equal(analysis.isBusinessDay(date), true, date);
+  }
+  for (const date of ['1900-02-29', '2026-02-30', '2026-04-31', '2026-00-01', '2026-13-01', '2026-01-00', '2026-1-01']) {
+    assert.equal(analysis.isBusinessDay(date), false, date);
+  }
   const selected = analysis.selectBusinessWindow([observation('2026-10-03', 3), observation('2026-10-01', 1), observation('invalid', 9)], '2026-10-02', '2026-10-04');
   assert.deepEqual(selected, [observation('2026-10-03', 3)]);
 });

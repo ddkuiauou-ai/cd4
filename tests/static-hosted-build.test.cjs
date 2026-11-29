@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const { gunzipSync } = require('node:zlib');
 const { test } = require('node:test');
 const { assembleCandidate } = require('../scripts/build-static-release.cjs');
-const { hostedRenderBatches, mergeHostedExport } = require('../scripts/static-hosted-build.cjs');
+const { hostedBatchHtmlBytes, hostedRenderBatches, mergeHostedExport } = require('../scripts/static-hosted-build.cjs');
 const { planRelease, publishRelease, readRelease } = require('../scripts/static-release-store.cjs');
 
 function scratch(t) {
@@ -96,6 +96,10 @@ test('hosted planning builds the full inventory from changed bytes and verified 
 
 test('export waves bound previous HTML estimates and reject differing shared bundle bytes', t => {
   const root = scratch(t);
+  const roomyDisk = 32 * 2 ** 30;
+  assert.equal(hostedBatchHtmlBytes(roomyDisk, false), 1024 * 2 ** 20);
+  assert.equal(hostedBatchHtmlBytes(roomyDisk - 1, false), 512 * 2 ** 20);
+  assert.equal(hostedBatchHtmlBytes(roomyDisk, true), 384 * 2 ** 20);
   const waves = hostedRenderBatches(['/per/1/', '/per/2/', '/per/3/'], { objects: new Map([
     ['per/1/index.html', { bytes: 140 * 1024 }],
   ]) }, 220 * 1024);

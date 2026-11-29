@@ -10,6 +10,13 @@ const { documentAssetKeys, isRsc } = require('./static-release-store.cjs');
 const BATCH_HTML_BYTES = 512 * 2 ** 20;
 const BASE_HTML_BYTES = 96 * 2 ** 10;
 
+function hostedBatchHtmlBytes(usableDiskBytes, yearRollover) {
+  if (yearRollover) return 384 * 2 ** 20;
+  // On a roomy disk, amortize Next startup across more routes. Allow for its
+  // intermediate copies and the earlier waves' HTML that is still on disk.
+  return usableDiskBytes >= 32 * 2 ** 30 ? 2 ** 30 : BATCH_HTML_BYTES;
+}
+
 function hostedRenderBatches(changed, previous, maxBytes = BATCH_HTML_BYTES) {
   const batches = [[]];
   let bytes = 0;
@@ -58,4 +65,4 @@ function mergeHostedExport({ exported, output, compressedHtml, compressedDirecto
   fs.rmSync(exported, { recursive: true });
 }
 
-module.exports = { hostedRenderBatches, mergeHostedExport };
+module.exports = { hostedBatchHtmlBytes, hostedRenderBatches, mergeHostedExport };

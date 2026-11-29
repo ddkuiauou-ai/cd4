@@ -129,3 +129,7 @@ PER 상세는 글꼴이 로드된 뒤 위쪽 두 라벨과 아래쪽 두 숫자�
 ## L21 — 정적 릴리스의 컴파일 경로와 청크 해시
 
 같은 코드와 동결 자료도 Next의 클라이언트 진입점에 담긴 절대 경로 때문에 JavaScript와 이를 참조하는 HTML이 달라졌다. 정적 릴리스에서 경로를 정규화해 모듈과 청크 ID를 계산한다. 검수할 때는 컴파일 디렉터리를 바꿔 활성 키의 해시와 헤더를 비교한다. **기준** [일별 갱신·복구 검증](rules/verification.md#변경별-최소-확인) · **근거** [릴리스의 Webpack 설정](../next.config.ts) · [공유 청크와 후보 인벤토리 회귀](../tests/static-hosted-build.test.cjs)
+
+## L22 — Windows TLS 설정 전 OpenSSL 확인
+
+PostgreSQL 18.6에서 DB 비밀번호를 여러 번 입력한 뒤 OpenSSL 실행 파일을 찾지 못했다. `Enable`은 DB 접속 전에 OpenSSL 3 이상을 확인한다. 자동 검색에서 지원하지 않는 실행 파일은 건너뛰고, 별도 설치는 `-OpenSsl`로 경로를 지정한다. **기준** [Windows TLS 설정 2단계](windows-postgres-tls.md#2-인증서-만들고-서버-설정-적용) · **근거** [OpenSSL 탐색과 검사 순서](../scripts/windows-postgres-tls.ps1)
