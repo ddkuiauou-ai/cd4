@@ -13,10 +13,7 @@ import {
 } from "recharts";
 import {
     formatNumber,
-    formatNumberRaw,
     formatNumberTooltip,
-    formatNumberRatio,
-    formatNumberPercent,
     formatFunctionMapForChart,
 } from "../lib/utils";
 import {
@@ -49,10 +46,6 @@ function getPeriodDescription(period: PeriodType): string {
         default:
             return 'EPS 추이';
     }
-}
-
-interface FormatFunctionMap {
-    [key: string]: (value: number, index?: number) => string;
 }
 
 export default function ChartEPSEnhanced({ data, format = "formatNumber", formatTooltip = "formatNumberTooltip", period = '1M' }: ChartEPSEnhancedProps) {
@@ -107,8 +100,8 @@ export default function ChartEPSEnhanced({ data, format = "formatNumber", format
         );
     }
 
-    const formatFunction = (formatFunctionMapForChart as any)[format] || formatNumber;
-    const tooltipFormatter = (formatFunctionMapForChart as any)[formatTooltip] || formatNumberTooltip;
+    const formatFunction = formatFunctionMapForChart[format as keyof typeof formatFunctionMapForChart] || formatNumber;
+    const tooltipFormatter = formatFunctionMapForChart[formatTooltip as keyof typeof formatFunctionMapForChart] || formatNumberTooltip;
 
     // 차트 색상 결정 (EPS는 높을수록 좋음)
     const getBarColor = (value: number) => {
@@ -165,7 +158,7 @@ export default function ChartEPSEnhanced({ data, format = "formatNumber", format
                                     borderRadius: "8px",
                                     boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)",
                                 }}
-                                formatter={(value: any) => [
+                                formatter={(value) => [
                                     tooltipFormatter(Number(value)),
                                     "주당순이익",
                                 ]}

@@ -66,14 +66,14 @@ function SpikeChart({ width = 300, height = 100, prices, data, rate }: Props) {
         .range([height!, 0]);
 
       const line = d3
-        .line()
-        .x((d: any) => x(d[0]))
-        .y((d: any) => y(d[1]));
+        .line<[number, number]>()
+        .x(d => x(d[0]))
+        .y(d => y(d[1]));
 
       svg
         .append("path")
         .attr("class", "line")
-        .attr("d", line(chartData as any))
+        .attr("d", line(chartData))
         .attr("fill", "none")
         .attr("stroke", suspend ? "#6b7280" : color)
         .style("stroke-width", 1);

@@ -20,6 +20,7 @@ import type { CompanyMarketcapAggregated } from "@/lib/data/company";
 */
 
 type FilterType = "all" | "보통주" | "우선주" | "시가총액 구성";
+type MarketcapSecurity = CompanyMarketcapAggregated["securities"][number];
 
 interface MarketcapSummaryExpandableProps {
     data: CompanyMarketcapAggregated;
@@ -70,7 +71,7 @@ export function MarketcapSummaryExpandable({ data, filterType = "all", isSelecte
 
         // 개별 종목 합계를 기반으로 한 보정값 계산 (데이터 누락 대비)
         const computedTotal = (data.securities || []).reduce(
-            (sum: number, sec: any) => sum + parseNumeric(sec?.marketcap),
+            (sum, sec) => sum + parseNumeric(sec?.marketcap),
             0
         );
 
@@ -78,8 +79,8 @@ export function MarketcapSummaryExpandable({ data, filterType = "all", isSelecte
         const totalMarketcap = aggregatedTotal > 0 ? aggregatedTotal : computedTotal;
 
         // A-2: 종목별 데이터 분리 (다중 우선주 지원)
-        const grouped = allSecurities.reduce(
-            (acc: { common: any[]; preferred: any[]; others: any[] }, sec: any) => {
+        const grouped = allSecurities.reduce<Record<"common" | "preferred" | "others", MarketcapSecurity[]>>(
+            (acc, sec) => {
                 const type = sec?.type ?? "";
 
                 if (type.includes("보통주")) {
@@ -95,7 +96,7 @@ export function MarketcapSummaryExpandable({ data, filterType = "all", isSelecte
             { common: [], preferred: [], others: [] }
         );
 
-        const resolveTypeLabel = (sec: any) => {
+        const resolveTypeLabel = (sec: MarketcapSecurity) => {
             const type = (sec?.type ?? "").trim();
 
             if (!type) {
@@ -115,7 +116,7 @@ export function MarketcapSummaryExpandable({ data, filterType = "all", isSelecte
 
         const typeLabels = allSecurities.map(resolveTypeLabel).filter(Boolean);
 
-        const sumMarketcap = (securities: any[]) =>
+        const sumMarketcap = (securities: readonly MarketcapSecurity[]) =>
             securities.reduce((sum, sec) => sum + parseNumeric(sec?.marketcap), 0);
 
         // A-3: 비중 계산 (전체 대비 %)
@@ -397,11 +398,11 @@ export function MarketcapSummaryExpandable({ data, filterType = "all", isSelecte
                             <ul className="grid gap-3 relative">
                                 {displayData.securities
                                     // B-2b-i: 유효한 시가총액만 필터링
-                                    .filter((sec: any) => (sec.marketcap || 0) > 0)
+                                    .filter(sec => Number(sec.marketcap || 0) > 0)
                                     // B-2b-ii: 시가총액 내림차순 정렬
-                                    .sort((a: any, b: any) => (b.marketcap || 0) - (a.marketcap || 0))
+                                    .sort((a, b) => Number(b.marketcap || 0) - Number(a.marketcap || 0))
                                     // B-2b-iii: 각 종목 렌더링
-                                    .map((sec: any, index: number) => (
+                                    .map(sec => (
                                         <li
                                             key={sec.securityId}
                                             className="flex items-center justify-between relative"
@@ -416,7 +417,7 @@ export function MarketcapSummaryExpandable({ data, filterType = "all", isSelecte
                                                 {(sec.marketcap || 0).toLocaleString()}원
                                                 <span>
                                                     {" "}
-                                                    ({sec.percentage.toFixed(1)}%)
+                                                    ({sec.percentage == null ? "—" : `${sec.percentage.toFixed(1)}%`})
                                                 </span>
                                             </span>
                                         </li>

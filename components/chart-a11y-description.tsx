@@ -3,8 +3,10 @@
  * 스크린 리더를 위한 차트 데이터 요약
  */
 
+type ChartDataPoint = Record<string, string | number>;
+
 interface ChartA11yDescriptionProps {
-    data: any[];
+    data: readonly ChartDataPoint[];
     selectedType: string;
     type: "summary" | "detailed";
 }
@@ -16,7 +18,7 @@ export function ChartA11yDescription({ data, selectedType, type }: ChartA11yDesc
     const earliestData = data[0];
 
     // 선택된 타입의 값 추출
-    const getSelectedValue = (dataPoint: any) => {
+    const getSelectedValue = (dataPoint: ChartDataPoint) => {
         if (selectedType === "시가총액 구성") return dataPoint["총합계"] || 0;
 
         const key = Object.keys(dataPoint).find(k =>
@@ -30,7 +32,9 @@ export function ChartA11yDescription({ data, selectedType, type }: ChartA11yDesc
 
     const latestValue = getSelectedValue(latestData);
     const earliestValue = getSelectedValue(earliestData);
-    const changePercent = earliestValue ? ((latestValue - earliestValue) / earliestValue * 100) : 0;
+    const changePercent = earliestValue
+        ? (Number(latestValue) - Number(earliestValue)) / Number(earliestValue) * 100
+        : 0;
     const trend = changePercent > 0 ? "상승" : changePercent < 0 ? "하락" : "변동 없음";
 
     const period = type === "summary" ? "최근 3개월간" : "전체 기간";

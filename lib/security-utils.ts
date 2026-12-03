@@ -17,7 +17,7 @@ export function sanitizeString(input: string): string {
 /**
  * 스토리지에 저장할 데이터의 유효성 검증
  */
-export function validateStorageData(data: any): boolean {
+export function validateStorageData(data: unknown): boolean {
     // 저장할 데이터의 유효성 검증
     if (typeof data === 'boolean') return true;
     if (typeof data === 'string' && data.length < 1000) return true;
@@ -35,7 +35,7 @@ export function validateStorageData(data: any): boolean {
 /**
  * 안전한 스토리지 저장 함수
  */
-export function safeStorageSet(key: string, value: any, useSession = false): void {
+export function safeStorageSet(key: string, value: unknown, useSession = false): void {
     if (typeof window === 'undefined') return;
 
     if (!validateStorageData(value)) {
@@ -54,7 +54,7 @@ export function safeStorageSet(key: string, value: any, useSession = false): voi
 /**
  * 안전한 스토리지 조회 함수
  */
-export function safeStorageGet(key: string, useSession = false): any {
+export function safeStorageGet(key: string, useSession = false): unknown {
     if (typeof window === 'undefined') return null;
 
     try {

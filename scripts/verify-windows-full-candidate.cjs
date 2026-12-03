@@ -1,8 +1,8 @@
-const assert = require('node:assert/strict');
-const { createHash } = require('node:crypto');
-const fs = require('node:fs');
-const path = require('node:path');
-const { isDeepStrictEqual } = require('node:util');
+const assert = process.getBuiltinModule('node:assert/strict');
+const { createHash } = process.getBuiltinModule('node:crypto');
+const fs = process.getBuiltinModule('node:fs');
+const path = process.getBuiltinModule('node:path');
+const { isDeepStrictEqual } = process.getBuiltinModule('node:util');
 
 const dir = fs.realpathSync(process.argv[2]);
 const previousDir = fs.realpathSync(process.argv[3]);

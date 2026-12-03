@@ -13,9 +13,9 @@ export interface NavItemWithChildren extends NavItem {
     items: NavItemWithChildren[];
 }
 
-export interface MainNavItem extends NavItem { }
+export type MainNavItem = NavItem;
 
-export interface SidebarNavItem extends NavItemWithChildren { }
+export type SidebarNavItem = NavItemWithChildren;
 
 // Metric Analysis Types
 export interface PeriodData {
@@ -46,15 +46,14 @@ export interface SecurityData {
     name: string | null;
     korName?: string | null;
     exchange?: string;
-    data?: any; // Keep as any for now, can be more specific later
+    data?: unknown;
     marketcap?: number | null;
     marketcapDate?: string | Date | null;
     percentage?: number;
-    marketcapHistory?: any[];
+    marketcapHistory?: unknown[];
 }
 
 export interface CompanyMarketcapData {
     securities?: SecurityData[];
-    // Add other properties as needed
-    [key: string]: any; // Allow additional properties for flexibility
+    [key: string]: unknown;
 }

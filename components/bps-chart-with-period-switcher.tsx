@@ -17,7 +17,7 @@ export default function BPSChartWithPeriodSwitcher({ initialData }: BPSChartWith
         { key: '5Y', label: '5년', description: '5년 평균' },
         { key: '10Y', label: '10년', description: '10년 평균' },
         { key: '20Y', label: '20년', description: '20년 평균' },
-    ];
+    ] as const;
 
     return (
         <div className="space-y-4">
@@ -30,7 +30,7 @@ export default function BPSChartWithPeriodSwitcher({ initialData }: BPSChartWith
                     {periods.map((period) => (
                         <button
                             key={period.key}
-                            onClick={() => setSelectedPeriod(period.key as any)}
+                            onClick={() => setSelectedPeriod(period.key)}
                             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${selectedPeriod === period.key
                                 ? 'bg-primary text-primary-foreground shadow-sm'
                                 : 'bg-background text-muted-foreground hover:bg-accent hover:text-accent-foreground border border-border'
