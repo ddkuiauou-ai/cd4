@@ -1,4 +1,5 @@
 import type { RankingScope } from '@/lib/ranking-view';
+import { companyLogoKey } from '@/lib/company-logos';
 
 type Row = Record<string, unknown>;
 const record = (value: unknown): Row => value && typeof value === 'object' ? value as Row : {};
@@ -17,8 +18,10 @@ export function compactRankingItems(items: readonly unknown[], scope: RankingSco
       ...pick(row, [...identity, 'currentRank', 'priorRank', 'value', 'valueObservedAt']), prices: prices(row.prices),
     };
     const representative = row.representativeSecurity == null ? null : record(row.representativeSecurity);
+    const logo = companyLogoKey(row.companyId, row.logo);
     return {
       ...pick(row, ['companyId', 'name', 'korName', 'routeCode', 'marketcap', 'marketcapRank', 'marketcapPriorRank', 'marketcapDate', 'marketcapCompleteness']),
+      ...(logo ? { logo } : {}),
       representativeSecurity: representative ? { ...pick(representative, identity), prices: prices(representative.prices) } : null,
       ...(Object.hasOwn(row, 'prices') ? {prices: prices(row.prices)} : {}),
     };

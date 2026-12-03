@@ -179,5 +179,9 @@ export const getMarketCapPageData = getCompanyMarketCapPageData;
 
 export async function getCompanyRankingPage(page: number, expectedRevision?: string | null) {
   if (isStaticBuild()) return getStaticRankingPage<Awaited<ReturnType<typeof getLiveCompanyRankingPage>>>("marketcap", "company", page, "krx-all", expectedRevision);
-  return getLiveCompanyRankingPage(page, expectedRevision);
+  const result = await getLiveCompanyRankingPage(page, expectedRevision);
+  if (process.env.NODE_ENV !== "development" || !result.items.length) return result;
+  const { readLocalCompanyLogoKeys } = await import("./local-company-logo-catalog");
+  const logoKeys = await readLocalCompanyLogoKeys(result.items.map(row => row.companyId));
+  return { ...result, items: result.items.map(row => ({ ...row, logo: logoKeys.get(row.companyId) ?? row.logo })) };
 }

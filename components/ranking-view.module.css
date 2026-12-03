@@ -57,7 +57,23 @@
 .sparkline[data-direction="up"] { color:color-mix(in srgb,var(--market-up) 78%,var(--background)); }
 .sparkline[data-direction="down"] { color:color-mix(in srgb,var(--market-down) 78%,var(--background)); }
 .sparkline svg { display:block; max-width:100%; }
-.sparklineEndpoint { --chart-endpoint-gold:#ffd700; position:absolute; width:14px; height:14px; box-sizing:border-box; border:2px dotted var(--chart-endpoint-gold); background:transparent; border-radius:50%; transform:translate(-50%,-50%) rotate(var(--endpoint-angle,0deg)); pointer-events:none; filter:drop-shadow(0 0 1px color-mix(in srgb,var(--chart-endpoint-gold) 50%,transparent)); animation:endpointBlink 1.8s ease-in-out infinite; animation-play-state:paused; }
+.sparklineEndpoint {
+  --chart-endpoint-gold:#ffd700;
+  position:absolute;
+  width:14px;
+  height:14px;
+  box-sizing:border-box;
+  border:2px dotted var(--chart-endpoint-gold);
+  background:transparent;
+  border-radius:50%;
+  transform:translate(-50%,-50%) rotate(var(--endpoint-angle,0deg));
+  pointer-events:none;
+  filter:drop-shadow(0 0 1px color-mix(in srgb,var(--chart-endpoint-gold) 50%,transparent));
+  animation:endpointBlink ease-in-out infinite;
+  /* Keep the fixed-position opacity pulse through the global reduced-motion reset. */
+  animation-duration:1.8s !important;
+  animation-play-state:paused;
+}
 .sparklineEndpoint[data-animate="true"] { animation-play-state:running; }
 @keyframes endpointBlink {
   0%,100% { opacity:1; }
@@ -138,25 +154,65 @@
 }
 @media(prefers-reduced-motion:reduce) {
   .table tbody tr,.rowArrow { transition:none; }
-  .sparklineEndpoint { animation:none; opacity:1; }
 }
 
 /* The table and quote headings share the same tracks as their values. */
 .responsiveTable { width:100%; min-width:0; }
 .responsiveRanking {
   --rank-column:clamp(32px,5cqi,52px);
+  --identity-column:clamp(144px,22cqi,224px);
+  --metric-column:clamp(112px,16cqi,176px);
   --column-gap:clamp(8px,1.5cqi,14px);
-  --compact-plot-min:92px;
-  --quote-columns:clamp(84px,14cqi,112px) minmax(0,1fr);
+  --plot-min-width:92px;
+  --quote-price-column:clamp(84px,14cqi,112px);
+  --quote-columns:var(--quote-price-column) minmax(0,1fr);
+  --quote-min-width:calc(var(--quote-price-column) + var(--column-gap) + var(--plot-min-width));
   --quote-areas:"price trend" "rate trend";
   --quote-heading-areas:"title trend" "summary .";
   display:block;
   width:100%;
 }
+.responsiveRanking[data-company-logos] {
+  --identity-column:clamp(144px,22cqi,248px);
+  --company-logo-size:38px;
+  --company-logo-gap:6px;
+  --company-logo-inset:calc(var(--company-logo-size) + var(--company-logo-gap));
+}
+.responsiveRanking[data-company-logos] th.identityCell,
+.responsiveRanking[data-company-logos] .nameLink { padding-inline-start:var(--company-logo-inset); }
+.responsiveRanking[data-company-logos] .nameLink { position:relative; }
+.responsiveRanking[data-company-logos] .name { word-break:normal; text-wrap:balance; }
+.companyLogo {
+  position:absolute;
+  inset-inline-start:0;
+  inset-block-start:50%;
+  transform:translateY(-50%);
+  display:grid;
+  place-items:center;
+  width:var(--company-logo-size);
+  height:var(--company-logo-size);
+  border-radius:50%;
+  background:var(--muted);
+  color:var(--muted-foreground);
+}
+.companyLogo[data-logo-state="image"] {
+  background:color-mix(in srgb,#fff 90%,var(--border));
+}
+.companyLogo img {
+  width:100%;
+  height:100%;
+  object-fit:contain;
+}
+@container ranking (width <= 680px) {
+  .responsiveRanking[data-company-logos] {
+    --company-logo-size:34px;
+    --company-logo-gap:4px;
+  }
+}
 .responsiveRanking thead,.responsiveRanking tbody { display:block; width:100%; }
 .responsiveRanking tr {
   display:grid;
-  grid-template-columns:var(--rank-column) clamp(144px,22cqi,224px) clamp(112px,16cqi,176px) minmax(0,1fr);
+  grid-template-columns:var(--rank-column) var(--identity-column) var(--metric-column) minmax(0,1fr);
   grid-template-areas:"rank identity metric quote";
   column-gap:var(--column-gap);
   align-items:center;
@@ -199,6 +255,9 @@
 .responsiveRanking .position[data-digits="4"] .rank,.responsiveRanking .position[data-digits="5"] .rank { font-size:clamp(14px,calc(1.3cqi + 10px),17px); }
 .responsiveRanking .movement { font-size:11px; }
 .responsiveRanking .identity { display:flex; flex-wrap:wrap; align-items:baseline; gap:2px 6px; }
+.responsiveRanking[data-company-logos] .identity { flex-flow:column nowrap; align-items:flex-start; }
+.responsiveRanking[data-identity-layout="inline"] .identity { flex-direction:row; align-items:baseline; }
+.responsiveRanking[data-identity-layout="inline"] .identity > span { flex:none; white-space:nowrap; }
 .responsiveRanking .code { margin-top:0; }
 .responsiveRanking .value { font-size:clamp(20px,2.5cqi,28px); line-height:1.35; white-space:normal; overflow-wrap:anywhere; }
 .responsiveQuote { grid-template-areas:var(--quote-areas); align-items:center; }
@@ -215,6 +274,14 @@
   height:clamp(32px,4cqi,46px);
 }
 .responsiveQuote .quotePlot svg { width:100%; height:100%; max-width:none; overflow:visible; }
+@container ranking (width >= 500px) {
+  .responsiveRanking[data-company-logos] tr {
+    grid-template-columns:var(--rank-column)
+      minmax(var(--identity-column),calc(var(--identity-column) + var(--company-logo-inset) + 8px))
+      var(--metric-column) minmax(var(--quote-min-width),1fr);
+  }
+  .responsiveRanking[data-company-logos] .quoteTitle { font-size:11px; white-space:normal; }
+}
 @container ranking (width < 800px) {
   .responsiveRanking .rowArrow { display:none; }
 }
@@ -225,16 +292,19 @@
   .responsiveQuote>.price,.responsiveQuote>.rate { font-size:12px; line-height:1.45; }
   .responsiveQuote .quotePlot { height:30px; }
   .compactQuoteHeading { display:none; }
+  .responsiveRanking[data-company-logos] { --company-logo-size:30px; }
+  .responsiveRanking[data-company-logos] td.metricCell { padding-inline-start:var(--company-logo-inset); }
 }
-/* 366px fits rank (32), metric (110), close (108), plot (92) and three 8px gaps. */
+/* At 366px, the two numeric tracks share 218px. */
 @container ranking (width < 366px) {
   .responsiveRanking {
     --quote-columns:minmax(0,1fr);
     --quote-areas:"price" "trend" "rate";
     --quote-heading-areas:"title" "trend";
   }
+  .responsiveRanking[data-company-logos] { --company-logo-size:28px; }
   .responsiveRanking tr {
-    grid-template-columns:var(--rank-column) minmax(0,1fr) minmax(var(--compact-plot-min),30%);
+    grid-template-columns:var(--rank-column) minmax(0,1fr) minmax(var(--plot-min-width),30%);
     grid-template-areas:"rank identity quote" "rank metric quote";
   }
   .responsiveRanking thead tr { grid-template-areas:"rank identity quote"; }
@@ -246,8 +316,13 @@
   .responsiveQuote { row-gap:1px; }
 }
 @container ranking (366px <= width < 500px) {
+  .responsiveRanking[data-company-logos] {
+    --compact-metric-column:132px;
+    --compact-price-column:86px;
+  }
   .responsiveRanking tr {
-    grid-template-columns:var(--rank-column) minmax(110px,1fr) [quote-start] minmax(108px,1fr) minmax(var(--compact-plot-min),30%);
+    grid-template-columns:var(--rank-column) minmax(var(--compact-metric-column,110px),1fr)
+      [quote-start] minmax(var(--compact-price-column,108px),1fr) minmax(var(--plot-min-width),30%);
     grid-template-areas:"rank identity identity rate" "rank metric price trend";
   }
   .responsiveRanking thead tr { grid-template-areas:"rank identity identity rate" "rank metric title trend"; }
@@ -259,6 +334,7 @@
     font-weight:500;
     text-align:start;
   }
+  .responsiveRanking[data-company-logos] th.metricCell { padding-inline-start:var(--company-logo-inset); }
   .responsiveRanking .responsiveQuoteCell,.responsiveRanking .quoteHeading {
     display:grid;
     grid-column:quote-start / -1;
@@ -287,7 +363,10 @@
 /* Unstack the price and change as soon as the numeric columns and plot fit. */
 @container ranking (width >= 620px) {
   .responsiveRanking {
-    --quote-columns:clamp(94px,16cqi,124px) clamp(60px,10cqi,76px) minmax(0,1fr);
+    --quote-price-column:clamp(94px,16cqi,124px);
+    --quote-rate-column:clamp(60px,10cqi,76px);
+    --quote-columns:var(--quote-price-column) var(--quote-rate-column) minmax(0,1fr);
+    --quote-min-width:calc(var(--quote-price-column) + var(--quote-rate-column) + 2 * var(--column-gap) + var(--plot-min-width));
     --quote-areas:"price rate trend";
     --quote-heading-areas:"title title ." "price rate trend";
   }

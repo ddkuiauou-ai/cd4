@@ -21,3 +21,15 @@ test('ranking compaction preserves rendered amounts, nullable routes and officia
     assert.equal(JSON.stringify(compact).includes('createdAt'), false);
   }
 });
+
+test('company ranking retains only an object key owned by the company through static compaction', () => {
+  const key = 'company-logos/company/0123456789abcdef0123.webp';
+  const rows = [
+    { companyId: 'company', logo: key },
+    { companyId: 'other', logo: key },
+    { companyId: 'company-with-legacy-logo', logo: 'https://legacy.example/logo.png' },
+  ];
+  const compact = compactRankingItems(rows, 'company');
+  assert.deepEqual(compact.map(row => row.logo), [key, undefined, undefined]);
+  assert.deepEqual(createRankingRows(compact, 'marketcap', 'company').map(row => row.logoKey), [key, null, null]);
+});

@@ -34,6 +34,12 @@ CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다
 - 내부 링크·canonical·사이트맵은 같은 대표 경로를 쓴다. 검색 목록은 공개일의 상장 종목, 상세와 사이트맵은 상폐 종목까지 포함한다. [상장기와 검색](security-lifecycle-contract-2026-10-13.md#웹-조회) · [크롤링 규칙](../app/robots.ts)
 - HTML·검색·사이트맵·일반 CSV는 재검증하고, 해시가 붙은 JSON·CSV·JS·CSS는 장기 캐시한다. R2의 응답 헤더는 파일을 게시할 때 설정한다. 대회장 이력과 검색 로딩 동작은 [대회장 기준](../.impeccable/surfaces/app-dashboard-page-tsx.md)과 [검색 기준](../DESIGN.md#search-recent-and-theme)을 따른다.
 
+### 기업 로고
+
+- **로컬 개발.** `NEXT_PUBLIC_COMPANY_LOGO_ORIGIN`을 비워 둔다. `bun run logos:collect --input <동결 입력의 source 폴더>`로 해당 입력의 상장 종목에 연결된 기업 로고를 수집한다. WebP는 `public/company-logos/<기업 ID>/<내용 해시>.webp`에 저장한다. `.static-build/company-logos/catalog.sqlite`에는 회사별 키 `company-logos/<기업 ID>/<내용 해시>.webp`, 확인한 출처, 수집 상태를 저장한다. 개발 순위 서버는 이 카탈로그와 파일을 함께 사용한다. 등록된 키의 파일이 있으면 재사용하며, 오류는 재실행으로 다시 확인한다. `--retry`를 주면 미수집 상태도 다시 조회한다.
+
+- **정적 출력과 운영.** 수집 명령의 쓰기 범위는 로컬 WebP와 SQLite 카탈로그다. 운영 반영에는 이미지 전용 R2에 같은 객체 키로 파일을 게시하고 업무 DB의 `company.logo`에 키를 반영하는 절차가 따로 필요하다. 정적 순위 자료는 업무 DB에 저장된 기업별 키를 사용한다. 빌드 시 `NEXT_PUBLIC_COMPANY_LOGO_ORIGIN`에 경로를 제외한 공개 HTTPS origin을 설정한다. 새 키는 이미지가 먼저 제공되게 한 뒤 동결 입력과 해당 HTML·순위 JSON을 갱신한다. 공개일과 revision이 같은 `daily`는 게시를 건너뛰므로 로고만 바뀐 경우에도 새 출력에 키가 들어갔는지 확인한다.
+
 ## 로컬 R2 후보
 
 최초에는 전체 빌드 결과를 로컬 저장소(`.static-build/local-release`)에 게시하고 미리보기로 연다. 다음 거래일부터는 `bun run build:release:daily`로 같은 저장소를 갱신한다.

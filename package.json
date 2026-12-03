@@ -5,6 +5,7 @@
   "scripts": {
     "test:main": "node --test tests/main-data-cache.test.cjs tests/dashboard-state.test.cjs",
     "dev": "next dev -H 0.0.0.0",
+    "logos:collect": "node scripts/collect-company-logos.mjs",
     "build": "NODE_OPTIONS='--max-old-space-size=12288' NEXT_TELEMETRY_DISABLED=1 next build",
     "build:static": "node scripts/build-static.cjs --full",
     "build:release": "node scripts/run-static-release.cjs",

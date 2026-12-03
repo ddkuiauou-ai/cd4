@@ -1,5 +1,6 @@
 import { companyPath, securityPath } from "./entity-paths";
 import { formatBusinessValue } from "./business-analysis";
+import { companyLogoKey } from "./company-logos";
 
 export type RankingMetric = "marketcap" | "per" | "pbr" | "eps" | "bps" | "div" | "dps";
 export type RankingScope = "company" | "security";
@@ -39,6 +40,7 @@ export interface RankingRow {
   name: string;
   ticker: string;
   exchange: string;
+  logoKey?: string | null;
   stockType: string | null;
   href: string | null;
   rank: number | null;
@@ -102,6 +104,7 @@ export function createRankingRows(items: readonly unknown[], metric: RankingMetr
     return {
       id: String(item.securityId ?? item.companyId ?? `${exchange}.${ticker}.${index}`),
       scope, metric, name, ticker, exchange,
+      logoKey: scope === "company" ? companyLogoKey(item.companyId, item.logo) : null,
       stockType: text(security.type) || null,
       href: scope === "company" ? companyPath({ companyId: String(item.companyId), routeCode: routeCode(item.routeCode) }, metric)
         : securityPath({ securityId: String(item.securityId), exchange, ticker, routeCode: routeCode(item.routeCode) }, metric),

@@ -2,7 +2,7 @@
 version: 1
 slug: "app-market-page-tsx"
 primary_target: "app/(market)/page.tsx"
-related_targets: ["components/ranking-page-view.tsx", "components/ranking-quote.tsx", "components/site-footer.tsx", "app/(market)/layout.tsx"]
+related_targets: ["components/ranking-page-view.tsx", "components/server-table.tsx", "components/company-ranking-layout.tsx", "components/ranking-row-parts.tsx", "components/CompanyLogo.tsx", "components/ranking-view.module.css", "components/ranking-quote.tsx", "components/site-footer.tsx", "app/(market)/layout.tsx"]
 ---
 
 # 랭킹: 지표부터 전체 순위까지
@@ -17,9 +17,11 @@ STORY: 집계 단위와 지표가 드러나는 제목·시장·공개 기준일�
 
 RESPONSIVE: 랭킹 본문의 실제 폭을 따른다. 가장 좁은 폭에서는 종가와 전일 등락률을 추이선의 위아래에 둔다. 지표와 종가가 종목 정보 아래에 나란히 들어가는 폭에서는 등락률을 추이선 위에 둔다. 지표가 독립 열을 쓰는 폭부터 종가와 등락률을 추이선 왼쪽에 모은다. 추이선은 오른쪽 끝에서 남는 폭을 쓴다. 너비와 정렬은 [DESIGN의 순위표 기준](../../DESIGN.md#ranking-metric-first)을 따른다. 전체 폭에서 한 표를 유지하며 순위·이동량은 하나의 중심축에 둔다.
 
+기업 합산의 모든 순위 페이지에서 회사명 왼쪽의 [원형 자리](../../DESIGN.md#ranking-metric-first)에 로고나 회색 건물 아이콘을 둔다. 본문 폭이 허용하는 범위에서 회사명 열을 넓히고, 긴 이름은 고르게 줄을 바꿔 전체를 표시한다. 현재 페이지의 전 행이 한 줄에 들어갈 때만 회사명 옆에 코드·시장을 표시하며, 여유가 부족하면 전 행에서 이름 아래에 표시한다.
+
 HEADINGS: 넓이별 머리글은 데이터와 같은 열을 쓴다. 가격 관련 제목은 가격 정보가 있는 열에 맞추고, ‘추이’는 오른쪽 추이선 가운데에 둔다. 순위·이동과 이름·지표가 본문에서 함께 읽히는 폭에서는 머리글도 묶어 읽을 수 있게 한다.
 
-QUOTE: 정확한 십진 계산에서 얻은 좌표·날짜 간격·결측 구간·단일 관측점을 유지한다. 종가·전일 등락률과 선은 독립된 공간에 배치한다. 초기 HTML에 선을 포함하고 차트 크기가 바뀌면 선과 14px 끝점의 좌표를 갱신한다. 최신 가격 결측·화면 밖 정지·동작 줄이기 규칙을 유지한다.
+QUOTE: 정확한 십진 계산에서 얻은 좌표·날짜 간격·결측 구간·단일 관측점을 유지한다. 종가·전일 등락률과 선은 독립된 공간에 배치한다. 초기 HTML에 선을 포함하고 차트 크기가 바뀌면 선과 14px 끝점의 좌표를 갱신한다. 끝점은 화면 안에서 브라우저의 동작 줄이기 설정과 관계없이 밝기가 바뀐다. 최신 가격 결측·화면 밖·숨겨진 탭은 [끝점 표시 기준](../../DESIGN.md#colors)을 따른다.
 
 ENDING: 마지막 순위 행 바로 아래에서 순위 범위, 전체 대상 수, 페이지 번호와 이동을 보여준다. 248px 레일은 폭 1280px 이상에서 표시하고, 높이 600px 이상이면 목록·페이지 이동 영역 안에 고정한다. 최근 본 레일에는 가용 높이에 완전히 들어오는 행까지만 보여준다. 전체 기록은 헤더에서 열고 각 행은 [공통 동작](../../DESIGN.md#search-recent-and-theme)을 따른다. 그 아래 전체 폭에서 조회 기준과 자료 공개 정보를 기본으로 접어 둔다. 기업 합산 시총의 합산 범위와 대표 보통주 가격 기준은 항상 보인다. [공통 푸터](../../DESIGN.md#global-footer)의 오른쪽 링크는 현재 범위를 유지하며 상단 지표 메뉴로 돌아간다.
 

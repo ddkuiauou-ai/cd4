@@ -18,6 +18,7 @@
 /.next-static/
 /.static-build/
 /out/
+/public/company-logos/
 
 # production
 /build
