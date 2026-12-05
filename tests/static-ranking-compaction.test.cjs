@@ -22,14 +22,20 @@ test('ranking compaction preserves rendered amounts, nullable routes and officia
   }
 });
 
-test('company ranking retains only an object key owned by the company through static compaction', () => {
+test('both ranking scopes retain only object keys owned by the company through static compaction', () => {
   const key = 'company-logos/company/0123456789abcdef0123.webp';
   const rows = [
     { companyId: 'company', logo: key },
     { companyId: 'other', logo: key },
     { companyId: 'company-with-legacy-logo', logo: 'https://legacy.example/logo.png' },
   ];
-  const compact = compactRankingItems(rows, 'company');
-  assert.deepEqual(compact.map(row => row.logo), [key, undefined, undefined]);
-  assert.deepEqual(createRankingRows(compact, 'marketcap', 'company').map(row => row.logoKey), [key, null, null]);
+  for (const scope of ['company', 'security']) {
+    const compact = compactRankingItems(rows, scope);
+    assert.deepEqual(compact.map(row => row.logo), [key, undefined, undefined]);
+    assert.deepEqual(createRankingRows(compact, 'marketcap', scope).map(row => row.logoKey), [key, null, null]);
+  }
+  const oldSecurity = { companyId: 'company', company: { logo: key, unrelated: 'extra data' } };
+  const [security] = compactRankingItems([oldSecurity], 'security');
+  assert.equal(security.logo, key);
+  assert.equal(security.company, undefined);
 });

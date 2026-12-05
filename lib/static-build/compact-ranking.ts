@@ -14,11 +14,12 @@ function prices(value: unknown) {
 export function compactRankingItems(items: readonly unknown[], scope: RankingScope) {
   return items.map(value => {
     const row = record(value);
+    const logo = companyLogoKey(row.companyId, row.logo ?? record(row.company).logo);
     if (scope === 'security') return {
       ...pick(row, [...identity, 'currentRank', 'priorRank', 'value', 'valueObservedAt']), prices: prices(row.prices),
+      ...(logo ? { logo } : {}),
     };
     const representative = row.representativeSecurity == null ? null : record(row.representativeSecurity);
-    const logo = companyLogoKey(row.companyId, row.logo);
     return {
       ...pick(row, ['companyId', 'name', 'korName', 'routeCode', 'marketcap', 'marketcapRank', 'marketcapPriorRank', 'marketcapDate', 'marketcapCompleteness']),
       ...(logo ? { logo } : {}),

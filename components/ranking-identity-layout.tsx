@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, type ReactNode } from "react";
 import styles from "./ranking-view.module.css";
 
-export function CompanyRankingLayout({ className, children }: { className: string; children: ReactNode }) {
+export function RankingIdentityLayout({ className, children }: { className: string; children: ReactNode }) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {

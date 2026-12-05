@@ -187,21 +187,6 @@
   inset-inline-start:0;
   inset-block-start:50%;
   transform:translateY(-50%);
-  display:grid;
-  place-items:center;
-  width:var(--company-logo-size);
-  height:var(--company-logo-size);
-  border-radius:50%;
-  background:var(--muted);
-  color:var(--muted-foreground);
-}
-.companyLogo[data-logo-state="image"] {
-  background:color-mix(in srgb,#fff 90%,var(--border));
-}
-.companyLogo img {
-  width:100%;
-  height:100%;
-  object-fit:contain;
 }
 @container ranking (width <= 680px) {
   .responsiveRanking[data-company-logos] {
