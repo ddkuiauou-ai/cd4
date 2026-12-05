@@ -1634,5 +1634,11 @@ a.aggregateCard:hover .aggregateValue strong {
 }
 
 .nearbyRankName {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   font-weight: 650;
 }

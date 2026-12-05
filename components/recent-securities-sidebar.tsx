@@ -1,9 +1,10 @@
 "use client";
 
 import { SiteDocumentLink as Link } from "@/components/site-document-link";
-import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { ChevronDown, X } from "lucide-react";
+import { companyLogoKey } from "@/lib/company-logos";
 import {
     removeRecentlyViewedSecurity, clearRecentlyViewedSecurities, METRIC_CONFIG,
     formatMetricValue, getLastViewedMetric,
@@ -11,6 +12,7 @@ import {
     getRecentSecuritiesSnapshot, subscribeRecentSecurities,
 } from "@/lib/recent-securities";
 import { useSearchData } from './search-data';
+import CompanyLogo from './CompanyLogo';
 import { RecentPanelTrigger, useRecentPanelOpen } from './recent-panel-trigger';
 import styles from './recent-securities-sidebar.module.css';
 
@@ -27,6 +29,7 @@ export function RecentSecuritiesSidebar({ currentSecCode, variant = 'full' }: { 
     const [railCount, setRailCount] = useState<number | null>(null);
     const panelOpenedFromPreview = useRecentPanelOpen(true);
     const { data: searchData, status: searchStatus } = useSearchData();
+    const searchById = useMemo(() => new Map(searchData.map(item => [item.securityId, item])), [searchData]);
     useEffect(() => { repairRecentlyViewedSecurities(); }, []);
     useEffect(() => {
         if (searchStatus === 'success') migrateRecentSecurityIdentities(searchData);
@@ -49,10 +52,12 @@ export function RecentSecuritiesSidebar({ currentSecCode, variant = 'full' }: { 
                 const button = row.querySelector('button');
                 if (!link || !button) continue;
                 // Use each label's content width even when the link has wrapped or clipped it.
-                const textWidth = Array.from(link.children, text => Math.max(text.scrollWidth, text.getBoundingClientRect().width))
+                const textWidth = Array.from(link.querySelectorAll(':scope > span:not([data-logo-state])'), text => Math.max(text.scrollWidth, text.getBoundingClientRect().width))
                     .reduce((total, width) => total + width, 0);
-                const gap = parseFloat(getComputedStyle(link).columnGap) || 0;
-                const deleteRoom = Math.max(0, Math.floor(row.clientWidth - textWidth - gap));
+                const style = getComputedStyle(link);
+                const gap = parseFloat(style.columnGap) || 0;
+                const logoInset = parseFloat(style.paddingInlineStart) || 0;
+                const deleteRoom = Math.max(0, Math.floor(row.clientWidth - textWidth - gap - logoInset));
                 row.toggleAttribute('data-delete-on-interaction', deleteRoom < button.offsetWidth);
                 row.style.setProperty('--preview-delete-room', `${deleteRoom}px`);
             }
@@ -94,6 +99,9 @@ export function RecentSecuritiesSidebar({ currentSecCode, variant = 'full' }: { 
             {records.map(security => {
                 const href = getRecentSecurityPath(security);
                 const name = security.korName || security.name;
+                const current = searchById.get(security.securityId || security.secCode);
+                const owner = security.companyId === undefined ? current?.companyId : security.companyId;
+                const logoKey = companyLogoKey(owner, current?.logoKey) ?? companyLogoKey(owner, security.logoKey);
                 const recentView = compact ? getRecentSecurityPreview(security, href) : undefined;
                 const metric = compact ? null : getLastViewedMetric(security);
                 const value = metric ? security.metrics[metric]?.value ?? null : null;
@@ -101,8 +109,9 @@ export function RecentSecuritiesSidebar({ currentSecCode, variant = 'full' }: { 
                     <Link href={href} prefetch={false}
                         aria-current={currentSecCode && (security.secCode === currentSecCode || security.securityId === currentSecCode) ? 'page' : undefined}
                         aria-label={recentView?.valueText ? `${name} ${recentView.valueText}` : undefined}
-                        className="min-w-0 flex-1 px-3 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-                        <span className="block truncate text-sm font-medium">{name}</span>
+                        className={`${styles.recentLink} ${compact ? '' : styles.fullLink} min-w-0 flex-1 px-3 py-3 hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring`}>
+                        <CompanyLogo logoKey={logoKey} size={24} className={styles.recentLogo} />
+                        <span className="block break-keep text-sm font-medium [overflow-wrap:anywhere]">{name}</span>
                         {recentView ? <span className={styles.previewDetail} title={recentView.valueText ? recentView.label : undefined}>
                             {recentView.valueText ?? recentView.label}
                         </span>

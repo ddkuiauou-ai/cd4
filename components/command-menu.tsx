@@ -1,5 +1,8 @@
 "use client";
 
+import { companyLogoKey } from "@/lib/company-logos";
+import CompanyLogo from "./CompanyLogo";
+
 import * as React from "react";
 import { SiteDocumentLink as Link, siteDocumentHref, usesStaticDocuments } from "@/components/site-document-link";
 import { useRouter } from "next/navigation";
@@ -248,10 +251,13 @@ export function CommandMenu() {
                       className="search-result-cell min-w-0">
                       <Link href={destination.security} prefetch={false} tabIndex={-1}
                         aria-label={`${item.korName} ${item.ticker} ${item.exchange} ${item.type || "기타"} 종목 상세`} onClick={() => setOpen(false)}
-                        className="search-result-link flex min-h-12 flex-col justify-center px-3 py-1.5 focus-visible:outline-ring">
-                        <span className="break-words text-[15px] font-semibold">{item.korName}</span>
-                        <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
-                          <span className="tabular-nums">{item.ticker}</span><span>{item.exchange}</span><span>{item.type || "기타"}</span>
+                        className="search-result-link flex min-h-12 items-center gap-2 px-3 py-1.5 focus-visible:outline-ring">
+                        <CompanyLogo logoKey={companyLogoKey(item.companyId, item.logoKey)} size={30} />
+                        <span className="min-w-0">
+                          <span className="block break-keep text-[15px] font-semibold [overflow-wrap:anywhere]">{item.korName}</span>
+                          <span className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+                            <span className="tabular-nums">{item.ticker}</span><span>{item.exchange}</span><span>{item.type || "기타"}</span>
+                          </span>
                         </span>
                       </Link>
                     </div>

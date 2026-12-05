@@ -46,13 +46,15 @@ export async function readSecurityMetricNeighbors(
       || (expectedRevision && String(publication.revision) !== expectedRevision)) return [];
     const columns = { securityId: schema.security.securityId, name: schema.security.name, korName: schema.security.korName,
       exchange: schema.security.exchange, ticker: schema.security.ticker, type: schema.security.type,
-      companyId: schema.security.companyId, currentRank: schema.securityRank.currentRank, value: schema.securityRank.value };
+      companyId: schema.security.companyId, logo: schema.company.logo, currentRank: schema.securityRank.currentRank, value: schema.securityRank.value };
     const previous = await tx.select(columns).from(schema.securityRank)
       .innerJoin(schema.security, eq(schema.securityRank.securityId, schema.security.securityId))
+      .leftJoin(schema.company, eq(schema.security.companyId, schema.company.companyId))
       .where(and(currentRankFilter(publication), lt(schema.securityRank.currentRank, rank)))
       .orderBy(desc(schema.securityRank.currentRank), asc(schema.security.securityId)).limit(1);
     const next = await tx.select(columns).from(schema.securityRank)
       .innerJoin(schema.security, eq(schema.securityRank.securityId, schema.security.securityId))
+      .leftJoin(schema.company, eq(schema.security.companyId, schema.company.companyId))
       .where(and(currentRankFilter(publication), gt(schema.securityRank.currentRank, rank)))
       .orderBy(asc(schema.securityRank.currentRank), asc(schema.security.securityId)).limit(1);
     const routeCodes = previous.length || next.length ? await readRouteCodes(tx) : new Map<string, string | null>();

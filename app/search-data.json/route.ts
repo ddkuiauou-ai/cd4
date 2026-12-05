@@ -7,8 +7,9 @@ export const revalidate = 300;
 
 export async function GET() {
   const securities = await getSecuritySearchNames();
-  const data = securities.map(({ securityId, companyId, korName, type, exchange, ticker, routeCode, companyRouteCode }) => ({
+  const data = securities.map(({ securityId, companyId, korName, type, exchange, ticker, routeCode, companyRouteCode, logoKey }) => ({
     securityId, companyId, korName, type, exchange, ticker, routeCode, companyRouteCode,
+    ...(logoKey ? { logoKey } : {}),
   }));
   return Response.json(data);
 }

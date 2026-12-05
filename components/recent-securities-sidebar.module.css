@@ -19,9 +19,17 @@
   align-content: center;
   column-gap: 8px;
   min-block-size: 44px;
-  padding: 4px 0;
+  padding-block: 4px;
+  padding-inline-end: 0;
 }
 .previewList li > a > span { max-inline-size: 100%; }
+.recentLink {
+  --company-logo-size: 24px;
+  position: relative;
+  padding-inline-start: calc(var(--recent-logo-offset, 0px) + var(--company-logo-size) + 8px);
+}
+.fullLink { --company-logo-size: 28px; --recent-logo-offset: 12px; }
+.recentLogo { position: absolute; inset-inline-start: var(--recent-logo-offset, 0px); inset-block-start: 50%; transform: translateY(-50%); }
 .previewDetail {
   margin-inline-start: auto;
   color: var(--muted-foreground);

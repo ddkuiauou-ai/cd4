@@ -13,6 +13,7 @@ import type { StaticDetailAssets, YearlyHistory } from '../static-detail-contrac
 import type { StaticRankingManifest } from './types';
 import type { MarketCsvMetadata } from '../csv/market';
 import { getScopedRankingParams } from '../ranking-page-address';
+import { companyLogoKey } from '../company-logos';
 
 export function isStaticBuild() {
   return process.env.NEXT_OUTPUT_MODE?.toLowerCase() === 'export' && process.env.STATIC_PREPARING !== '1';
@@ -22,7 +23,7 @@ export type StaticIdentity = {
   ticker: string; exchange: string; type: string | null; delistingDate: string | null;
   routeCode: string | null; companyRouteCode: string | null;
 };
-type StaticCompanyIdentity = { companyId: string; name: string; korName: string | null };
+type StaticCompanyIdentity = { companyId: string; name: string; korName: string | null; logo?: string | null };
 export type StaticManifest = {
   historyPacks?: boolean;
   separatedCompanyAssets?: boolean;
@@ -150,8 +151,23 @@ export function resolveStaticCompany(code: string) {
   const aliases = getStaticManifest().companyAliases;
   const id = Object.hasOwn(aliases, decoded) ? aliases[decoded] : undefined;
   if (!id) return null;
-  companiesById ??= new Map(readStaticJson<StaticCompanyIdentity[]>('companies.json').map(row => [row.companyId, row]));
-  return companiesById.get(id) ?? null;
+  return staticCompaniesById().get(id) ?? null;
+}
+function staticCompaniesById() {
+  return companiesById ??= new Map(readStaticJson<StaticCompanyIdentity[]>('companies.json').map(row => [row.companyId, row]));
+}
+export function getStaticCompanyLogoKeys(companyIds: readonly unknown[]) {
+  const keys = new Map<string, string>();
+  const ids = new Set(companyIds.filter((id): id is string => typeof id === 'string' && id.length > 0));
+  if (!ids.size) return keys;
+  refreshStaticCache();
+  if (!companiesById && !fs.existsSync(path.join(staticInputDirectory(), 'companies.json'))) return keys;
+  const companies = staticCompaniesById();
+  for (const id of ids) {
+    const key = companyLogoKey(id, companies.get(id)?.logo);
+    if (key) keys.set(id, key);
+  }
+  return keys;
 }
 let releaseSelection: Set<string> | undefined;
 function selectReleaseParams<Parameter>(all: Parameter[], address: (parameter: Parameter) => string) {

@@ -221,9 +221,12 @@ test('financial static pending keeps prepared annual records and renders skeleto
 test('static wrapper offers an inline benchmark and compact assets while standalone retains server rendering',async()=>{
   let assetReads=0;
   const assets={metrics:{pbr:'/pbr',bps:'/bps'},prices:'/prices'};
+  const companyId='company-id', logoKey=`company-logos/${companyId}/0123456789abcdef0123.webp`;
   const context=presentationLoader({
-    '@/lib/data/detail-snapshot':{getSecurityDetailSnapshot:async()=>({...props,priceHistory:props.prices,history:rows})},
-    '@/lib/static-build/server':{getStaticDetailAssets:(kind,id)=>{assetReads++;assert.equal(kind,'security');assert.equal(id,security.securityId);return assets;}},
+    '@/lib/data/detail-snapshot':{getSecurityDetailSnapshot:async()=>({...props,security:{...security,companyId},priceHistory:props.prices,history:rows})},
+    '@/lib/static-build/server':{isStaticBuild:()=>process.env.NEXT_OUTPUT_MODE==='export',
+      getStaticCompanyLogoKeys:()=>new Map([[companyId,logoKey]]),
+      getStaticDetailAssets:(kind,id)=>{assetReads++;assert.equal(kind,'security');assert.equal(id,security.securityId);return assets;}},
     '@/components/static-detail-client':{StaticDetailClient:()=>null},
   });
   const {RestoredSecurityDetail}=context.load('components/restored-detail-page.tsx');
@@ -235,6 +238,7 @@ test('static wrapper offers an inline benchmark and compact assets while standal
     delete process.env.STATIC_DETAIL_INLINE;
     const optimized=await RestoredSecurityDetail({code:security.securityId,metric:'pbr'});
     assert.deepEqual(optimized.props.initial.sourceHistory,[]);assert.equal(optimized.props.initial.initialAnalysis.summary.count,3);assert.deepEqual(optimized.props.assets,assets);assert.equal(assetReads,1);
+    assert.equal(optimized.props.initial.logoKey,logoKey);
     const marketcap=await RestoredSecurityDetail({code:security.securityId,metric:'marketcap'});
     assert.equal(marketcap.type.name,'StaticDetailClient');assert.equal(marketcap.props.initial.metric,'marketcap');
     assert.deepEqual(marketcap.props.initial.prices,props.prices);assert.deepEqual(marketcap.props.assets,assets);assert.equal(assetReads,2);

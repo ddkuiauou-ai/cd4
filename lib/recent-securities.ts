@@ -10,6 +10,8 @@ import { metricItems } from './metric-navigation';
 export interface RecentlyViewedSecurity {
     secCode: string; // "KOSPI.005930"
     securityId?: string;
+    companyId?: string | null;
+    logoKey?: string | null;
     routeCode?: string | null;
     lastPath?: string;
     lastCompanyMarketcap?: BusinessValue;
