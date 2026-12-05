@@ -2,7 +2,7 @@
 version: 1
 slug: "app-market-page-tsx"
 primary_target: "app/(market)/page.tsx"
-related_targets: ["components/ranking-page-view.tsx", "components/server-table.tsx", "components/company-ranking-layout.tsx", "components/ranking-row-parts.tsx", "components/CompanyLogo.tsx", "components/ranking-view.module.css", "components/ranking-quote.tsx", "components/site-footer.tsx", "app/(market)/layout.tsx"]
+related_targets: ["components/ranking-page-view.tsx", "components/server-table.tsx", "components/ranking-identity-layout.tsx", "components/ranking-row-parts.tsx", "components/CompanyLogo.tsx", "components/ranking-view.module.css", "components/ranking-quote.tsx", "components/site-footer.tsx", "app/(market)/layout.tsx"]
 ---
 
 # 랭킹: 지표부터 전체 순위까지
@@ -17,7 +17,7 @@ STORY: 집계 단위와 지표가 드러나는 제목·시장·공개 기준일�
 
 RESPONSIVE: 랭킹 본문의 실제 폭을 따른다. 가장 좁은 폭에서는 종가와 전일 등락률을 추이선의 위아래에 둔다. 지표와 종가가 종목 정보 아래에 나란히 들어가는 폭에서는 등락률을 추이선 위에 둔다. 지표가 독립 열을 쓰는 폭부터 종가와 등락률을 추이선 왼쪽에 모은다. 추이선은 오른쪽 끝에서 남는 폭을 쓴다. 너비와 정렬은 [DESIGN의 순위표 기준](../../DESIGN.md#ranking-metric-first)을 따른다. 전체 폭에서 한 표를 유지하며 순위·이동량은 하나의 중심축에 둔다.
 
-기업 합산의 모든 순위 페이지에서 회사명 왼쪽의 [원형 자리](../../DESIGN.md#ranking-metric-first)에 로고나 회색 건물 아이콘을 둔다. 본문 폭이 허용하는 범위에서 회사명 열을 넓히고, 긴 이름은 고르게 줄을 바꿔 전체를 표시한다. 현재 페이지의 전 행이 한 줄에 들어갈 때만 회사명 옆에 코드·시장을 표시하며, 여유가 부족하면 전 행에서 이름 아래에 표시한다.
+기업 합산과 종목별 순위의 모든 페이지에서 이름 왼쪽의 [원형 자리](../../DESIGN.md#ranking-metric-first)에 로고나 회색 건물 아이콘을 둔다. 본문 폭이 허용하는 범위에서 이름 열을 넓히고, 긴 이름은 고르게 줄을 바꿔 전체를 표시한다. 현재 페이지의 전 행이 한 줄에 들어갈 때만 이름 옆에 코드·시장·종류를 표시하며, 여유가 부족하면 전 행에서 이름 아래에 표시한다.
 
 HEADINGS: 넓이별 머리글은 데이터와 같은 열을 쓴다. 가격 관련 제목은 가격 정보가 있는 열에 맞추고, ‘추이’는 오른쪽 추이선 가운데에 둔다. 순위·이동과 이름·지표가 본문에서 함께 읽히는 폭에서는 머리글도 묶어 읽을 수 있게 한다.
 
