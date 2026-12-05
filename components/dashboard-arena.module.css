@@ -103,9 +103,11 @@
   93% { transform:perspective(640px) rotateX(1.59deg); }
   to { transform:none; visibility:visible; }
 }
-.eventLead { display:flex; align-items:baseline; flex-wrap:wrap; gap:3px 8px; }
+.eventLead { display:grid; grid-template-columns:max-content minmax(0,1fr); align-items:center; gap:6px; }
 .eventLead strong,.pastName { font-family:var(--font-display); font-size:clamp(17px,1.8cqi,24px); font-weight:400; font-synthesis:none; letter-spacing:-.025em; line-height:1.25; overflow-wrap:anywhere; }
 .eventLead .eventRank { font-weight:650; }
+.stockName { display:inline-flex; align-items:center; gap:6px; min-width:0; max-width:100%; vertical-align:middle; }
+.stockName > span:last-child { min-width:0; word-break:keep-all; overflow-wrap:anywhere; text-wrap:balance; }
 .eventRank { color:var(--event-rank-ink,var(--rank-neutral)); }
 .eventRank[data-rank="1"] { color:var(--board-gold); }
 .eventRank[data-rank="2"] { color:var(--rank-second); }

@@ -15,7 +15,7 @@ export const arenaDivisions = [
 ] as const;
 
 export type ArenaQuote = Pick<RankingRow, "close" | "rate" | "priceDate" | "volume">;
-export type ArenaEntry = { id: string; name: string; href: string | null; rank: number; value: RankingAmount; type: string | null; quote?: ArenaQuote };
+export type ArenaEntry = { id: string; name: string; href: string | null; rank: number; value: RankingAmount; type: string | null; quote?: ArenaQuote; logoKey?: string | null };
 type ArenaRanking = { date: string | null; rows: ArenaEntry[] };
 export type ArenaRankings = Record<RankingMetric, ArenaRanking>;
 type HistoricalEntry = ArenaEntry & { observedMarketcap?: string | null; ticker?: string };
@@ -64,6 +64,7 @@ export function historicalRepresentative(entries: readonly HistoricalEntry[]): A
 export function arenaEntry(row: RankingRow): ArenaEntry | null {
   if (row.rank == null) return null;
   return { id: row.id, name: row.name, href: row.href, rank: row.rank, value: row.value, type: row.stockType,
+    ...(row.logoKey ? { logoKey: row.logoKey } : {}),
     quote: { close: row.close, rate: row.rate, priceDate: row.priceDate, volume: row.volume } };
 }
 
@@ -105,7 +106,7 @@ export function scoreArena(rankings: ArenaRankings, date: string) {
   return { count: eligible.length, scores, ready: true };
 }
 
-type ClosingRow = Pick<ArenaEntry, "id" | "name" | "href"> & ArenaQuote;
+type ClosingRow = Pick<ArenaEntry, "id" | "name" | "href" | "logoKey"> & ArenaQuote;
 
 function closingRanks(ordered: ClosingRow[], compare: (a: ClosingRow, b: ClosingRow) => number) {
   const ranked: (ClosingRow & { place: number; tied: boolean })[] = [];

@@ -13,7 +13,7 @@ export type TodayCard = {
   heading: ReactNode;
   note: ReactNode;
   empty: string;
-  entries: readonly Pick<ArenaEntry, "id" | "name" | "href" | "rank" | "value" | "quote">[];
+  entries: readonly Pick<ArenaEntry, "id" | "name" | "href" | "rank" | "value" | "quote" | "logoKey">[];
 };
 
 export const todaySceneTime = 10500;
@@ -35,7 +35,7 @@ function RankFace({ entry, card, leader }: {
   const rank = <span className={styles.eventRank} data-rank={entry.rank}><span>{entry.rank}</span>위</span>;
   if (!leader) return <>{rank} <Name entry={entry} /></>;
   return <div className={styles.leader}>
-    <div className={styles.eventLead}>{rank}<strong><Name entry={entry} /></strong></div>
+    <div className={styles.eventLead}>{rank}<strong><Name entry={entry} size={28} /></strong></div>
     <p className={styles.eventValue} title={formatBusinessValue(entry.value)}>{formatRankingValue(card.metric, entry.value)}</p>
     <p><Quote quote={entry.quote} date={card.date} /></p>
   </div>;
