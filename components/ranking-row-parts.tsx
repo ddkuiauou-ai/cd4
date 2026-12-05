@@ -2,12 +2,11 @@ import CompanyLogo from "./CompanyLogo";
 import { SiteDocumentLink as RankingDocumentLink } from "./site-document-link";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
 import { exactRankingValue, formatRankingRate, formatRankingValue, rankMovement, RANKING_METRICS, type RankingRow } from "@/lib/ranking-view";
-import { companyLogoSrc } from "@/lib/company-logos";
 import styles from "./ranking-view.module.css";
 
 export function RankingName({ row }: { row: RankingRow }) {
   const contents = <>
-    {row.scope === "company" && <CompanyLogo logoUrl={companyLogoSrc(row.logoKey)} size={38} className={styles.companyLogo} />}
+    <CompanyLogo logoKey={row.logoKey} className={styles.companyLogo} />
     <span className={styles.identity}>
       <span className={styles.name}>{row.name}</span>
       <span className={styles.code}>

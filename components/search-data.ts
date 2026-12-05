@@ -11,6 +11,7 @@ export interface SearchMenuItem {
   ticker: string;
   routeCode?: string | null;
   companyRouteCode?: string | null;
+  logoKey?: string;
 }
 
 type SearchDataState = {

@@ -104,7 +104,7 @@ export function createRankingRows(items: readonly unknown[], metric: RankingMetr
     return {
       id: String(item.securityId ?? item.companyId ?? `${exchange}.${ticker}.${index}`),
       scope, metric, name, ticker, exchange,
-      logoKey: scope === "company" ? companyLogoKey(item.companyId, item.logo) : null,
+      logoKey: companyLogoKey(item.companyId, item.logo ?? record(item.company).logo),
       stockType: text(security.type) || null,
       href: scope === "company" ? companyPath({ companyId: String(item.companyId), routeCode: routeCode(item.routeCode) }, metric)
         : securityPath({ securityId: String(item.securityId), exchange, ticker, routeCode: routeCode(item.routeCode) }, metric),

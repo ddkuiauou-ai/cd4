@@ -6,6 +6,8 @@ import { addRecentlyViewedSecurity, MetricType } from "@/lib/recent-securities";
 interface RecentSecurityTrackerProps {
     secCode: string;
     securityId?: string;
+    companyId?: string | null;
+    logoKey?: string | null;
     routeCode?: string | null;
     lastPath?: string;
     lastCompanyMarketcap?: number | string | null;
@@ -24,6 +26,8 @@ interface RecentSecurityTrackerProps {
 export function RecentSecurityTracker({
     secCode,
     securityId,
+    companyId,
+    logoKey,
     routeCode,
     lastPath,
     lastCompanyMarketcap,
@@ -40,6 +44,8 @@ export function RecentSecurityTracker({
             addRecentlyViewedSecurity({
                 secCode,
                 securityId,
+                companyId,
+                logoKey,
                 routeCode,
                 lastPath,
                 lastCompanyMarketcap,
@@ -50,7 +56,7 @@ export function RecentSecurityTracker({
             }, metricType, metricValue);
 
         }
-    }, [secCode, securityId, routeCode, lastPath, lastCompanyMarketcap, name, korName, ticker, exchange, metricType, metricValue]);
+    }, [secCode, securityId, companyId, logoKey, routeCode, lastPath, lastCompanyMarketcap, name, korName, ticker, exchange, metricType, metricValue]);
 
     // 아무것도 렌더링하지 않음
     return null;

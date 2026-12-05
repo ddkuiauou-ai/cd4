@@ -6,6 +6,7 @@ import { readSecurityLifecycles } from "./security-lifecycle";
 import { businessDate, toDataDTO } from "./dto";
 import { computeMixedPagination, computeTotalPagesMixed } from "./pagination";
 import { currentCompany, representativeSecurityOrder } from "./company";
+import { readLocalCompanyLogoKeys } from "./local-company-logo-catalog";
 import { readAdjustedPriceHistory, type AdjustedPriceRange, readMarketcapHistory, readMetricsHistory, readPriceHistory, readRecentPrices, readRouteCodes } from "./history";
 import {
   COMPANY_PUBLICATION_KEY, currentRankFilter, DEFAULT_SCOPE, isCurrentResult, publicationState,
@@ -59,8 +60,10 @@ async function getLiveSecurityRanksPage(
       .limit(limit).offset(skip);
     const prices = await readRecentPrices(tx, rows.map(row => row.securityId), 30, status.publication?.asOf);
     const routeCodes = rows.length ? await readRouteCodes(tx) : new Map<string, string | null>();
+    const logos = await readLocalCompanyLogoKeys(rows.map(row => row.companyId));
     return {
       ...status, items: toDataDTO(rows).map(row => ({ ...row, routeCode: routeCodes.get(row.securityId) ?? null,
+        logo: (row.companyId ? logos.get(row.companyId) : undefined) ?? row.company?.logo ?? null,
         prices: prices[row.securityId] ?? [] })),
       latestDate: status.publication?.asOf ?? null,
       totalCount: publication?.includedCount ?? 0,

@@ -16,9 +16,11 @@ const listing = (securityId, listingDate, delistingDate = null) => ({
 });
 const orderById = (a, b) => a.securityId.localeCompare(b.securityId);
 
-test('server and frozen search list only securities listed on the security publication day', async t => {
+test('server and frozen search share company logo keys and the same listed securities', async t => {
   const { load, state } = fixture();
   const master = { ...state.securities[0] };
+  const logoKey = 'company-logos/company-1/0123456789abcdef0123.webp';
+  state.companies[0].logo = logoKey;
   const addSecurity = (securityId, ticker, overrides = {}) => ({
     ...master, securityId, ticker, korName: securityId, listingDate: null, delistingDate: null, ...overrides,
   });
@@ -53,6 +55,7 @@ test('server and frozen search list only securities listed on the security publi
   const live = await (await GET()).json();
   assert.deepEqual(live.map(row => row.securityId), ['legacy', 'relisted']);
   assert.ok(live.every(row => row.companyRouteCode === 'KOSPI.005929'));
+  assert.ok(live.every(row => row.logoKey === logoKey));
   assert.ok(live.every(row => !('listingDate' in row) && !('delistingDate' in row)));
   assert.deepEqual(state.transactions, [{ isolationLevel: 'repeatable read', accessMode: 'read only' }]);
 
@@ -70,6 +73,7 @@ test('server and frozen search list only securities listed on the security publi
   }));
   write('manifest.json', { version: 1, securityAliases: { 'KOSPI.005931': 'closed' } });
   write('identities.json', identities);
+  write('companies.json', [{ companyId: 'company-1', logo: logoKey }]);
   await assert.rejects(GET, { code: 'ENOENT' });
 
   const { listedSecurityPeriods } = load('lib/data/listed-security-periods.ts');

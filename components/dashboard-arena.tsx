@@ -87,7 +87,7 @@ export function DashboardArena({ data, companyRows, market, date }: { data: Aren
           heading: <Link href={href} prefetch={false}>{label}</Link>,
           note: metricDate && metricDate !== date ? <p className={styles.muted}><time dateTime={metricDate}>{metricDate}</time> 공개 기준</p> : null,
           empty: metricDate ? "공개 순위 대상 없음" : "순위 미공개",
-          entries: rows.map(({ id, name, href, rank, value, quote }) => ({ id, name, href, rank, value, quote })),
+          entries: rows.map(({ id, name, href, rank, value, quote, logoKey }) => ({ id, name, href, rank, value, quote, logoKey })),
         };
       }),
       past: [
@@ -109,6 +109,7 @@ export function DashboardArena({ data, companyRows, market, date }: { data: Aren
             id: entry.id,
             name: entry.name,
             href: entry.href,
+            logoKey: entry.logoKey,
             place,
             tied,
             total,

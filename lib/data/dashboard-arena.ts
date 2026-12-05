@@ -2,13 +2,15 @@ import { existsSync } from "node:fs";
 import path from "node:path";
 import { and, desc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import * as schema from "@/db/schema-postgres";
+import { companyLogoKey } from "@/lib/company-logos";
 import { arenaClosing, arenaEntry, arenaFinancialMetrics, arenaHistoricalWindow, arenaMetrics, arenaPastRankLimit, arenaTodayRowLimit, historicalRepresentative, historicalTopGroups, scoreArena,
   type ArenaEntry, type ArenaHistory, type ArenaRankings, type HistoricalCandidate } from "@/lib/dashboard-arena";
 import { securityPath } from "@/lib/entity-paths";
 import { createRankingRows, type RankingMetric } from "@/lib/ranking-view";
-import { getStaticRankingManifest, isStaticBuild, readStaticJson, staticInputDirectory } from "@/lib/static-build/server";
+import { getStaticCompanyLogoKeys, getStaticIdentities, getStaticRankingManifest, isStaticBuild, readStaticJson, staticInputDirectory } from "@/lib/static-build/server";
 import { businessDate } from "./dto";
 import { readRecentPrices, readRouteCodes } from "./history";
+import { readLocalCompanyLogoKeys } from "./local-company-logo-catalog";
 import { currentRankFilter, readPublication, readSnapshot, securityRankPublicationKey, type ReadDatabase } from "./publication";
 
 export const ARENA_HISTORY_FILE = "data/dashboard-arena-history.json";
@@ -85,6 +87,24 @@ function closingPopulation(rankings: ArenaRankings, anchor: string) {
   return date === anchor ? rows.filter(row => row.type === "보통주") : [];
 }
 
+type ArenaContent = ReturnType<typeof assemble> & { closing: ReturnType<typeof arenaClosing> };
+type LogoIdentity = { name: string | null; korName: string | null; logoKey: string | null };
+
+function arenaStockRows(arena: ArenaContent) {
+  return [...arena.today.flatMap(group => group.rows), ...arena.score.scores.map(row => row.entry),
+    ...arena.closing.groups.flatMap(group => group.rows)];
+}
+
+function attachArenaLogos(arena: ArenaContent, identities: ReadonlyMap<string, LogoIdentity>) {
+  for (const row of arenaStockRows(arena)) row.logoKey = identities.get(row.id)?.logoKey ?? row.logoKey;
+  for (const { rows } of arena.past) for (const row of rows) {
+    const identity = identities.get(row.id);
+    // A past observation under another name cannot borrow the current mark.
+    if (identity && (row.name === identity.korName || row.name === identity.name)) row.logoKey = identity.logoKey;
+  }
+  return arena;
+}
+
 function readFrozenArena(anchor: string) {
   const rankings = Object.fromEntries(arenaMetrics.map(metric => {
     const entry = getStaticRankingManifest(metric, "security").scopes["krx-all"];
@@ -96,8 +116,14 @@ function readFrozenArena(anchor: string) {
   })) as ArenaRankings;
   const history = existsSync(path.join(staticInputDirectory(), ARENA_HISTORY_FILE))
     ? readStaticJson<ArenaHistoricalSnapshot>(ARENA_HISTORY_FILE) : null;
-  return { ...assemble(rankings, history?.anchor === anchor ? history.leaders : {}, anchor),
+  const result = { ...assemble(rankings, history?.anchor === anchor ? history.leaders : {}, anchor),
     closing: arenaClosing(closingPopulation(rankings, anchor), anchor) };
+  const ids = new Set([...arenaStockRows(result), ...result.past.flatMap(group => group.rows)].map(row => row.id));
+  const stocks = ids.size ? getStaticIdentities().filter(row => ids.has(row.securityId)) : [];
+  const logos = getStaticCompanyLogoKeys(stocks.map(row => row.companyId));
+  const identities = new Map(stocks.map(row => [row.securityId,
+    { name: row.name, korName: row.korName, logoKey: row.companyId ? logos.get(row.companyId) ?? null : null }]));
+  return attachArenaLogos(result, identities);
 }
 
 export async function getDashboardArena(anchor: string) {
@@ -145,6 +171,14 @@ export async function getDashboardArena(anchor: string) {
       eq(stock.ticker, price.ticker))).where(and(eq(price.date, new Date(`${anchor}T00:00:00+09:00`)),
       inArray(price.exchange, exchanges), eq(stock.type, "보통주"))) : [];
     const quotes = new Map(closingPrices.map(({ id, ...quote }) => [id, { ...quote, priceDate: anchor }]));
-    return { ...result, closing: arenaClosing(closing.map(entry => ({ ...entry, quote: quotes.get(entry.id) })), anchor) };
+    const arena = { ...result, closing: arenaClosing(closing.map(entry => ({ ...entry, quote: quotes.get(entry.id) })), anchor) };
+    const ids = [...new Set([...arenaStockRows(arena), ...arena.past.flatMap(group => group.rows)].map(row => row.id))];
+    const companies = ids.length ? await tx.select({ id: stock.securityId, companyId: stock.companyId, name: stock.name,
+      korName: stock.korName, logo: schema.company.logo }).from(stock)
+      .leftJoin(schema.company, eq(stock.companyId, schema.company.companyId)).where(inArray(stock.securityId, ids)) : [];
+    const local = await readLocalCompanyLogoKeys(companies.map(row => row.companyId));
+    const identities = new Map(companies.map(row => [row.id, { name: row.name, korName: row.korName,
+      logoKey: companyLogoKey(row.companyId, (row.companyId ? local.get(row.companyId) : undefined) ?? row.logo) }]));
+    return attachArenaLogos(arena, identities);
   });
 }

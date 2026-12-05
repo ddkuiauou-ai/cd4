@@ -164,7 +164,8 @@ for (const count of [0, 1, 4, 10, 50]) {
         assert.ok(document.getElementById(trigger.getAttribute('aria-controls')).hasAttribute('inert'));
         assert.match(full.textContent, /PBR 0배/);
         assert.equal(preview.querySelector('a').getAttribute('href'), recentRecord(0).lastPath);
-        assert.equal(preview.querySelector('a>span').textContent, recentRecord(0).korName);
+        assert.equal(preview.querySelector('a>span:not([data-logo-state])').textContent, recentRecord(0).korName);
+        assert.ok(preview.querySelector('a>[data-logo-state="fallback"][aria-hidden="true"]'));
         assert.equal(preview.querySelector('a>span:last-child').textContent, 'PBR 0배');
         assert.equal(preview.querySelector('a').getAttribute('aria-label'), `${recentRecord(0).korName} PBR 0배`);
         assert.equal(rail.querySelector('a').getAttribute('href'), recentRecord(0).lastPath);

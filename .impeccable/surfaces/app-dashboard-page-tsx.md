@@ -16,6 +16,8 @@ related_targets: ["components/dashboard-arena.tsx", "components/dashboard-arena-
 
 대회장 본문은 전광판과 장면별 자료 안내로 끝나고 [공통 푸터](../../DESIGN.md#global-footer)가 이어진다. 전체 순위와 시장 전체 CSV의 제공 위치는 랭킹이다.
 
+네 장면의 종목명에 [회사 로고](../../DESIGN.md#dashboard-arena)를 배치하고 순위, 값, 종가·변동률에 필요한 폭을 확보한다.
+
 미공개·공개 0건·revision 변경은 전광판 자리에서 각각 안내한다. 서버 조회와 정적 입력 추출은 [공통 날짜 범위와 순위 함수](../../lib/dashboard-arena.ts)를 사용한다. 정적 출력은 동결된 순위와 현재 기준일이 일치하는 동결 과거 자료를 사용한다. 예전 동결 자료에 1위만 있으면 제공된 1위만 표시한다.
 
 검수할 때는 모바일·데스크톱과 두 테마에서 장면별 범위, 전체 순환, 현재 장면 반복, 일시 정지와 수동 선택, 툴팁, 랭킹·상세 이동, 자료 상태를 확인한다. 현재 장면만 재생할 때는 마지막 순위를 지나 첫 묶음으로 돌아가는지, 멈췄다가 이어 볼 수 있는지 확인한다. 장면별 전환·정렬 회귀는 [Learnings L20](../../docs/learnings.md#l20--전광판의-카드-정렬과-장면-재생)과 [대회장 테스트](../../tests/dashboard-state.test.cjs)를 따른다. 초기 대시보드 결정은 [보존본](../../docs/archive/impeccable-briefs-2026-11-02.md)에 있다.

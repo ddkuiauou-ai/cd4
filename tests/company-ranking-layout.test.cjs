@@ -43,9 +43,9 @@ test('the company table picks one layout for all rows and reevaluates it when av
     return new window.DOMRect(0, 0, width, 100);
   });
 
-  const { CompanyRankingLayout } = createBusinessPageLoader().load('components/company-ranking-layout.tsx');
+  const { RankingIdentityLayout } = createBusinessPageLoader().load('components/ranking-identity-layout.tsx');
   const { hydrateRoot } = require('react-dom/client');
-  const tableView = entries => React.createElement(CompanyRankingLayout, { className: 'responsiveTable' },
+  const tableView = entries => React.createElement(RankingIdentityLayout, { className: 'responsiveTable' },
     React.createElement('table', { 'data-identity-layout': 'stacked' },
       React.createElement('tbody', null, entries.map(([name, ticker, inlineWidth]) => React.createElement('tr', { key: ticker },
         React.createElement('td', null, React.createElement('span', { className: 'identity' },

@@ -8,6 +8,7 @@ import { formatInvestorAmount, formatInvestorNumber, usesInvestorPrecision } fro
 import { prepareDetailComparison } from '@/lib/detail-comparison';
 import { DETAIL_METRICS, detailAnnualRows, detailObservations, periodMeans, selectDetailRange, sourceValue, type DetailMetric, type DetailObservation, type DetailAnnualRow } from '@/lib/detail-presentation';
 import { companyPath, securityPath, securityRouteCode } from '@/lib/entity-paths';
+import { companyLogoKey } from '@/lib/company-logos';
 import { recentDetailPath } from '@/lib/recent-securities';
 import { siteConfig } from '@/config/site';
 import type { DetailSecurityRow, DetailCompanyView, DetailCorporation, DetailPublication } from './detail-types';
@@ -34,6 +35,7 @@ import { ChartWhenVisible } from './detail-chart-visibility';
 import { PendingChart } from './record-loading';
 import type { DetailTrendPreview } from './detail-chart-observations';
 import ShareButton from './share-button';
+import CompanyLogo from './CompanyLogo';
 import styles from './detail-investor-summary.module.css';
 import layoutStyles from './detail.module.css';
 
@@ -61,6 +63,8 @@ export interface DetailSurfaceProps {
   companySecs: DetailSecurityRow[];
   ranking: Ranking;
   neighbors: Record<string, unknown>[];
+  logoCompanyId?: string | null;
+  logoKey?: string | null;
   history: DetailObservation[];
   sourceHistory: Record<string, unknown>[];
   prices: Record<string, unknown>[];
@@ -560,6 +564,7 @@ export function DetailSurface(props: DetailSurfaceProps) {
 
   return <div className="app-container detail-grid investor-detail" data-detail-route={route}>
     {security && <RecentSecurityTracker secCode={secCode} securityId={security.securityId} routeCode={security.routeCode}
+      companyId={props.logoCompanyId} logoKey={props.logoKey}
       lastPath={recentDetailPath(route, { period: scope.periodId, start: scope.start, end: scope.end })}
       lastCompanyMarketcap={aggregateMarketcap ? companyCap : undefined}
       name={security.name} korName={security.korName} ticker={security.ticker} exchange={security.exchange}
@@ -572,7 +577,7 @@ export function DetailSurface(props: DetailSurfaceProps) {
         </Link><span aria-hidden="true">·</span><span>{name}</span>
       </nav>
       <StickyCompanyHeader displayName={name} companyName={company?.companyKorName || security?.company?.korName}
-        logoUrl={security?.company?.logo || company?.company?.logo} titleSuffix={' ' + pageLabel}
+        logoKey={props.logoKey} titleSuffix={' ' + pageLabel}
         titleAction={<>
           <DetailMetricMenu groups={metricGroups} name={name} metricLabel={pageLabel} />
           {compositionModel && <DetailMarketcapTitleSwitch model={compositionModel} sections={sections} seriesType={selectedSeriesType} />}
@@ -717,7 +722,8 @@ function nearbyRankLinks(rows: Record<string, unknown>[], currentRank: number, {
     const routeCode = typeof row.routeCode === 'string' ? row.routeCode : null;
     const path = companyPage ? companyPath({ companyId: id, routeCode }, 'marketcap')
       : securityPath({ securityId: id, routeCode, ticker: String(row.ticker ?? ''), exchange: String(row.exchange ?? '') }, metric);
-    return [{ id, name, position, value, href: detailHref(path, { start: scope.start, end: scope.end }) }];
+    return [{ id, name, position, value, logoKey: companyLogoKey(row.companyId, row.logoKey),
+      href: detailHref(path, { start: scope.start, end: scope.end }) }];
   }).sort((left, right) => left.position - right.position);
   const higher = candidates.findLast(row => row.position < currentRank);
   const lower = candidates.find(row => row.position > currentRank);
@@ -731,7 +737,7 @@ function nearbyRankLinks(rows: Record<string, unknown>[], currentRank: number, {
         <span className={styles.nearbyRankText}>
           <span className={styles.nearbyRankDirection}>{isHigher ? '높은 순위' : '낮은 순위'}</span>
           <strong className={styles.nearbyRankPosition}>{row.position.toLocaleString('ko-KR')}위</strong>
-          <span className={styles.nearbyRankName}>{row.name}</span>
+          <span className={styles.nearbyRankName}><CompanyLogo logoKey={row.logoKey} size={24} /><span>{row.name}</span></span>
           <span className={styles.nearbyRankValue}>{marketcap ? detailValue(row.value, unit, true) : formatInvestorAmount(row.value, unit)}</span>
         </span>
         <Chevron size={18} aria-hidden="true" />

@@ -7,6 +7,7 @@ import styles from "./dashboard-arena.module.css";
 
 type OverallRow = {
   id: string; name: string; href: string | null; place: number; tied: boolean; total: number; close: string; rate: number | null;
+  logoKey?: string | null;
   divisions: readonly { label: string; metric: string; rank: number; value: string; raw: string }[];
 };
 
@@ -21,7 +22,7 @@ function Winner({ row }: { row: OverallRow }) {
   return <>
     <div className={styles.winnerName}>
       <p className={styles.winnerPlace}>종합 <span className={styles.eventRank} data-arena-summary-value="place" data-rank={place}>{tied && "공동 "}{place}위</span></p>
-      <strong data-arena-summary-value="name"><Name entry={row} /></strong>
+      <strong data-arena-summary-value="name"><Name entry={row} size={34} /></strong>
       <dl className={styles.winnerQuote}>
         <dt>종가</dt><dd data-arena-summary-value="close">{close}</dd>
         <dt>전일 대비</dt><dd className={rateTone(rate)} data-arena-summary-value="rate">{formatRankingRate(rate)}</dd>

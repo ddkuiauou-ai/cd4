@@ -15,6 +15,7 @@ type Price = Pick<PriceDTO, 'date' | 'open' | 'close' | 'rate' | 'volume'>;
 export function createPreparedRankings(raw: Input, routeCodes: Map<string, string | null>, suppliedMembers?: Map<string, Security[]>,
   companyRoutes?: ReadonlyMap<string, string | null>) {
   const securityById = new Map(raw.securities.map(row => [row.securityId, row]));
+  const companyLogos = new Map(raw.companies.map(row => [row.companyId, row.logo]));
   const publications = new Map(raw.publications.map(row => [row.publicationKey, row]));
   const members = suppliedMembers ?? new Map<string, Security[]>();
   if (!suppliedMembers) {
@@ -91,6 +92,7 @@ export function createPreparedRankings(raw: Input, routeCodes: Map<string, strin
       const items = scope === 'security' ? (securityRanks.get(key) ?? []).slice(skip, skip + limit).map(rank => {
         const row = securityById.get(rank.securityId)!;
         return { securityId: row.securityId, companyId: row.companyId, name: row.name, korName: row.korName,
+          logo: row.companyId ? companyLogos.get(row.companyId) : null,
           exchange: row.exchange, ticker: row.ticker, type: row.type, routeCode: routeCodes.get(row.securityId) ?? null,
           currentRank: rank.currentRank, priorRank: rank.priorRank, value: rank.value, valueObservedAt: rank.valueObservedAt,
           prices: priceMap?.get(row.securityId) ?? [] };

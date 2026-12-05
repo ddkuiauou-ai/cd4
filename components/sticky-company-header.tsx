@@ -2,13 +2,15 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useMobileHeader } from '@/components/mobile-header-context';
+import { companyLogoSrc } from '@/lib/company-logos';
 import { COMPANY_HEADER_PIN_EVENT } from '@/components/share-events';
 import { cn } from '@/lib/utils';
+import CompanyLogo from './CompanyLogo';
 
 interface StickyCompanyHeaderProps {
     displayName: string;
     companyName?: string | null;
-    logoUrl?: string | null;
+    logoKey?: string | null;
     stickyOffset?: number;
     titleSuffix?: string | null;
     titleAction?: ReactNode;
@@ -22,7 +24,7 @@ interface StickyCompanyHeaderProps {
     onPinChange?: (pinned: boolean) => void;
 }
 
-export function StickyCompanyHeader({ displayName, companyName, logoUrl, stickyOffset = 80,
+export function StickyCompanyHeader({ displayName, companyName, logoKey, stickyOffset = 80,
     titleSuffix = '시가총액', titleAction, titleBadge, detail, actions, outlineAction, historyAction, compactActions = false, className,
     onPinChange }: StickyCompanyHeaderProps) {
     const sentinel = useRef<HTMLDivElement>(null);
@@ -30,6 +32,7 @@ export function StickyCompanyHeader({ displayName, companyName, logoUrl, stickyO
     const [pinned, setPinned] = useState(false);
     const [offset, setOffset] = useState(stickyOffset);
     const { setContent } = useMobileHeader();
+    const logoUrl = companyLogoSrc(logoKey);
 
     useEffect(() => {
         const header = document.querySelector<HTMLElement>('[data-site-header]');
@@ -79,6 +82,7 @@ export function StickyCompanyHeader({ displayName, companyName, logoUrl, stickyO
             <div data-detail-header-row className={cn('flex min-w-0 items-center justify-between gap-3', (historyAction || compactActions) && 'flex-wrap gap-y-2')}>
                 <div data-detail-title-group className={cn('flex min-w-0 items-center gap-3', compactActions ? 'max-w-full flex-[1_1_12rem]'
                     : historyAction && 'max-w-full flex-auto')}>
+                    <CompanyLogo logoKey={logoKey} size={pinned ? 32 : 44} className="max-sm:[--company-logo-size:32px]" />
                     <div className="min-w-0">
                         <h1 className={cn('break-keep [overflow-wrap:anywhere] font-bold tracking-tight',
                             !historyAction && !compactActions && 'sm:[overflow-wrap:normal]',

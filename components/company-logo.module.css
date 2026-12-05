@@ -1,0 +1,14 @@
+.logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: var(--company-logo-size, var(--logo-base-size));
+  block-size: var(--company-logo-size, var(--logo-base-size));
+  border-radius: 50%;
+  background: var(--muted);
+  color: var(--muted-foreground);
+}
+
+.logo[data-logo-state="image"] { background: color-mix(in srgb, #fff 90%, var(--border)); }
+.logo img { inline-size: 100%; block-size: 100%; object-fit: contain; }
+.logo svg { inline-size: min(16px, 60%); block-size: min(16px, 60%); }

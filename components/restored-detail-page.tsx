@@ -1,9 +1,12 @@
 import { notFound } from 'next/navigation';
 import { getCompanyDetailSnapshot, getSecurityDetailSnapshot } from '@/lib/data/detail-snapshot';
+import { companyLogoKey } from '@/lib/company-logos';
+import { readLocalCompanyLogoKeys } from '@/lib/data/local-company-logo-catalog';
 import { compareBusinessValues, summarizeBusinessWindow } from '@/lib/business-analysis';
 import { detailObservations, earlierDate, selectDetailRange, sourceValue, type DetailMetric } from '@/lib/detail-presentation';
 import { lastMonthlyObservations, monthlyDetailPoints, type DetailTrendPreview } from './detail-chart-observations';
 import { detailMetricOrder } from '@/lib/detail-metric-availability';
+import { getStaticCompanyLogoKeys, isStaticBuild } from '@/lib/static-build/server';
 import { DetailSurface, prepareDetailAnalysis, type DetailSurfaceProps, type DetailSearch } from './detail-surface';
 import { StaticDetailClient } from './static-detail-client';
 import { CompanyDetailClient } from './company-detail-client';
@@ -62,8 +65,20 @@ export function compactDetailProps(props: DetailSurfaceProps): DetailSurfaceProp
     })),
     neighbors: props.neighbors.map(row => ({securityId: row.securityId, companyId: row.companyId, routeCode: row.routeCode,
       exchange: row.exchange, ticker: row.ticker, name: row.name, korName: row.korName, currentRank: row.currentRank,
-      marketcapRank: row.marketcapRank, value: row.value ?? row[metric] ?? row.totalMarketcap})),
+      marketcapRank: row.marketcapRank, value: row.value ?? row[metric] ?? row.totalMarketcap,
+      ...(row.logoKey ? { logoKey: row.logoKey } : {})})),
   };
+}
+
+async function detailLogos(companyId: string | null, logo: unknown, neighbors: Record<string, unknown>[]) {
+  const ids = [companyId, ...neighbors.map(row => row.companyId)];
+  const logos = isStaticBuild() ? getStaticCompanyLogoKeys(ids) : await readLocalCompanyLogoKeys(ids);
+  function key(id: unknown, storedLogo: unknown) {
+    if (typeof id !== 'string') return null;
+    return logos.get(id) ?? companyLogoKey(id, storedLogo);
+  }
+  return { logoCompanyId: companyId, logoKey: key(companyId, logo),
+    neighbors: neighbors.map(row => ({ ...row, logoKey: key(row.companyId, row.logo) })) };
 }
 
 function recentSlice<Row extends { date: string }>(rows: readonly Row[], date: string, warmup = 0) {
@@ -124,15 +139,18 @@ export async function RestoredSecurityDetail({ code, metric = 'marketcap', searc
   const periodId=Array.isArray(search.period)?search.period[0]:search.period;
   const data = periodId ? await getSecurityDetailSnapshot(code,metric,undefined,undefined,periodId) : await getSecurityDetailSnapshot(code,metric);
   if (!data) notFound();
+  const companyId = data.security.historicalPeriod ? null : data.security.companyId ?? data.company?.companyId ?? null;
+  const logos = await detailLogos(companyId, data.company?.company?.logo ?? data.security.company?.logo, asRows(data.neighbors));
   return renderDetail({security: data.security, company: data.company, companySecs: data.companySecs, ranking: data.ranking,
-    neighbors: asRows(data.neighbors), history: detailObservations(asRows(data.history), metric),
+    ...logos, history: detailObservations(asRows(data.history), metric),
     sourceHistory: asRows(data.history), prices: asRows(data.priceHistory), metric, basic: false, search}, 'security', data.security.securityId);
 }
 
 export async function RestoredCompanyDetail({ code, basic = false, search = {} }: { code: string; basic?: boolean; search?: DetailSearch }) {
   const data = await getCompanyDetailSnapshot(code);
   if (!data) notFound();
+  const logos = await detailLogos(data.company.companyId, data.company.company?.logo, asRows(data.neighbors));
   return renderDetail({security: data.security, company: data.company, companySecs: data.companySecs, ranking: data.ranking,
-    neighbors: asRows(data.neighbors), history: data.history.map(row => ({...row, value: row.totalMarketcap})),
+    ...logos, history: data.history.map(row => ({...row, value: row.totalMarketcap})),
     sourceHistory: asRows(data.history), prices: asRows(data.priceHistory), metric: 'marketcap', basic, companyPage: true, search}, 'company', data.company.companyId);
 }

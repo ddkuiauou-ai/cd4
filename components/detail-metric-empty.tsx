@@ -2,6 +2,7 @@ import type { DetailSecurity, DetailSecurityRow, DetailCompanyData } from './det
 import { SiteDocumentLink as Link } from '@/components/site-document-link';
 import { CompanyFinancialTabs } from './company-financial-tabs';
 import { StickyCompanyHeader } from './sticky-company-header';
+import { companyLogoKey } from '@/lib/company-logos';
 import { SidebarManager } from './sidebar-manager';
 import { RecentSecurityTracker } from './recent-security-tracker';
 import { InteractiveSecuritiesSection } from './simple-interactive-securities';
@@ -28,7 +29,7 @@ export function SecurityMetricEmpty({ secCode, displayName, metricLabel, metricT
         <div className="detail-content min-w-0">
             <nav aria-label="Breadcrumb" className="mb-4 text-sm text-muted-foreground"><Link href="/">홈</Link> · {displayName} · {metricLabel}</nav>
             <StickyCompanyHeader displayName={displayName} companyName={security.company?.korName}
-                logoUrl={security.company?.logo} titleSuffix={metricLabel} titleBadge={security.type}
+                logoKey={companyLogoKey(security.companyId, security.company?.logo)} titleSuffix={metricLabel} titleBadge={security.type}
                 actions={<ShareButton title={`${displayName} ${security.type || '종목'} ${metricLabel}`}
                     text={`${displayName}의 ${metricLabel}와 종목 정보를 ${siteConfig.name}에서 확인하세요.`}
                     url={`${siteConfig.url}/security/${secCode}/${metricType}/`} />} />

@@ -2,6 +2,7 @@ import type { DetailSecurity, DetailSecurityRow, DetailCompanyData } from './det
 import { SiteDocumentLink as Link } from '@/components/site-document-link';
 import { CompanyFinancialTabs } from './company-financial-tabs';
 import { StickyCompanyHeader } from './sticky-company-header';
+import { companyLogoKey } from '@/lib/company-logos';
 import { SidebarManager } from './sidebar-manager';
 import { RecentSecurityTracker } from './recent-security-tracker';
 import RankHeader from './header-rank';
@@ -32,7 +33,7 @@ export function DetailInformation({ secCode, security, company = false, companyS
         <div className="detail-content min-w-0">
             <nav aria-label="Breadcrumb" className="mb-4 text-sm text-muted-foreground"><Link href="/">홈</Link> · {company ? '기업' : '종목'} · {name}</nav>
             <StickyCompanyHeader displayName={name} companyName={corporation?.korName || corporation?.name}
-                logoUrl={corporation?.logo} titleSuffix="기본 정보" titleBadge={company ? '기업 전체' : security.type} />
+                logoKey={companyLogoKey(security.companyId, corporation?.logo)} titleSuffix="기본 정보" titleBadge={company ? '기업 전체' : security.type} />
             <RankHeader rank={company ? corporation?.marketcapRank : null} marketcap={currentMarketcap ?? undefined}
                 price={price?.close} exchange={security.exchange} isCompanyLevel={company} />
             <p className="mt-2 text-xs text-muted-foreground">{company ? '보통주·우선주 합산' : `${security.type || '종목'} · ${security.ticker}`} · 시가총액 기준 {dateLabel(currentDate)}</p>
