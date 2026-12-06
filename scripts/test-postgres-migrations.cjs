@@ -107,7 +107,7 @@ async function compareCatalog(sql, snapshot) {
     JOIN pg_namespace n ON n.oid = c.relnamespace
     JOIN pg_attribute a ON a.attrelid = c.oid
     LEFT JOIN pg_attrdef d ON d.adrelid = c.oid AND d.adnum = a.attnum
-    WHERE n.nspname = 'public' AND c.relkind = 'r'
+    WHERE n.nspname IN ('public', 'cd_company_research') AND c.relkind = 'r'
       AND a.attnum > 0 AND NOT a.attisdropped
     ORDER BY c.relname, a.attnum
   `;
@@ -146,7 +146,7 @@ async function compareCatalog(sql, snapshot) {
     JOIN pg_namespace n ON n.oid = c.relnamespace
     JOIN pg_class ic ON ic.oid = i.indexrelid
     JOIN pg_am am ON am.oid = ic.relam
-    WHERE n.nspname = 'public' AND NOT i.indisprimary
+    WHERE n.nspname IN ('public', 'cd_company_research') AND NOT i.indisprimary
     ORDER BY ic.relname
   `;
   const expectedIndexes = tables.flatMap((table) => Object.values(table.indexes)
@@ -191,7 +191,7 @@ async function compareCatalog(sql, snapshot) {
     JOIN pg_namespace n ON n.oid = c.relnamespace
     JOIN pg_class target ON target.oid = con.confrelid
     JOIN pg_namespace target_ns ON target_ns.oid = target.relnamespace
-    WHERE n.nspname = 'public' AND con.contype = 'f'
+    WHERE n.nspname IN ('public', 'cd_company_research') AND con.contype = 'f'
     ORDER BY con.conname
   `;
   const expectedForeignKeys = tables.flatMap((table) => Object.values(table.foreignKeys));
@@ -218,7 +218,7 @@ async function compareCatalog(sql, snapshot) {
     FROM pg_constraint con
     JOIN pg_class c ON c.oid = con.conrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE n.nspname = 'public' AND con.contype IN ('p', 'c')
+    WHERE n.nspname IN ('public', 'cd_company_research') AND con.contype IN ('p', 'c')
     ORDER BY c.relname, con.conname
   `;
   const expectedChecks = tables.flatMap((table) => Object.keys(table.checkConstraints || {})).sort();
@@ -243,12 +243,14 @@ async function compareCatalog(sql, snapshot) {
     SELECT t.tgname FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
     JOIN pg_namespace n ON n.oid = c.relnamespace
     WHERE n.nspname = 'public' AND NOT t.tgisinternal
+    ORDER BY t.tgname
   `;
   const guardFunctions = await sql`
     SELECT p.proname FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
     WHERE n.nspname = 'public' AND p.proname LIKE 'cd_guard_%'
   `;
-  assert.equal(customTriggers.length, 0, "0002 removes all eight custom publication triggers; internal FK triggers remain");
+  assert.deepEqual(customTriggers.map((trigger) => trigger.tgname), ["security_listing_period_no_overlap"],
+    "0002 removes the publication triggers and 0003 installs the listing-period overlap guard");
   assert.equal(guardFunctions.length, 0, "0002 removes all four publication guard functions");
   return { columns: columns.length, indexes: indexes.length, foreignKeys: foreignKeys.length, checks: expectedChecks.length };
 }
@@ -314,7 +316,7 @@ test("PostgreSQL 18 installs row constraints and exercises the writer contract i
     });
 
     const installedTables = await sql`
-      SELECT tablename FROM pg_tables WHERE schemaname = 'public' ORDER BY tablename
+      SELECT tablename FROM pg_tables WHERE schemaname IN ('public', 'cd_company_research') ORDER BY tablename
     `;
     assert.deepEqual(installedTables.map((row) => row.tablename), expectedTables);
     const labels = await sql`
@@ -339,6 +341,26 @@ test("PostgreSQL 18 installs row constraints and exercises the writer contract i
       await action();
       t.diagnostic(`Verified: ${name}.`);
     };
+    await verify("restricted source payload exposes its original code and name only through the private view", async () => {
+      const source = Buffer.from('{"block1":[{"isu_cd":"000001","isu_abbr":"검증 종목"}]}');
+      await sql`
+        INSERT INTO cd_company_research.gics_source_response
+          (market, industry_group, industry_group_name, as_of, observed_at, source_ref, payload)
+        VALUES ('KOSPI', '1010', '검증 그룹', '2026-12-04', '2026-12-06T12:00:00+09:00',
+          'https://index.krx.co.kr/contents/MKD/03/0303/03030204/MKD03030204.jsp?gics_ind_grp_cd=1010', ${source})
+      `;
+      const [row] = await sql`
+        SELECT stock_code, stock_name, industry_group, industry_group_name
+        FROM cd_company_research.gics_source_security
+      `;
+      assert.deepEqual({ ...row }, { stock_code: "000001", stock_name: "검증 종목",
+        industry_group: "1010", industry_group_name: "검증 그룹" });
+      const [grants] = await sql`
+        SELECT has_schema_privilege('public', 'cd_company_research', 'USAGE') AS schema_usage,
+          has_table_privilege('public', 'cd_company_research.gics_source_security', 'SELECT') AS view_select
+      `;
+      assert.deepEqual({ ...grants }, { schema_usage: false, view_select: false });
+    });
     const header = (kind, scope = "krx-all", metric = null, rows = 0, included = null) => ({
       publicationKey: `${kind}/${scope}${metric ? `/${metric}` : ""}`,
       resultKind: kind, scopeKey: scope, metricType: metric, asOf: day,

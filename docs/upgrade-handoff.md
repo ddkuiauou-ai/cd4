@@ -143,7 +143,7 @@ DB 연결 실패 때문에 최근 거래일, 테이블별 최신 날짜, 실제 
 | [service](./service.md) | 실시간 데이터, 100개 단위 페이지, Vercel Postgres·Turso 지원, `/api/*` endpoint 목록 | DAG 배치·정적 공개 경로가 존재; 나열된 API route 파일 미발견 | 현재 사용자 동작·갱신 주기·실제 route 중심으로 재작성 |
 | service·spec | 이미지 자동 WebP/AVIF 최적화, 분석·모니터링 연동 설명 | `images.unoptimized: true`; GA·AdSense는 layout에서 import만 확인 | 설정·실제 렌더링·운영 관측 근거를 구분 |
 | [VERCEL_SETUP](../VERCEL_SETUP.md) | `out` 출력, Vercel 자동 배포, 페이지 수·시간·디스크 측정치 | vercel.json에 해당 output 설정 없음; 기본 standalone; 최신 운영 상태·측정 미확인 | 선택한 배포 방식 기준으로 교체하고 측정 시점 표기 |
-| [.env.example](../.env.example) | site URL·revalidation·analytics 예시 | 구현의 실제 환경 변수 소비·상수 설정과 대조 필요; revalidation endpoint 미발견 | 실제 필수 변수·선택 변수·실행 단계 구분; 비밀 값 제외 |
+| 당시 환경 설정 예시 | site URL·revalidation·analytics 예시 | 실제 환경변수 소비·상수 설정과 대조가 필요했고 revalidation endpoint는 확인되지 않음 | 현재 연결 우선순위와 로고 origin은 [연결 환경변수](postgresql.md#연결-환경변수) 참고 |
 | [ui](./ui.md) | 광범위한 UI 가이드와 예시 | 현재 globals.css·components/ui·다양한 차트 구현과 직접 대조 필요 | 전체를 구현 사실로 간주하지 않고 적용 중인 규칙과 예시를 구분 |
 | [market-analysis](./market-analysis.md) | `lib/market-utils.ts`의 RSI·MACD·MA 등을 구현 설명 | 해당 모듈 미발견 | 사용 중인 기능인지 확인 후 구현 기록 또는 제안 문서로 정리 |
 

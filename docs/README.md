@@ -17,7 +17,8 @@
 | --- | --- |
 | [CD → tem 저장 계약 v2](cd-business-schema-contract-2026-10-07.md) | 업무키·날짜·정확한 숫자·결측·UPSERT·원자적 공개 계약 |
 | [상장기·이벤트 계약](security-lifecycle-contract-2026-10-13.md) | 코드별 식별자·상장기·이벤트·기간 선택; 이전 식별자 전제를 대체 |
-| [PostgreSQL 안내](postgresql.md) | 연결 우선순위·격리 검사·설치 이력; 실행 전에 현행 SQL/journal과 대조 |
+| [PostgreSQL 안내](postgresql.md#회사와-종목-데이터를-찾는-법) | 회사·종목·업종·공시 테이블과 실제 조회 예시, DB 연결·격리 검사·설치 이력 |
+| [2026년 10월 KO 업종 적재 확인](postgresql.md#2026년-10월-ko-업종-적재-확인) | 개발판 고객 발행 관측과 내부 원천 관측, 최종 판정표·적재본·방법 |
 | [정적 빌드와 R2 배포](static-export.md#r2-운영) | 운영 모드·러너 선택, 복구·공개 검사, HTML·공유 JSON/CSV, [기업 로고의 로컬 수집과 운영 반영](static-export.md#기업-로고) |
 | [Windows GitHub 러너 전 종목 후보](windows-full-runner.md) | 이 PC의 1회용 러너 설정, 전체 빌드 실행, 후보와 로그 검증 |
 | [업무 스키마 변경 계획](cd-business-schema-web-plan-2026-10-07.md) | 기존 테이블과 공개 헤더를 선택한 당시 설계 근거 |
