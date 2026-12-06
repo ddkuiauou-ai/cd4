@@ -57,6 +57,41 @@
       "when": 1794230768702,
       "tag": "0007_observed_adjusted_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796565218721,
+      "tag": "0008_company_research_observations",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796565653382,
+      "tag": "0009_gics_source_response",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796566007714,
+      "tag": "0010_industry_classification_codebook",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796566688795,
+      "tag": "0011_dart_annual_account_fact",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796571370226,
+      "tag": "0012_dart_workforce_observations",
+      "breakpoints": true
     }
   ]
 }

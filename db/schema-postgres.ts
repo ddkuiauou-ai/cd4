@@ -12,7 +12,10 @@ import {
   uniqueIndex,
   varchar,
   pgEnum,
+  pgSchema,
+  jsonb,
   check,
+  customType,
   numeric,
   uuid,
   type AnyPgColumn,
@@ -633,6 +636,264 @@ export const securityListingPeriod = pgTable("security_listing_period", {
   check("security_listing_period_end_proof_check", sql`(${table.delistingDate} IS NULL) = (${table.delistingSourceRef} IS NULL)`),
   nonemptyCheck("security_listing_period_listing_ref_check",table.listingSourceRef),
   nonemptyCheck("security_listing_period_delisting_ref_check",table.delistingSourceRef),
+]);
+
+/** Internal source observations and taxonomy used for research and reconciliation. */
+export const companyResearch = pgSchema("cd_company_research");
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({ dataType: () => "bytea" });
+
+/** Current-term amounts from the annual major-account API, one fact per disclosed account and receipt. */
+export const dartAnnualAccountFact = companyResearch.table("dart_annual_account_fact", {
+  corporationCode: text("corporation_code").notNull(),
+  receiptNumber: text("receipt_number").notNull(),
+  businessYear: integer("business_year").notNull(),
+  companyId: text("company_id").references(() => company.companyId, { onDelete: "set null" }),
+  sourceStockCode: text("source_stock_code"),
+  reportCode: text("report_code").notNull(),
+  statementScope: text("statement_scope").notNull(),
+  statementCode: text("statement_code").notNull(),
+  accountOrder: text("account_order").notNull(),
+  accountName: text("account_name").notNull(),
+  metric: text("metric").notNull(),
+  currentTermName: text("current_term_name").notNull(),
+  currentTermPeriod: text("current_term_period").notNull(),
+  periodStart: date("period_start"),
+  periodEnd: date("period_end"),
+  currency: text("currency"),
+  rawAmount: text("raw_amount"),
+  amount: numeric("amount"),
+  sourceRef: text("source_ref").notNull(),
+  sourceSha256: text("source_sha256").notNull(),
+  sourceRowNumber: integer("source_row_number").notNull(),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+}, (table) => [
+  primaryKey({ name: "dart_annual_account_fact_pk", columns: [table.corporationCode, table.receiptNumber,
+    table.businessYear, table.statementScope, table.statementCode, table.accountOrder, table.accountName] }),
+  index("dart_annual_account_fact_company_year_idx").on(table.companyId, table.businessYear),
+  check("dart_annual_account_fact_source_check", sql`${table.corporationCode} ~ '^[0-9]{8}$'
+    AND ${table.receiptNumber} ~ '^[0-9]{14}$' AND ${table.reportCode} = '11011' AND ${table.businessYear} >= 2015
+    AND (${table.sourceStockCode} IS NULL OR ${table.sourceStockCode} ~ '^[0-9A-Z]{6}$')
+    AND ${table.sourceSha256} ~ '^[0-9a-f]{64}$' AND ${table.sourceRowNumber} > 0 AND isfinite(${table.observedAt})
+    AND ${table.sourceRef} = 'https://englishdart.fss.or.kr/dsbh001/main.do?rcpNo=' || ${table.receiptNumber}`),
+  check("dart_annual_account_fact_statement_check", sql`${table.statementScope} IN ('CFS', 'OFS')
+    AND ${table.statementCode} IN ('BS', 'IS', 'CIS')
+    AND ${table.metric} IN ('assets', 'liabilities', 'equity', 'revenue', 'operating_revenue', 'operating_profit', 'net_income',
+      'interest_revenue', 'net_interest_income', 'net_fee_income')
+    AND length(btrim(${table.accountName})) > 0 AND length(btrim(${table.accountOrder})) > 0`),
+  check("dart_annual_account_fact_period_check", sql`(${table.periodStart} IS NULL OR isfinite(${table.periodStart}))
+    AND (${table.periodEnd} IS NULL OR (isfinite(${table.periodEnd}) AND extract(year from ${table.periodEnd}) = ${table.businessYear}))
+    AND (${table.periodStart} IS NULL OR ${table.periodEnd} IS NOT NULL AND ${table.periodStart} <= ${table.periodEnd})`),
+  check("dart_annual_account_fact_amount_check", sql`(${table.currency} IS NULL OR ${table.currency} ~ '^[A-Z]{3}$')
+    AND (${table.amount} IS NULL OR ${table.rawAmount} IS NOT NULL
+      AND ${table.amount} > '-Infinity'::numeric AND ${table.amount} < 'Infinity'::numeric)`),
+]);
+
+/** Keep the original KRX response bytes for exact comparison on replay. */
+export const gicsSourceResponse = companyResearch.table("gics_source_response", {
+  market: text("market").notNull(),
+  industryGroup: text("industry_group").notNull(),
+  industryGroupName: text("industry_group_name").notNull(),
+  asOf: date("as_of").notNull(),
+  observedAt: timestamp("observed_at", { withTimezone: true }).notNull(),
+  sourceRef: text("source_ref").notNull(),
+  payload: bytea("payload").notNull(),
+}, (table) => [
+  primaryKey({ name: "gics_source_response_pk", columns: [table.market, table.industryGroup, table.asOf, table.observedAt] }),
+  check("gics_source_response_contract_check", sql`${table.market} IN ('KOSPI', 'KOSDAQ')
+    AND ${table.industryGroup} ~ '^[0-9]{4}$' AND isfinite(${table.asOf}) AND isfinite(${table.observedAt})
+    AND length(btrim(${table.industryGroupName})) > 0
+    AND ${table.sourceRef} = 'https://index.krx.co.kr/contents/MKD/03/0303/03030204/MKD03030204.jsp?gics_ind_grp_cd=' || ${table.industryGroup}
+    AND octet_length(${table.payload}) > 0`),
+]);
+
+export const gicsSourceSecurity = companyResearch.view("gics_source_security", {
+  market: text("market"),
+  industryGroup: text("industry_group"),
+  industryGroupName: text("industry_group_name"),
+  asOf: date("as_of"),
+  observedAt: timestamp("observed_at", { withTimezone: true }),
+  sourceRef: text("source_ref"),
+  stockCode: text("stock_code"),
+  stockName: text("stock_name"),
+}).as(sql`
+  SELECT source.market, source.industry_group, source.industry_group_name,
+    source.as_of, source.observed_at, source.source_ref,
+    item.value->>'isu_cd' AS stock_code, item.value->>'isu_abbr' AS stock_name
+  FROM cd_company_research.gics_source_response source
+  CROSS JOIN LATERAL jsonb_array_elements(convert_from(source.payload, 'UTF8')::jsonb->'block1') item
+`);
+
+/** Nullable CD links let source observations survive unresolved identity and parent deletion. */
+export const companyProfileObservation = companyResearch.table("company_profile_observation", {
+  source: text("source").notNull(),
+  sourceEntityId: text("source_entity_id").notNull(),
+  asOf: date("as_of").notNull(),
+  companyId: text("company_id").references(() => company.companyId, { onDelete: "set null" }),
+  securityId: text("security_id").references(() => security.securityId, { onDelete: "set null" }),
+  sourceRef: text("source_ref").notNull(),
+  legalName: text("legal_name"),
+  englishName: text("english_name"),
+  stockName: text("stock_name"),
+  stockCode: text("stock_code"),
+  market: text("market"),
+  isin: text("isin"),
+  chiefExecutive: text("chief_executive"),
+  corporationClass: text("corporation_class"),
+  corporateRegistrationNumber: text("corporate_registration_number"),
+  businessRegistrationNumber: text("business_registration_number"),
+  address: text("address"),
+  homepage: text("homepage"),
+  irHomepage: text("ir_homepage"),
+  phone: text("phone"),
+  fax: text("fax"),
+  industryCode: text("industry_code"),
+  industryName: text("industry_name"),
+  establishedOn: date("established_on"),
+  listedOn: date("listed_on"),
+  fiscalClosingMonth: text("fiscal_closing_month"),
+  observedAt: timestamp("observed_at", { withTimezone: true }),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ name: "company_profile_observation_pk", columns: [table.source, table.sourceEntityId, table.asOf] }),
+  index("company_profile_observation_company_idx").on(table.companyId, table.asOf),
+  check("company_profile_observation_source_check", sql`length(btrim(${table.source})) > 0
+    AND length(btrim(${table.sourceEntityId})) > 0 AND length(btrim(${table.sourceRef})) > 0 AND isfinite(${table.asOf})`),
+  check("company_profile_observation_evidence_check", sql`jsonb_typeof(${table.evidence}) = 'object'`),
+  check("company_profile_observation_dates_check", sql`(${table.establishedOn} IS NULL OR isfinite(${table.establishedOn}))
+    AND (${table.listedOn} IS NULL OR isfinite(${table.listedOn}))
+    AND (${table.observedAt} IS NULL OR isfinite(${table.observedAt}))`),
+]);
+
+/** Keep each issuer, security, or filing member assignment at its reported classification level. */
+export const industryObservation = companyResearch.table("industry_observation", {
+  source: text("source").notNull(),
+  sourceEntityId: text("source_entity_id").notNull(),
+  subjectKind: text("subject_kind").notNull(),
+  asOf: date("as_of").notNull(),
+  companyId: text("company_id").references(() => company.companyId, { onDelete: "set null" }),
+  securityId: text("security_id").references(() => security.securityId, { onDelete: "set null" }),
+  scheme: text("scheme").notNull(),
+  edition: text("edition").notNull(),
+  classificationLevel: text("classification_level").notNull(),
+  code: text("code"),
+  name: text("name"),
+  validFrom: date("valid_from"),
+  validTo: date("valid_to"),
+  sourceRef: text("source_ref").notNull(),
+  observedAt: timestamp("observed_at", { withTimezone: true }),
+  evidence: jsonb("evidence").$type<Record<string, unknown>>().notNull().default({}),
+  recordedAt: timestamp("recorded_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  primaryKey({ name: "industry_observation_pk", columns: [table.source, table.subjectKind, table.sourceEntityId, table.asOf,
+    table.scheme, table.edition, table.classificationLevel] }),
+  index("industry_observation_company_idx").on(table.companyId, table.scheme, table.asOf),
+  index("industry_observation_security_idx").on(table.securityId, table.scheme, table.asOf),
+  check("industry_observation_subject_check", sql`${table.subjectKind} IN ('issuer', 'security', 'filing_member')`),
+  check("industry_observation_source_check", sql`length(btrim(${table.source})) > 0
+    AND length(btrim(${table.sourceEntityId})) > 0 AND length(btrim(${table.sourceRef})) > 0
+    AND length(btrim(${table.scheme})) > 0 AND length(btrim(${table.edition})) > 0
+    AND length(btrim(${table.classificationLevel})) > 0`),
+  check("industry_observation_value_check", sql`(${table.code} IS NOT NULL OR ${table.name} IS NOT NULL)
+    AND (${table.code} IS NULL OR length(btrim(${table.code})) > 0)
+    AND (${table.name} IS NULL OR length(btrim(${table.name})) > 0)`),
+  check("industry_observation_dates_check", sql`isfinite(${table.asOf})
+    AND (${table.validFrom} IS NULL OR isfinite(${table.validFrom}))
+    AND (${table.validTo} IS NULL OR isfinite(${table.validTo}))
+    AND (${table.observedAt} IS NULL OR isfinite(${table.observedAt}))
+    AND (${table.validFrom} IS NULL OR ${table.validTo} IS NULL OR ${table.validFrom} < ${table.validTo})`),
+  check("industry_observation_evidence_check", sql`jsonb_typeof(${table.evidence}) = 'object'`),
+]);
+
+export const industryClassificationCode = companyResearch.table("industry_classification_code", {
+  scheme: text("scheme").notNull(),
+  edition: text("edition").notNull(),
+  classificationLevel: text("classification_level").notNull(),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  parentLevel: text("parent_level"),
+  parentCode: text("parent_code"),
+  effectiveFrom: date("effective_from"),
+  sourceRef: text("source_ref").notNull(),
+}, (table) => [
+  primaryKey({ name: "industry_classification_code_pk", columns: [table.scheme, table.edition,
+    table.classificationLevel, table.code] }),
+  index("industry_classification_code_lookup_idx").on(table.scheme, table.edition, table.code),
+  check("industry_classification_code_definition_check", sql`length(btrim(${table.scheme})) > 0
+    AND length(btrim(${table.edition})) > 0 AND length(btrim(${table.classificationLevel})) > 0
+    AND length(btrim(${table.code})) > 0 AND length(btrim(${table.name})) > 0
+    AND length(btrim(${table.sourceRef})) > 0 AND (${table.effectiveFrom} IS NULL OR isfinite(${table.effectiveFrom}))`),
+  check("industry_classification_code_parent_check", sql`(${table.parentLevel} IS NULL AND ${table.parentCode} IS NULL)
+    OR (${table.parentLevel} IS NOT NULL AND length(btrim(${table.parentLevel})) > 0
+      AND ${table.parentCode} IS NOT NULL AND length(btrim(${table.parentCode})) > 0)`),
+]);
+
+/** One observation per filing section. Employee and officer populations can overlap. */
+export const dartWorkforceObservation = companyResearch.table("dart_workforce_observation", {
+  corporationCode: text("corporation_code").notNull(),
+  receiptNumber: text("receipt_number").notNull(),
+  businessYear: integer("business_year").notNull(),
+  reportCode: text("report_code").notNull(),
+  observedOn: date("observed_on").notNull(),
+  filedOn: date("filed_on").notNull(),
+  sourceKind: text("source_kind").notNull(),
+  companyId: text("company_id").references(() => company.companyId, { onDelete: "set null" }),
+  countMethod: text("count_method").notNull(),
+  sourceRowCount: integer("source_row_count").notNull(),
+  employeeCount: integer("employee_count"),
+  employeePermanentCount: integer("employee_permanent_count"),
+  employeePermanentPartTimeCount: integer("employee_permanent_part_time_count"),
+  employeeFixedTermCount: integer("employee_fixed_term_count"),
+  employeeFixedTermPartTimeCount: integer("employee_fixed_term_part_time_count"),
+  employeeLegacyRegularCount: integer("employee_legacy_regular_count"),
+  employeeLegacyContractCount: integer("employee_legacy_contract_count"),
+  employeeLegacyOtherCount: integer("employee_legacy_other_count"),
+  employeeMaleCount: integer("employee_male_count"),
+  employeeFemaleCount: integer("employee_female_count"),
+  employeeUnregisteredExecutiveCoverage: text("employee_unregistered_executive_coverage"),
+  executiveCount: integer("executive_count"),
+  executiveNamedRosterRows: integer("executive_named_roster_rows"),
+  executiveRegisteredCount: integer("executive_registered_count"),
+  executiveUnregisteredRosterCount: integer("executive_unregistered_roster_count"),
+  executiveFullTimeCount: integer("executive_full_time_count"),
+  executiveNonFullTimeCount: integer("executive_non_full_time_count"),
+  unregisteredExecutiveCompensationCount: integer("unregistered_executive_compensation_count"),
+  sourceRef: text("source_ref").notNull(),
+  sourceDatasetSha256: text("source_dataset_sha256").notNull(),
+  retrievedAt: timestamp("retrieved_at", { withTimezone: true }).notNull(),
+}, (table) => [
+  primaryKey({ name: "dart_workforce_observation_pk", columns: [table.corporationCode, table.receiptNumber,
+    table.observedOn, table.sourceKind] }),
+  index("dart_workforce_observation_company_date_idx").on(table.companyId, table.sourceKind, table.observedOn),
+  index("dart_workforce_observation_issuer_date_idx").on(table.corporationCode, table.sourceKind, table.observedOn, table.filedOn),
+  check("dart_workforce_source_check", sql`${table.corporationCode} ~ '^[0-9]{8}$'
+    AND ${table.receiptNumber} ~ '^[0-9]{14}$' AND ${table.reportCode} IN ('11011', '11012', '11013', '11014')
+    AND ${table.businessYear} >= 2015 AND ${table.sourceDatasetSha256} ~ '^[0-9a-f]{64}$'
+    AND ${table.sourceRef} = 'https://dart.fss.or.kr/dsaf001/main.do?rcpNo=' || ${table.receiptNumber}
+    AND ${table.sourceRowCount} > 0`),
+  check("dart_workforce_date_check", sql`isfinite(${table.observedOn}) AND isfinite(${table.filedOn})
+    AND isfinite(${table.retrievedAt}) AND ${table.observedOn} <= ${table.filedOn}
+    AND to_char(${table.filedOn}, 'YYYYMMDD') = substring(${table.receiptNumber}, 1, 8)`),
+  check("dart_workforce_count_method_check", sql`(${table.sourceKind} = 'employee_status'
+      AND ${table.countMethod} IN ('reported_total', 'reported_breakdown_sum', 'source_blank', 'ambiguous_breakdown'))
+    OR (${table.sourceKind} = 'executive_roster'
+      AND ${table.countMethod} IN ('distinct_disclosed_officers', 'incomplete_roster', 'source_blank'))
+    OR (${table.sourceKind} = 'unregistered_compensation'
+      AND ${table.countMethod} IN ('reported_count', 'ambiguous_breakdown', 'source_blank'))`),
+  check("dart_workforce_source_count_check", sql`(${table.employeeCount} IS NULL OR ${table.sourceKind} = 'employee_status')
+    AND (${table.executiveCount} IS NULL OR ${table.sourceKind} = 'executive_roster')
+    AND (${table.unregisteredExecutiveCompensationCount} IS NULL OR ${table.sourceKind} = 'unregistered_compensation')
+    AND ((${table.countMethod} IN ('source_blank', 'ambiguous_breakdown', 'incomplete_roster')) =
+      (coalesce(${table.employeeCount}, ${table.executiveCount}, ${table.unregisteredExecutiveCompensationCount}) IS NULL))`),
+  check("dart_workforce_nonnegative_check", sql`least(${table.employeeCount}, ${table.employeePermanentCount},
+    ${table.employeePermanentPartTimeCount}, ${table.employeeFixedTermCount}, ${table.employeeFixedTermPartTimeCount},
+    ${table.employeeLegacyRegularCount}, ${table.employeeLegacyContractCount}, ${table.employeeLegacyOtherCount},
+    ${table.employeeMaleCount}, ${table.employeeFemaleCount}, ${table.executiveCount}, ${table.executiveNamedRosterRows},
+    ${table.executiveRegisteredCount}, ${table.executiveUnregisteredRosterCount}, ${table.executiveFullTimeCount},
+    ${table.executiveNonFullTimeCount}, ${table.unregisteredExecutiveCompensationCount}) >= 0`),
+  check("dart_workforce_employee_coverage_check", sql`${table.employeeUnregisteredExecutiveCoverage} IS NULL
+    OR (${table.sourceKind} = 'employee_status'
+      AND ${table.employeeUnregisteredExecutiveCoverage} IN ('unregistered_included', 'unregistered_excluded', 'unspecified', 'mixed'))`),
 ]);
 
 /** Name events continue through delisted gaps; unknown precision never fabricates an exact date. */

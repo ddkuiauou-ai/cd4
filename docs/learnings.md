@@ -147,3 +147,11 @@ PER 상세는 글꼴이 로드된 뒤 위쪽 두 라벨과 아래쪽 두 숫자�
 ## L22 — Windows TLS 설정 전 OpenSSL 확인
 
 PostgreSQL 18.6에서 DB 비밀번호를 여러 번 입력한 뒤 OpenSSL 실행 파일을 찾지 못했다. `Enable`은 DB 접속 전에 OpenSSL 3 이상을 확인한다. 자동 검색에서 지원하지 않는 실행 파일은 건너뛰고, 별도 설치는 `-OpenSsl`로 경로를 지정한다. **기준** [Windows TLS 설정 2단계](windows-postgres-tls.md#2-인증서-만들고-서버-설정-적용) · **근거** [OpenSSL 탐색과 검사 순서](../scripts/windows-postgres-tls.ps1)
+
+## L23 — 사업장 업종과 KO 발행 상태
+
+KO 자료월의 발행 여부와 원천 사업장의 업종 유무를 따로 확인한다. 국민연금 `999999`/`BIZ_NO미존재사업장`과 `000000`/`해당없음`은 정확한 코드·명칭 쌍으로 식별하고, 명칭이 비어 있는 실제 코드는 유지한다. **기준** [회사 개황·업종 조사 데이터](rules/data-temporal.md#회사-개황업종-조사-데이터) · **근거** [원천별 저장과 조회 SQL](postgresql.md#회사와-종목-데이터를-찾는-법)
+
+## L24 — 전체 migration의 trigger 검증
+
+전체 체인을 설치하면 `0003`의 상장기 중첩 방지 trigger가 남는다. `0002`의 공개 검증 trigger 제거와 후속 상장기 보호를 함께 확인한다. **기준** [격리 PostgreSQL 18 검증](postgresql.md#격리-postgresql-18-검증) · **근거** [설치 카탈로그 검사](../scripts/test-postgres-migrations.cjs)

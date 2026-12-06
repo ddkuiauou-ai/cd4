@@ -32,7 +32,8 @@ Next.js 서버 모드는 로컬 실행과 서버 렌더링을 지원한다. tem�
 
 ## 실행과 검사
 
-DB 조회를 사용하는 개발·서버 빌드에는 PostgreSQL 연결이 필요하다. [.env.example](.env.example)과 [DB 연결 안내](docs/postgresql.md#연결-환경변수)로 대상을 확인한다.
+DB 조회를 사용하는 개발·서버 빌드에는 PostgreSQL 연결이 필요하다. 저장소 루트의 비공개 `.env`에 [DB 연결 안내](docs/postgresql.md#연결-환경변수)에 따라 대상을 설정한다.
+기업 개황·업종·공시 인원은 [회사·종목 조회 안내](docs/postgresql.md#회사와-종목-데이터를-찾는-법), 국민연금·공단 업종 검증 자료는 [KO 업종 적재 확인](docs/postgresql.md#2026년-10월-ko-업종-적재-확인)에서 찾는다.
 프로젝트 스크립트는 Bun으로 호출한다. 실행 전 [런타임·프로덕션 빌드 조건](docs/rules/verification.md#실행-환경)을 확인한다.
 
 ```sh

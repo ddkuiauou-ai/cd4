@@ -4,6 +4,7 @@ node_modules/.cache
 
 # Build outputs (Vercel rebuilds)
 .next
+.static-build
 out
 build.log
 *.log
@@ -24,6 +25,7 @@ scripts/build-incremental.sh
 scripts/deploy-r2.sh
 
 # Development
+.env
 .env.local
 .env.development.local
 .env.test
