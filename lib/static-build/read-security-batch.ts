@@ -119,8 +119,9 @@ export async function readBatchLifecycles(tx: ReadDatabase, ids: string[]) {
 export async function readSecurityBatch(tx: ReadDatabase, rows: Security[], companies: Map<string, Company>,
   publication: PublicationRow | null, companyPublication: PublicationRow | null, routeCodes: Map<string, string | null>,
   sourceOverride?: () => Promise<HistorySources>,
-  { officialOnly = false, pricesThrough, lifecycle }: {
+  { officialOnly = false, pricesThrough, lifecycle, newListingIds = [] }: {
     officialOnly?: boolean; pricesThrough?: string; lifecycle?: Awaited<ReturnType<typeof readBatchLifecycles>>;
+    newListingIds?: string[];
   } = {}) {
   const ids = rows.map(row => row.securityId);
   if (!ids.length) return { items: [], historyRows: 0 };
@@ -130,17 +131,22 @@ export async function readSecurityBatch(tx: ReadDatabase, rows: Security[], comp
   const marketcapEnd = asOf && companyAsOf ? (asOf > companyAsOf ? asOf : companyAsOf) : undefined;
   const source = sourceOverride ? await sourceOverride() : null;
   const priceEnd = pricesThrough && (!asOf || pricesThrough > asOf) ? pricesThrough : asOf;
-  const [prices, allCaps, metrics] = source ? [source.prices, source.marketcaps, source.metrics] : officialOnly
-    ? await Promise.all([readStaticPriceRows(tx, ids, undefined, priceEnd), readStaticMarketcapRows(tx, ids, undefined, marketcapEnd),
-      readStaticMetricRows(tx, ids, undefined, asOf)])
-    : await Promise.all([readPriceHistory(tx, ids, undefined, priceEnd, null), readMarketcapHistory(tx, ids, undefined, marketcapEnd, null),
-      readMetricSources(tx, ids)]);
+  const databaseIds = source ? newListingIds : ids;
+  const [prices, allCaps, metrics] = source && !databaseIds.length
+    ? [source.prices, source.marketcaps, source.metrics] : officialOnly
+    ? await Promise.all([readStaticPriceRows(tx, databaseIds, undefined, priceEnd), readStaticMarketcapRows(tx, databaseIds, undefined, marketcapEnd),
+      readStaticMetricRows(tx, databaseIds, undefined, asOf)])
+    : await Promise.all([readPriceHistory(tx, databaseIds, undefined, priceEnd, null), readMarketcapHistory(tx, databaseIds, undefined, marketcapEnd, null),
+      readMetricSources(tx, databaseIds)]);
   const { periods: byPeriod, events: byEvent } = lifecycle ?? await readBatchLifecycles(tx, ids);
   const membership = listedSecurityPeriods(rows, ids.flatMap(id => byPeriod.get(id) ?? []), companyAsOf ?? null);
-  const byPrice = Map.groupBy(prices, row => row.securityId);
-  const byMarketcap = Map.groupBy(allCaps, row => row.securityId);
-  const byMetric = Map.groupBy(metrics, row => row.securityId);
-  return { historyRows: prices.length + allCaps.length + metrics.length,
+  // Frozen inputs and first listings contain disjoint security IDs.
+  const frozen = databaseIds.length ? source : null;
+  const byPrice = Map.groupBy(frozen ? [...frozen.prices, ...prices] : prices, row => row.securityId);
+  const byMarketcap = Map.groupBy(frozen ? [...frozen.marketcaps, ...allCaps] : allCaps, row => row.securityId);
+  const byMetric = Map.groupBy(frozen ? [...frozen.metrics, ...metrics] : metrics, row => row.securityId);
+  const frozenRows = frozen ? frozen.prices.length + frozen.marketcaps.length + frozen.metrics.length : 0;
+  return { historyRows: frozenRows + prices.length + allCaps.length + metrics.length,
     items: rows.map(row => {
       const current = isCurrentResult(row, publication);
       const company = row.companyId ? companies.get(row.companyId) : undefined;

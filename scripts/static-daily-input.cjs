@@ -67,4 +67,45 @@ function mergeBusinessDay(old, additions, previousDay, day) {
   return previous.concat(additions);
 }
 
-module.exports = { planDailyPublication, publicationHeads, readPreviousManifest, mergeBusinessDay };
+function planDailyInventory({ securities, companyIds, periods, previousIdentities, previousCompanyIds, before, after, day }) {
+  const periodsBySecurity = Map.groupBy(periods, period => period.securityId);
+  const added = new Set(), ended = new Map(), listingCompanies = new Set();
+  for (const row of securities) {
+    const id = row.securityId, prior = previousIdentities.get(id);
+    const wasListed = before.has(id), isListed = after.has(id);
+    const beforePeriod = before.get(id), afterPeriod = after.get(id);
+    const firstListing = !wasListed && isListed && afterPeriod?.listingDate === day
+      && afterPeriod.delistingDate === null && periodsBySecurity.get(id)?.length === 1;
+    if (!prior) {
+      if (!firstListing) return null;
+      added.add(id);
+      if (row.companyId) listingCompanies.add(row.companyId);
+      continue;
+    }
+    const endsToday = wasListed && !isListed && beforePeriod?.delistingDate === day;
+    if (endsToday) ended.set(id, beforePeriod.periodId);
+    if (wasListed !== isListed && !endsToday && !firstListing) return null;
+    if (wasListed && isListed && beforePeriod?.periodId !== afterPeriod?.periodId) return null;
+    const delistingDate = businessDate(row.delistingDate);
+    if (prior.exchange !== row.exchange || prior.ticker !== row.ticker || prior.companyId !== row.companyId
+      || prior.type !== row.type || (prior.delistingDate !== delistingDate
+        && !(endsToday && prior.delistingDate === null && delistingDate === day))) return null;
+  }
+  if (securities.length !== previousIdentities.size + added.size
+    || [...previousCompanyIds].some(id => !companyIds.has(id))
+    || [...companyIds].some(id => !previousCompanyIds.has(id) && !listingCompanies.has(id))) return null;
+  return { added, ended };
+}
+
+function dailyListingPeriodsMatch(previous, current, endedPeriod, day) {
+  if (previous.length !== current.length) return false;
+  return previous.every((prior, index) => {
+    const next = current[index];
+    return prior.periodId === next.periodId && prior.listingDate === next.listingDate
+      && (prior.delistingDate === next.delistingDate
+        || (prior.periodId === endedPeriod && prior.delistingDate === null && next.delistingDate === day));
+  });
+}
+
+module.exports = { planDailyPublication, publicationHeads, readPreviousManifest, mergeBusinessDay,
+  planDailyInventory, dailyListingPeriodsMatch };
