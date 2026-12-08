@@ -455,3 +455,38 @@ test('signed portable bundle traffic stays private and rejects altered downloads
   corrupted = true;
   await assert.rejects(client.getPrivateObject(object, path.join(scratch, 'corrupt.gz')), /digest mismatch/);
 });
+
+test('one refreshed daily publishes only the requested later day and retains prior market CSVs', async () => {
+  const mock = memoryR2();
+  const store = path.join(home, 'refresh');
+  const run = (mode, build, extra = {}) => deploy({ mode, store, commit, ...extra }, { client: mock.client, config, build });
+  const baseline = await run('full', options => fixture(firstDay, '1000', options));
+  const input = fs.mkdtempSync(path.join(home, 'input-'));
+  const manifest = path.join(input, 'manifest.json');
+  const noBuild = () => assert.fail('Invalid refreshed input must not build');
+  await assert.rejects(run('full', noBuild, { input, day: thirdDay }), /requires daily mode/);
+  await assert.rejects(run('daily', noBuild, { input, day: firstDay }), /must advance/);
+  writeJson(manifest, { sample: { enabled: false }, referenceDate: thirdDay,
+    sourcePublications: { [sourcePublication]: { asOf: secondDay, revision: '1002' } } });
+  const initialWrites = mock.publicWrites.length;
+  await assert.rejects(run('daily', noBuild, { input, day: thirdDay }), /complete official publication/);
+  assert.equal(mock.publicWrites.length, initialWrites);
+
+  writeJson(manifest, { sample: { enabled: false }, referenceDate: thirdDay,
+    sourcePublications: { [sourcePublication]: { asOf: thirdDay, revision: '1002' } } });
+  const published = await run('daily', async options => {
+    assert.equal(options.input, input);
+    assert.equal(options.daily, true);
+    assert.equal(options.day, thirdDay);
+    const { previousRelease } = await options.portable.restoreSource();
+    assert.equal(previousRelease.releaseId, baseline.releaseId);
+    return fixture(thirdDay, '1002', options, previousRelease);
+  }, { input, day: thirdDay });
+
+  assert.equal(published.day, thirdDay);
+  assert.equal(published.mode, 'daily');
+  assert.deepEqual(mock.publicWrites.slice(initialWrites), [`downloads/market/${thirdDay}.csv`, 'index.html']);
+  assert.ok(mock.publicObjects.has(`downloads/market/${firstDay}.csv`));
+  assert.ok(!mock.publicObjects.has(`downloads/market/${secondDay}.csv`));
+  assert.equal(mock.metadata.get(CURRENT).value.current.day, thirdDay);
+});

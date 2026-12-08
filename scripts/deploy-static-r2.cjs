@@ -338,7 +338,10 @@ function adoptLocal(store, descriptor) {
 
 async function deploy(options, { client, config, build = buildRelease, now = Date.now,
   platform = process.platform, fingerprint = committedFingerprint } = {}) {
-  const { mode, store, candidateId, commit, concurrency = 24, day, pointerOnly } = options;
+  const { mode, store, candidateId, commit, concurrency = 24, day, input, pointerOnly } = options;
+  if (input !== undefined && (mode !== 'daily' || !valid(daySyntax, day) || !path.isAbsolute(input))) {
+    throw new Error('A refreshed input requires daily mode, an explicit business day, and an absolute input path');
+  }
   if (pointerOnly) {
     if (mode !== 'status') throw new Error('--pointer-only requires --mode status');
     const { value } = await getState(client, config);
@@ -381,6 +384,19 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
   try {
     let entry = await getState(client, config);
     const current = entry.value.current;
+    if (input !== undefined) {
+      if (!current?.portable || entry.value.pending) {
+        throw new Error('A refreshed daily requires a published portable baseline with no interrupted release');
+      }
+      if (day <= current.day) throw new Error('A refreshed daily must advance the published business day');
+      const manifest = readJson(path.join(input, 'manifest.json'));
+      const heads = manifest.sourcePublications ?? {};
+      if (manifest.referenceDate !== day || manifest.sample?.enabled !== false
+        || !Object.keys(heads).length || Object.values(heads).some(head => head.asOf !== day)
+        || Object.keys(current.portable.sourcePublications).some(key => !heads[key])) {
+        throw new Error('Refreshed input must contain a complete official publication for the requested business day');
+      }
+    }
     const retryDaily = mode === 'daily' && entry.value.pending?.mode === 'daily';
     const targetedResume = mode === 'resume' && candidateId !== undefined;
     if (targetedResume && !valid(digest, candidateId)) throw new Error('Invalid candidate ID');
@@ -440,7 +456,7 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
         if (mode !== 'daily') buildOptions = { previousRelease: baseline, previousState: null };
       }
       const report = await build({ store, daily: mode === 'daily', candidateOnly: true, clean: mode === 'verify',
-        independent: mode === 'verify', day: targetDay, ...buildOptions });
+        independent: mode === 'verify', day: targetDay, ...(input !== undefined && { input }), ...buildOptions });
       if (report.requiresFull) return { mode, requiresFull: true, reason: report.reason, ...plannedCounts([]) };
       if (report.unchanged) return { mode, releaseId: base, day: current?.day,
         reason: report.reason, ...(report.key && { publicationKey: report.key }), ...plannedCounts([]) };
@@ -542,11 +558,12 @@ function githubSummary(report) {
 if (require.main === module) {
   Promise.resolve().then(async () => {
     const { values } = parseArgs({ options: { mode: { type: 'string' }, store: { type: 'string' }, day: { type: 'string' },
-      'candidate-id': { type: 'string' }, 'pointer-only': { type: 'boolean' } } });
+      'candidate-id': { type: 'string' }, 'pointer-only': { type: 'boolean' }, input: { type: 'string' } } });
     if (!['full', 'daily', 'verify', 'promote', 'resume', 'status', 'provision', 'smoke'].includes(values.mode)) {
       throw new Error('Choose --mode full, daily, verify, promote, resume, status, provision or smoke');
     }
-    if (values['pointer-only'] && (values.mode !== 'status' || values.day !== undefined || values['candidate-id'] !== undefined)) {
+    if (values['pointer-only'] && (values.mode !== 'status' || values.day !== undefined || values['candidate-id'] !== undefined
+      || values.input !== undefined)) {
       throw new Error('--pointer-only is only for release status without a day or candidate');
     }
     if (!process.env.STATIC_RELEASE_HOME) throw new Error('Set STATIC_RELEASE_HOME to the dedicated persistent runner directory');
@@ -558,7 +575,7 @@ if (require.main === module) {
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new Error('R2_PUT_CONCURRENCY must be between 1 and 64');
     const result = await deploy({ mode: values.mode, store: path.resolve(values.store ?? path.join(STAGE, 'r2-local-release')),
       commit, concurrency, candidateId: values['candidate-id'],
-      day: values.day, pointerOnly: values['pointer-only'] }, { client, config, build });
+      day: values.day, input: values.input, pointerOnly: values['pointer-only'] }, { client, config, build });
     if (values.mode === 'status' && result.readable && process.env.GITHUB_OUTPUT) {
       fs.appendFileSync(process.env.GITHUB_OUTPUT, `release_commit=${result.current?.commit ?? ''}\nrelease_day=${result.current?.day ?? ''}\n` +
         `release_id=${result.current?.releaseId ?? ''}\npending_mode=${modes.includes(result.pendingMode) ? result.pendingMode : ''}\n` +
