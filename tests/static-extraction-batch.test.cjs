@@ -119,3 +119,29 @@ test('batched histories equal live providers for current/stale masters and older
     assert.deepEqual(prefetched, result.items);
   }
 });
+
+test('a mixed daily batch reads only new listing histories and matches the full batch', async () => {
+  const { state, load } = fixture();
+  const securities = [state.securities[0], { ...state.securities[0], securityId: 'first-listing', ticker: '000002' }];
+  const byTable = Object.fromEntries(['price', 'marketcap', 'bppedd'].map(name => [name, securities.map(({ securityId, ticker, exchange }) => ({
+    securityId, ticker, exchange, date: '2026-10-15', close: '101', marketcap: '123', per: '2',
+  }))]));
+  const reads = [];
+  const dialect = new PgDialect();
+  const tx = { select: () => ({ from: table => ({ where: where => ({ orderBy: () => {
+    const name = getTableName(table);
+    const { params } = dialect.sqlToQuery(where);
+    reads.push({ name, ids: params });
+    return Promise.resolve(byTable[name].filter(row => params.includes(row.securityId)));
+  } }) }) }) };
+  const { readSecurityBatch } = load('lib/static-build/read-security-batch.ts');
+  const lifecycle = { periods: new Map(), events: new Map() };
+  const args = [tx, securities, new Map(), null, null, new Map()];
+  const reference = await readSecurityBatch(...args, undefined, { lifecycle, officialOnly: true });
+  reads.length = 0;
+  const merged = await readSecurityBatch(...args, async () => ({
+    prices: byTable.price.slice(0, 1), marketcaps: byTable.marketcap.slice(0, 1), metrics: byTable.bppedd.slice(0, 1),
+  }), { lifecycle, officialOnly: true, newListingIds: ['first-listing'] });
+  assert.deepEqual(reads, ['price', 'marketcap', 'bppedd'].map(name => ({ name, ids: ['first-listing'] })));
+  assert.deepEqual(merged, reference);
+});

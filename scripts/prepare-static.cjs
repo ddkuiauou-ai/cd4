@@ -49,7 +49,8 @@ const { readMarketCsv } = require('../lib/data/market-csv.ts');
 const { MARKET_CSV_INPUT } = require('../lib/csv/market.ts');
 const { compareBusinessValues } = require('../lib/business-analysis.ts');
 const { scopedRankingPagePath } = require('../lib/ranking-page-address.ts');
-const { planDailyPublication, publicationHeads, readPreviousManifest, mergeBusinessDay } = require('./static-daily-input.cjs');
+const { planDailyPublication, publicationHeads, readPreviousManifest, mergeBusinessDay,
+  planDailyInventory, dailyListingPeriodsMatch } = require('./static-daily-input.cjs');
 const { createFrozenArenaAccumulator } = require('../lib/static-build/frozen-arena.ts');
 const { FILE: SOURCE_INDEX, buildSourceIndex, rankNeighborsByValue } = require('./static-source-index.cjs');
 const { checkStaticDatabaseAccess } = require('./check-static-db-access.cjs');
@@ -152,12 +153,18 @@ async function extract(tx, started, generatedAt) {
   const secPub = publications.get(SECURITY_PUBLICATION_KEY) ?? null, coPub = publications.get('company_marketcap/krx-all') ?? null;
   const history = coPub && !indexed ? await readArenaHistory(tx, businessDate(coPub.asOf)) : null;
   const listed = listedSecurityPeriods(raw.securities, raw.listingPeriods, businessDate(secPub?.asOf));
+  let inventoryChange;
   if (dayPlan) {
-    const previousListed = listedSecurityPeriods(raw.securities, raw.listingPeriods, dayPlan.from);
-    if (listed.size !== previousListed.size || [...listed].some(([id, period]) => !previousListed.has(id)
-      || previousListed.get(id)?.periodId !== period?.periodId)) {
-      return { requiresFull: true, reason: 'entity-inventory-or-membership-changed', day: dayPlan.day };
-    }
+    const previousIdentities = new Map(JSON.parse(fs.readFileSync(path.join(previous, 'identities.json'), 'utf8'))
+      .map(row => [row.securityId, row]));
+    const previousCompanyIds = new Set(JSON.parse(fs.readFileSync(path.join(previous, 'companies.json'), 'utf8'))
+      .map(row => row.companyId));
+    inventoryChange = planDailyInventory({
+      securities: raw.securities, companyIds: new Set(raw.companies.map(row => row.companyId)),
+      periods: raw.listingPeriods, previousIdentities, previousCompanyIds,
+      before: listedSecurityPeriods(raw.securities, raw.listingPeriods, dayPlan.from), after: listed, day: dayPlan.day,
+    });
+    if (!inventoryChange) return { requiresFull: true, reason: 'entity-inventory-or-membership-changed', day: dayPlan.day };
   }
   const marketCsv = secPub
     ? await readMarketCsv(tx, secPub, raw.securities.filter(row => listed.has(row.securityId)), raw.publications, raw.ranks)
@@ -172,17 +179,6 @@ async function extract(tx, started, generatedAt) {
   }
   const secRoutes = securityRouteCodes(raw.securities), coRoutes = companyRouteCodes(raw.securities);
   const arena = indexed && coPub ? createFrozenArenaAccumulator(businessDate(coPub.asOf), secRoutes) : null;
-  const priorIdentities = dayPlan ? new Map(JSON.parse(fs.readFileSync(path.join(previous, 'identities.json'), 'utf8'))
-    .map(row => [row.securityId, row])) : null;
-  const priorCompanies = dayPlan ? new Set(JSON.parse(fs.readFileSync(path.join(previous, 'companies.json'), 'utf8')).map(row => row.companyId)) : null;
-  if (dayPlan && (priorIdentities.size !== raw.securities.length || priorCompanies.size !== raw.companies.length
-    || raw.securities.some(row => {
-      const old = priorIdentities.get(row.securityId);
-      return !old || old.exchange !== row.exchange || old.ticker !== row.ticker || old.companyId !== row.companyId
-        || old.type !== row.type || old.delistingDate !== businessDate(row.delistingDate);
-    }) || raw.companies.some(row => !priorCompanies.has(row.companyId)))) {
-    return { requiresFull: true, reason: 'entity-inventory-or-membership-changed', day: dayPlan.day };
-  }
   const secById = new Map(raw.securities.map(row => [row.securityId, row]));
   const coById = new Map(raw.companies.map(row => [row.companyId, row]));
   const members = new Map();
@@ -311,14 +307,18 @@ async function extract(tx, started, generatedAt) {
   let completed = 0;
   const ids = [...neededSecurities];
   const lifecycle = await readBatchLifecycles(tx, ids);
-  const dailyRows = dayPlan ? await readDailyHistorySources(tx, ids, dayPlan.day) : undefined;
+  const newListings = inventoryChange?.added;
+  const existingIds = newListings?.size ? ids.filter(id => !newListings.has(id)) : ids;
+  const dailyRows = dayPlan ? await readDailyHistorySources(tx, existingIds, dayPlan.day) : undefined;
   for (let offset = 0; offset < ids.length; offset += batchMemory.batchSize) {
     const batchIds = ids.slice(offset, offset + batchMemory.batchSize);
+    const newListingIds = newListings?.size ? batchIds.filter(id => newListings.has(id)) : [];
     const oldFiles = new Map();
     const batch = await readSecurityBatch(tx, batchIds.map(id => secById.get(id)), coById, secPub, coPub, secRoutes,
       dayPlan ? async () => {
         const output = { prices: [], marketcaps: [], metrics: [] };
         for (const id of batchIds) {
+          if (newListings.has(id)) continue;
           const old = JSON.parse(readPrivateJsonText(path.join(previous, `data/security/${id}.json`)));
           const history = old.historyParts ? readPrivateHistory(previous, old.historyParts) : old.archive && normalizeLegacyHistory({
             ...old.archive, companyMarketcaps: old.rawCompanyMarketcaps ?? [],
@@ -332,15 +332,15 @@ async function extract(tx, started, generatedAt) {
           }
         }
         return output;
-      } : undefined, { lifecycle, officialOnly: indexed, pricesThrough: indexed ? rankCutoffs.at(-1) : undefined });
+      } : undefined, { lifecycle, newListingIds, officialOnly: indexed, pricesThrough: indexed ? rankCutoffs.at(-1) : undefined });
     batchMemory.batches++; batchMemory.maxHistoryRows = Math.max(batchMemory.maxHistoryRows, batch.historyRows);
     recordBatchMemory();
     for (const { securityId: id, security, metrics: history, companyMember, allMarketcaps, rawCompanyMarketcaps, rankingPriceSources, archive } of batch.items) {
       const member = secById.get(id);
       if (dayPlan) {
         const old = oldFiles.get(id);
-        const intervals = periods => periods.map(({ periodId, listingDate, delistingDate }) => [periodId, listingDate, delistingDate]);
-        if (JSON.stringify(intervals(old.security.listingPeriods ?? [])) !== JSON.stringify(intervals(security.listingPeriods))) {
+        if (old && !dailyListingPeriodsMatch(old.security.listingPeriods ?? [], security.listingPeriods,
+          inventoryChange.ended.get(id), dayPlan.day)) {
           return { requiresFull: true, reason: 'historical-listing-boundary-changed', day: dayPlan.day };
         }
         const matches = (field, rows, column = field) => security[field + 'State'] !== 'provided' || security[field + 'Date'] !== dayPlan.day
