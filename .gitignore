@@ -18,7 +18,11 @@
 /.next-static/
 /.static-build/
 /out/
-/public/company-logos/
+
+# Company logo assets
+/public/company-logos/**
+!/public/company-logos/*/
+!/public/company-logos/*/*.webp
 
 # production
 /build

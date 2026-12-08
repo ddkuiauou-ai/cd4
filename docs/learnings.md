@@ -155,3 +155,7 @@ KO 자료월의 발행 여부와 원천 사업장의 업종 유무를 따로 확
 ## L24 — 전체 migration의 trigger 검증
 
 전체 체인을 설치하면 `0003`의 상장기 중첩 방지 trigger가 남는다. `0002`의 공개 검증 trigger 제거와 후속 상장기 보호를 함께 확인한다. **기준** [격리 PostgreSQL 18 검증](postgresql.md#격리-postgresql-18-검증) · **근거** [설치 카탈로그 검사](../scripts/test-postgres-migrations.cjs)
+
+## L25 — 수집한 기업 로고가 Git에서 누락됨
+
+로고가 로컬에 있고 Git에 나타나지 않으면 `git check-ignore -v`로 적용된 규칙을 확인한다. 기업 ID별 WebP를 추적하고 커밋 전 파일명 해시와 로컬 카탈로그 키를 대조한다. **기준** [기업 로고 자산](static-export.md#기업-로고) · **근거** [로고 경로의 Git 제외 규칙](../.gitignore)
