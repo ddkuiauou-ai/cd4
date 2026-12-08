@@ -17,6 +17,9 @@ on:
       candidate_id:
         description: Reviewed candidate for promote, or a registered full candidate for resume
         type: string
+      daily_refresh_day:
+        description: Latest official day for a manual daily refresh after missed sessions (YYYY-MM-DD)
+        type: string
   schedule:
     # 17:30 Asia/Seoul on weekdays and 09:00 Asia/Seoul on Saturday.
     - cron: "30 8 * * 1-5"
@@ -41,6 +44,7 @@ jobs:
           EVENT: ${{ github.event_name }}
           CRON: ${{ github.event.schedule }}
           OPERATION: ${{ inputs.mode }}
+          DAILY_REFRESH_DAY: ${{ inputs.daily_refresh_day }}
         run: |
           set -euo pipefail
           if [[ "$EVENT" = schedule ]]; then
@@ -53,6 +57,9 @@ jobs:
               *)
                 exit 1 ;;
             esac
+          fi
+          if [[ -n "$DAILY_REFRESH_DAY" ]]; then
+            [[ "$OPERATION" = daily && "$DAILY_REFRESH_DAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || exit 1
           fi
           printf 'mode=%s\n' "$OPERATION" >> "$GITHUB_OUTPUT"
 
@@ -272,9 +279,24 @@ jobs:
           MODE: ${{ needs.route.outputs.mode }}
           STATIC_RELEASE_POSTGRES_TLS: verify-full
           CANDIDATE_ID: ${{ inputs.candidate_id }}
+          DAILY_REFRESH_DAY: ${{ inputs.daily_refresh_day }}
+          RELEASE_DAY: ${{ steps.state.outputs.release_day }}
+          PENDING_MODE: ${{ steps.state.outputs.pending_mode }}
         run: |
           set -euo pipefail
           args=(--mode "$MODE")
+          if [[ -n "$DAILY_REFRESH_DAY" ]]; then
+            [[ -z "$PENDING_MODE" && "$DAILY_REFRESH_DAY" > "$RELEASE_DAY" ]] || {
+              echo 'The requested date must advance the published day, with no interrupted release.' >&2
+              exit 1
+            }
+            app_checkout="${STATIC_RELEASE_APP_CHECKOUT:-$GITHUB_WORKSPACE}"
+            refresh=$(mktemp -d "$STATIC_RELEASE_HOME/daily-refresh.XXXXXXXX")
+            STATIC_SNAPSHOT_DIR="$refresh/source" STATIC_RELEASE_DAY="$DAILY_REFRESH_DAY" \
+              STATIC_RELEASE_MODE=full STATIC_BUILD_COMPACT_PRIVATE=1 STATIC_BUILD_SOURCE_INDEX=1 \
+              node "$app_checkout/scripts/prepare-static.cjs"
+            args+=(--day "$DAILY_REFRESH_DAY" --input "$refresh/source")
+          fi
           if [[ "$MODE" = promote || ( "$MODE" = resume && -n "$CANDIDATE_ID" ) ]]; then
             [[ "$CANDIDATE_ID" =~ ^[0-9a-f]{64}$ ]] || exit 1
             args+=(--candidate-id "$CANDIDATE_ID")

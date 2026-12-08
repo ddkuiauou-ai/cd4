@@ -18,6 +18,8 @@ CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다
 | `resume` | 게시 중단 후 수동 · 후보를 만든 러너 | 일별 변경 묶음은 Ubuntu, 승격 후보는 Mac에서 이어간다. 전체 후보는 `full_runner`에서 파일을 보관한 PC를 선택한다. |
 | `provision` | 버킷 미존재 확인 후 수동 · Mac | 설정된 버킷 중 누락된 버킷을 만든다. |
 
+**누락된 거래일 이후 수동 데일리.** 운영 공개일보다 뒤인 공식 최신일 하나만 게시하려면 `mode=daily`와 `daily_refresh_day`를 지정한다. Ubuntu에서 해당 날짜의 동결 입력을 새로 만들고, 기존 앱 커밋과 공개 인벤토리를 사용해 변경 파일을 게시한다. 이전 날짜별 순위를 다시 게시하지 않는다.
+
 **접속과 공개 확인.** `status`에서 `databaseAccess: verified-tls`와 `databaseRead: verified`를 확인하면 러너가 인증서를 검증하고 실제 DB 조회까지 마친 것이다. `smoke`의 `bucket.verified`는 서명된 R2 읽기, `publicOrigin.verified`는 방문자 주소에서 내려받은 본문 SHA-256·Content-Type의 대조 결과다. 공개 주소를 확인할 때는 두 값이 모두 `true`인지 본다. `R2_PUBLIC_ORIGIN`이 비어 있으면 방문자 검사는 생략된다.
 
 **중단·복구.** 비공개 `cd-release/current.json`이 현재·직전 성공 릴리스와 게시 중인 후보를 가리킨다. 전체 후보는 처음 실행한 PC에서 같은 빌드 홈을 사용해 `resume`으로 이어간다. 첫 체크포인트 전에 멈췄다면 `status`의 `fullCandidates`에서 후보 ID를 찾아 함께 지정한다. 공개 객체는 공유 파일, 데이터, HTML, 사이트맵 순으로 적용한 뒤 철회 대상 키를 정리한다. 이전 날짜의 시장 CSV는 계속 제공하며, 직전 HTML이 참조한 해시 파일은 다음 전환 동안 보존한다. [게시·재개 코드](../scripts/deploy-static-r2.cjs)
