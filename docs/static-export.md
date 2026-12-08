@@ -36,7 +36,7 @@ CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다
 
 ### 기업 로고
 
-- **Git 자산.** `public/company-logos/<기업 ID>/<내용 해시>.webp`를 저장소에서 추적한다. `.static-build`의 SQLite 카탈로그는 로컬 수집 기록으로 관리한다.
+- **Git 자산.** `public/company-logos/<기업 ID>/<내용 해시>.webp`와 `.static-build/company-logos/catalog.sqlite`를 저장소에서 추적한다. 새 체크아웃에서도 회사 ID가 일치하면 개발 서버가 로고를 표시할 수 있다. SQLite의 `-wal`·`-shm`과 나머지 정적 빌드 작업 파일은 Git에서 제외한다.
 
 - **로컬 개발.** `NEXT_PUBLIC_COMPANY_LOGO_ORIGIN`을 비워 둔다. `bun run logos:collect --input <동결 입력의 source 폴더>`로 해당 입력의 상장 종목에 연결된 기업 로고를 수집한다. WebP는 `public/company-logos/<기업 ID>/<내용 해시>.webp`에 저장한다. `.static-build/company-logos/catalog.sqlite`에는 회사별 키 `company-logos/<기업 ID>/<내용 해시>.webp`, 확인한 출처, 수집 상태를 저장한다. 개발 서버는 회사 ID로 카탈로그를 조회하고 로고 키를 화면과 검색 자료에 전달한다. 등록된 키의 파일이 있으면 재사용하며, 오류는 재실행으로 다시 확인한다. `--retry`를 주면 미수집 상태도 다시 조회한다.
 

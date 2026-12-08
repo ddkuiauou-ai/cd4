@@ -16,10 +16,13 @@
 # next.js
 /.next/
 /.next-static/
-/.static-build/
+/.static-build/*
 /out/
 
 # Company logo assets
+!/.static-build/company-logos/
+/.static-build/company-logos/*
+!/.static-build/company-logos/catalog.sqlite
 /public/company-logos/**
 !/public/company-logos/*/
 !/public/company-logos/*/*.webp
