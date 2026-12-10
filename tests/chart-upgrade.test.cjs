@@ -28,6 +28,7 @@ async function withChartEnvironment(run, stubs = {}) {
   const globals = {
     window: dom.window,
     document: dom.window.document,
+    Event: dom.window.Event,
     HTMLElement: dom.window.HTMLElement,
     SVGElement: dom.window.SVGElement,
     ResizeObserver: class {
@@ -137,29 +138,27 @@ async function withChartEnvironment(run, stubs = {}) {
   }
 }
 
-for (const filename of ["chart-company-marketcap.tsx", "chart-marketcap.tsx"]) {
-  test(`${filename}: empty → populated → empty data preserves hook order`, async () => {
-    await withChartEnvironment(async ({ container, render, load }) => {
-      const Chart = load(path.join(root, "components", filename)).default;
-      await render(Chart, []);
-      assert.match(container.textContent, /차트 데이터/);
-      assert.equal(container.querySelector("svg.recharts-surface"), null);
+test("marketcap chart preserves hook order as observations appear and disappear", async () => {
+  await withChartEnvironment(async ({ container, render, load }) => {
+    const Chart = load(path.join(root, "components/chart-marketcap.tsx")).default;
+    await render(Chart, []);
+    assert.match(container.textContent, /차트 데이터/);
+    assert.equal(container.querySelector("svg.recharts-surface"), null);
 
-      const data = Object.freeze([
-        Object.freeze({ date: "2026-10-02", totalValue: 120_000_000_000 }),
-        Object.freeze({ date: "2026-10-01", totalValue: 110_000_000_000 }),
-      ]);
-      await render(Chart, data);
-      assert.ok(container.querySelector("svg.recharts-surface"));
-      assert.ok(container.querySelector(".recharts-line"));
-      assert.deepEqual(data.map(({ date }) => date), ["2026-10-02", "2026-10-01"]);
+    const data = Object.freeze([
+      Object.freeze({ date: "2026-10-02", totalValue: 120_000_000_000 }),
+      Object.freeze({ date: "2026-10-01", totalValue: 110_000_000_000 }),
+    ]);
+    await render(Chart, data);
+    assert.ok(container.querySelector("svg.recharts-surface"));
+    assert.ok(container.querySelector(".recharts-line"));
+    assert.deepEqual(data.map(({ date }) => date), ["2026-10-02", "2026-10-01"]);
 
-      await render(Chart, []);
-      assert.match(container.textContent, /차트 데이터/);
-      assert.equal(container.querySelector("svg.recharts-surface"), null);
-    });
+    await render(Chart, []);
+    assert.match(container.textContent, /차트 데이터/);
+    assert.equal(container.querySelector("svg.recharts-surface"), null);
   });
-}
+});
 
 test("compact marketcap composition keeps the donut and percentages without the stacked bar", async () => {
   await withChartEnvironment(async ({ container, render, load }) => {
@@ -181,35 +180,6 @@ test("compact marketcap composition keeps the donut and percentages without the 
   });
 });
 
-test("company chart renders the axis break at finite coordinates using the Recharts 3 chart context", async () => {
-  await withChartEnvironment(async ({ container, render, load }) => {
-    const Chart = load(path.join(root, "components/chart-company-marketcap.tsx")).default;
-    await render(Chart, [
-      { date: "2026-10-01", "총합계": 1_000_000_000_000, "보통주": 100_000_000_000, "우선주": 10_000_000_000 },
-      { date: "2026-10-02", "총합계": 1_200_000_000_000, "보통주": 110_000_000_000, "우선주": 12_000_000_000 },
-    ]);
-    const label = Array.from(container.querySelectorAll("svg text"))
-      .find((element) => element.textContent.trim() === "축 생략");
-    assert.ok(label, "The compressed axis must retain its visible annotation after the major upgrade");
-    for (const [coordinate, maximum] of [["x", 640], ["y", 350]]) {
-      const value = Number(label.getAttribute(coordinate));
-      assert.ok(Number.isFinite(value) && value > 0 && value < maximum, `${coordinate} must be inside the chart`);
-    }
-    assert.equal(label.parentElement.querySelectorAll("path").length, 2);
-    assert.deepEqual(
-      Array.from(container.querySelectorAll(".recharts-legend-wrapper span"), (element) => element.textContent),
-      ["전체 시총", "보통주", "우선주"],
-      "Keep the application series order despite Recharts 3's alphabetical legend default",
-    );
-
-    await render(Chart, [
-      { date: "2026-10-01", "총합계": 110_000_000_000, "보통주": 100_000_000_000 },
-      { date: "2026-10-02", "총합계": 120_000_000_000, "보통주": 110_000_000_000 },
-    ]);
-    assert.ok(!container.textContent.includes("축 생략"), "Comparable series must keep a continuous axis");
-  });
-});
-
 test('registered cap charts show exact registered values, coverage and missing observations, with a table for one date', async () => {
   await withChartEnvironment(async ({container,render,load,flushFrames}) => {
     const {InteractiveChartSection}=load(path.join(root,'components/interactive-chart-section.tsx'));
@@ -222,58 +192,45 @@ test('registered cap charts show exact registered values, coverage and missing o
       {date:'2026-09-14',totalMarketcap:null,observedCount:0,targetCount:2,securitiesBreakdown:{common:null,preferred:null}},
       {date:'2026-10-08',totalMarketcap:'9007199254740993',observedCount:2,targetCount:2,securitiesBreakdown:{common:'9007199254740993',preferred:'0'}},
     ]};
-    const Chart=({data})=>React.createElement(InteractiveChartSection,{companyMarketcapData:company,companySecs:[],type:'summary',...data});
+    const Chart=({data})=>React.createElement(InteractiveChartSection,{companyMarketcapData:company,rows:[],selectedLabel:'기업 합산',...data});
     await render(Chart,{});
     assert.equal(container.querySelector('button[aria-pressed="true"]').textContent,'5년');
-    assert.equal(container.querySelectorAll('.recharts-line').length,1);
-    assert.equal(container.querySelector('.recharts-legend-wrapper'),null);
+    assert.equal(container.querySelectorAll('.recharts-line').length,3);
+    const legend = container.querySelector('.recharts-legend-wrapper');
+    assert.match(legend.textContent,/기업 합산.*보통주 · 000001.*우선주 · 000002/);
+    assert.equal(legend.style.position,'absolute');
+    assert.equal(legend.style.paddingBottom,'8px');
     assert.match(container.querySelector('figcaption').textContent,/2025-10-08 ~ 2026-10-08 · 3일 관측/);
     const recent=[...container.querySelectorAll('button')].find(button=>button.textContent==='최근 3개월');
     await React.act(async()=>recent.click());
     await flushFrames();
+    assert.equal(new URL(window.location.href).searchParams.get('capRange'),'3M');
     assert.match(container.querySelector('figcaption').textContent,/2026-08-20 ~ 2026-10-08 · 2일 관측.*부분 관측 1일.*미관측 1일/s);
-    const assertLegendPosition=()=>{
-      const {position,marginTop,top,paddingBottom}=container.querySelector('.recharts-legend-wrapper').style;
-      assert.equal(position,'absolute');
-      assert.equal(marginTop,'');
-      assert.equal(top,'8px');
-      assert.equal(paddingBottom,'8px');
-    };
     const move=async key=>{
       await React.act(async()=>container.querySelector('.recharts-wrapper').dispatchEvent(new window.KeyboardEvent('keydown',{key,bubbles:true})));
       await flushFrames();
       return container.querySelector('.recharts-tooltip-wrapper')?.textContent ?? '';
     };
     await move('ArrowLeft');await move('ArrowLeft');
-    assert.match(await move('ArrowLeft'),/2026-08-20.*1\/2개 종목 관측 · 부분 관측.*등록 종목 합계9,007,199,254,740,994원.*우선주 · 000002미관측/);
-    assert.match(await move('ArrowRight'),/2026-09-14.*0\/2개 종목 관측.*등록 종목 합계미관측/);
-    assert.match(await move('ArrowRight'),/2026-10-08.*등록 종목 합계9,007,199,254,740,993원.*우선주 · 0000020원/);
+    assert.match(await move('ArrowLeft'),/2026-08-20.*1\/2개 종목 관측 · 부분 관측.*등록 종목 부분합9,007,199,254,740,994원.*우선주 · 000002미관측/);
+    assert.match(await move('ArrowRight'),/2026-09-14.*0\/2개 종목 관측.*등록 종목 부분합미관측/);
+    assert.match(await move('ArrowRight'),/2026-10-08.*기업 합산9,007,199,254,740,993원.*우선주 · 0000020원/);
     assert.doesNotMatch(container.textContent,/77,777,777,777,777,777/);
     const all=[...container.querySelectorAll('button')].find(button=>button.textContent==='전체');
     await React.act(async()=>all.click());
     await flushFrames();
     assert.match(container.querySelector('figcaption').textContent,/2025-10-08 ~ 2026-10-08/);
 
-    await render(Chart,{type:'detailed',selectedSecurityId:'preferred'});
-    assert.equal(container.querySelectorAll('button').length,0);
-    assertLegendPosition();
+    await render(Chart,{selectedSecurityId:'preferred',selectedLabel:'기업우'});
+    assert.match(container.querySelector('.recharts-surface').textContent,/기업우 0원/);
+    assert.equal(container.querySelector('.recharts-line-curve[stroke-width="3"]').getAttribute('stroke'),'var(--market-down)');
     await move('ArrowRight');await move('ArrowRight');await move('ArrowRight');await move('ArrowRight');
     assert.match(container.querySelector('.recharts-tooltip-wrapper [aria-current="true"]').textContent,/우선주 · 0000020원/);
 
-    await render(Chart,{type:'detailed',selectedSecurityId:'preferred',start:'2026-10-08',end:'2026-10-08'});
+    await render(Chart,{selectedSecurityId:'preferred',selectedLabel:'기업우',start:'2026-10-08',end:'2026-10-08'});
+    assert.equal(container.querySelectorAll('button').length,0);
     assert.equal(container.querySelector('svg.recharts-surface'),null);
     assert.match(container.querySelector('[data-history-state="sparse"]').textContent,/2026-10-08.*9,007,199,254,740,993원/);
-
-    const unified = { rows: [], selectedLabel: '기업우' };
-    await render(Chart,{selectedSecurityId:'preferred',unified});
-    assert.equal(container.querySelectorAll('.recharts-line').length,3);
-    assert.match(container.querySelector('.recharts-surface').textContent,/기업우 0원/);
-    assert.equal(container.querySelector('.recharts-line-curve[stroke-width="3"]').getAttribute('stroke'),'var(--market-down)');
-    await React.act(async()=>[...container.querySelectorAll('button')].find(button=>button.textContent==='최근 3개월').click());
-    await flushFrames();
-    assert.equal(new URL(window.location.href).searchParams.get('capRange'),'3M');
-    await move('ArrowLeft');await move('ArrowLeft');await move('ArrowLeft');
-    assert.match(container.querySelector('.recharts-tooltip-wrapper').textContent,/부분 관측.*등록 종목 부분합9,007,199,254,740,994원.*우선주 · 000002미관측/);
   });
 });
 
@@ -538,9 +495,55 @@ test('actual price history applies end-only bounds to candles and close fallback
     await render(Explicit,data);const explicit=candleProps.at(-1);assert.equal(explicit.data.filter(row=>row.warmupOnly).length,9);assert.equal(explicit.data.filter(row=>!row.warmupOnly).length,2);assert.equal(explicit.data.length,11);
     const closeOnly=data.map(row=>({date:row.date,close:row.close}));
     await render(EndOnly,closeOnly);assert.match(container.textContent,/선택 원천 관측 2024-01-01 ~ 2026-10-11 · 12개 기록/);assert.equal(container.querySelectorAll('.recharts-line-dot').length,12);
-  },{'next/dynamic':()=>props=>{candleProps.push(props);return React.createElement('div',{'data-candlestick':true});}});
+  }, {
+    './chart-candlestick': {
+      CandlestickChart: props => {
+        candleProps.push(props);
+        return React.createElement('div', { 'data-candlestick': true });
+      },
+    },
+  });
 });
 
+
+test('price history keeps its static preview until candles are ready', async () => {
+  let finishLoading;
+  const loading = new Promise(resolve => { finishLoading = resolve; });
+  let chartStarted = false;
+  await withChartEnvironment(async ({ container, render, load }) => {
+    let approach;
+    window.IntersectionObserver = class {
+      constructor(callback) { approach = callback; }
+      observe() {}
+      disconnect() {}
+    };
+    const { DetailPriceHistory } = load(path.join(root, 'components/restored-detail-charts.tsx'));
+    const Prices = ({ data }) => React.createElement(DetailPriceHistory, { rows: data, staticPreview: true, usePlotSkeleton: true });
+    await render(Prices, [
+      { date: '2026-10-08', open: '100', high: '110', low: '90', close: '100' },
+      { date: '2026-10-12', open: '100', high: '120', low: '95', close: '110' },
+    ]);
+    assert.ok(container.querySelector('[data-static-trend]'));
+    assert.equal(chartStarted, false);
+
+    await React.act(async () => approach([{ isIntersecting: true }]));
+    assert.equal(chartStarted, true);
+    assert.ok(container.querySelector('[data-static-trend]'));
+    assert.equal(container.querySelector('[data-candlestick]'), null);
+
+    await React.act(async () => finishLoading());
+    assert.ok(container.querySelector('[data-candlestick]'));
+    assert.equal(container.querySelector('[data-static-trend]'), null);
+  }, {
+    './chart-candlestick': {
+      CandlestickChart: () => {
+        chartStarted = true;
+        React.use(loading);
+        return React.createElement('div', { 'data-candlestick': true });
+      },
+    },
+  });
+});
 
 test('dividend comparison keeps same-name securities distinct and exposes actual zero and missing observations', async () => {
   await withChartEnvironment(async ({container, render, load, flushFrames}) => {

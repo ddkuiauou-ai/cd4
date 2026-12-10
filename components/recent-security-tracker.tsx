@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, memo } from "react";
-import { addRecentlyViewedSecurity, MetricType } from "@/lib/recent-securities";
+import { useEffect } from "react";
+import { addRecentlyViewedSecurity, type MetricType } from "@/lib/recent-securities";
 
 interface RecentSecurityTrackerProps {
     secCode: string;
@@ -54,12 +54,9 @@ export function RecentSecurityTracker({
                 ticker,
                 exchange,
             }, metricType, metricValue);
-
         }
     }, [secCode, securityId, companyId, logoKey, routeCode, lastPath, lastCompanyMarketcap, name, korName, ticker, exchange, metricType, metricValue]);
 
     // 아무것도 렌더링하지 않음
     return null;
 }
-
-export default memo(RecentSecurityTracker);

@@ -10,15 +10,11 @@ import { AnimateIcon } from "@/components/animate-ui/icons/icon";
 import { Link as AnimatedLink } from "@/components/animate-ui/icons/link";
 import { Copy as AnimatedCopy } from "@/components/animate-ui/icons/copy";
 import { Check as AnimatedCheck } from "@/components/animate-ui/icons/check";
-import { COMPANY_HEADER_PIN_EVENT } from "@/components/share-events";
-import { copyMarketcapChartRanges } from './detail-chart-observations';
+import { withMarketcapChartRanges } from './detail-chart-observations';
 
 function shareUrl(url: string | undefined, preserveChartRanges: boolean) {
     if (!preserveChartRanges) return url ?? window.location.href;
-    const current = new URL(window.location.href);
-    const target = new URL(url ?? current.href, current);
-    copyMarketcapChartRanges(current, target);
-    return target.href;
+    return withMarketcapChartRanges(new URL(window.location.href), url).href;
 }
 
 type SharePayload = {
@@ -53,7 +49,6 @@ export function ShareButton({
     const [isSharing, setIsSharing] = useState(false);
     const [isCopying, setIsCopying] = useState(false);
     const [canNativeShare, setCanNativeShare] = useState(false);
-    const [isPinned, setIsPinned] = useState(false);
     const [copyState, setCopyState] = useState<"idle" | "success">("idle");
     const [animateKey, setAnimateKey] = useState(0);
 
@@ -64,23 +59,6 @@ export function ShareButton({
         }
 
         setCanNativeShare(typeof navigator.share === "function");
-    }, []);
-
-    useEffect(() => {
-        if (typeof window === "undefined") {
-            return;
-        }
-
-        const handlePinChange = (event: Event) => {
-            const customEvent = event as CustomEvent<{ pinned: boolean }>;
-            setIsPinned(Boolean(customEvent.detail?.pinned));
-        };
-
-        window.addEventListener(COMPANY_HEADER_PIN_EVENT, handlePinChange);
-
-        return () => {
-            window.removeEventListener(COMPANY_HEADER_PIN_EVENT, handlePinChange);
-        };
     }, []);
 
     const resolvedPayload = useMemo<SharePayload>(() => {
@@ -187,7 +165,7 @@ export function ShareButton({
     const StaticCopyIcon = isCopied ? Check : Link;
 
     return (
-        <div data-share-actions data-pinned={isPinned} className={cn("flex items-center gap-2", className)}>
+        <div data-share-actions className={cn("flex items-center gap-2", className)}>
             <Button
                 type="button"
                 variant={resolvedCopyVariant}

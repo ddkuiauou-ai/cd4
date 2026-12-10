@@ -42,7 +42,7 @@ Knowledge 기록에는 시총 랭킹·히트맵을 Stock Explainer의 탐색 입
 | 기업 상세 | `/company/[secCode]`, `/company/[secCode]/marketcap`; 합산 추이·종목 구성 비교 | [기업 상세](https://github.com/ddkuiauou-ai/cd4/blob/5ceb6c2fa3b428cbe6cd5faf851e6b8796d1d50f/app/company/%5BsecCode%5D/page.tsx), [기업 시총 상세](../app/company/[secCode]/marketcap/page.tsx) |
 | 종목 상세 | `/security/[secCode]` 및 `marketcap/per/pbr/eps/bps/div/dps` 하위 경로 | [종목 상세](https://github.com/ddkuiauou-ai/cd4/blob/5ceb6c2fa3b428cbe6cd5faf851e6b8796d1d50f/app/security/%5BsecCode%5D/page.tsx), [지표 탭](../components/company-financial-tabs.tsx) |
 | 대시보드 | `/dashboard`에 별도 화면 존재 | [대시보드](../app/dashboard/page.tsx) |
-| 반복 방문 | 최근 본 종목 최대 10개와 확인한 지표를 localStorage에 저장 | [최근 종목 저장](../lib/recent-securities.ts), [사이드바](../components/sidebar-manager.tsx) |
+| 반복 방문 | 최근 본 종목 최대 10개와 확인한 지표를 localStorage에 저장 | [최근 종목 저장](../lib/recent-securities.ts), [당시 사이드바](https://github.com/ddkuiauou-ai/cd4/blob/5ceb6c2fa3b428cbe6cd5faf851e6b8796d1d50f/components/sidebar-manager.tsx) |
 | 공유·다운로드 | 상세 공유·링크 복사, 목록·상세에서 사용하는 CSV 컴포넌트 | [공유](../components/share-button.tsx), [CSV](../components/CsvDownloadButton.tsx) |
 
 순위 페이지의 공통 페이지 범위는 첫 페이지 20개, 두 번째부터 100개다. 홈 모바일은 그중 10개만 표시한다. 근거: [페이지 범위 계산](../lib/data/pagination.ts) 4–11행, 홈 128–131행.

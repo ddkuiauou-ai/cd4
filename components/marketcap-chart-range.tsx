@@ -2,7 +2,7 @@
 
 import { SiteDocumentLink as Link } from '@/components/site-document-link';
 import { useSyncExternalStore, type ComponentProps } from 'react';
-import { copyMarketcapChartRanges, marketcapPeriods } from './detail-chart-observations';
+import { getMarketcapPeriod, marketcapPeriods, withMarketcapChartRanges } from './detail-chart-observations';
 import styles from './detail-chart.module.css';
 
 type RangeKey = 'capRange' | 'priceRange';
@@ -19,8 +19,11 @@ function subscribe(onChange: () => void) {
 
 export function useMarketcapChartRange(key: RangeKey, initial: string | undefined) {
   const fallback = key === 'capRange' ? '5Y' : '3M';
-  const validate = (value: string | null | undefined) => marketcapPeriods.some(([id]) => id === value) ? value! : fallback;
-  const period = useSyncExternalStore(subscribe, () => validate(new URLSearchParams(window.location.search).get(key)), () => validate(initial));
+  const period = useSyncExternalStore(
+    subscribe,
+    () => getMarketcapPeriod(new URLSearchParams(window.location.search).get(key)) ?? fallback,
+    () => getMarketcapPeriod(initial) ?? fallback,
+  );
   function select(value: string) {
     const url = new URL(window.location.href);
     if (value === fallback) url.searchParams.delete(key);
@@ -34,9 +37,7 @@ export function useMarketcapChartRange(key: RangeKey, initial: string | undefine
 export function useMarketcapTargetHref(href: string | undefined, enabled: boolean) {
   return useSyncExternalStore(subscribe, () => {
     if (!href || !enabled) return href;
-    const current = new URL(window.location.href);
-    const target = new URL(href, current);
-    copyMarketcapChartRanges(current, target);
+    const target = withMarketcapChartRanges(new URL(window.location.href), href);
     return target.pathname + target.search + target.hash;
   }, () => href);
 }

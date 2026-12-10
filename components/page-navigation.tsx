@@ -3,33 +3,33 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
-export type PageSection = { id: string; label: string; icon?: ReactNode };
+export type PageSection = { id: string; label: string };
 
-export function getReadingSection(targets: HTMLElement[], offset?: number) {
+export function getReadingTarget(targets: HTMLElement[]) {
     const root = document.documentElement;
     const padding = parseFloat(window.getComputedStyle(root).scrollPaddingTop);
     const headerHeight = document.querySelector('[data-site-header]')?.getBoundingClientRect().height ?? 64;
     const detailHeight = document.querySelector('[data-detail-header]')?.getBoundingClientRect().height ?? 0;
     const atEnd = window.scrollY > 0 && Math.ceil(window.scrollY + window.innerHeight) >= root.scrollHeight;
-    let current: string | null = null;
-    let clampedHash: string | null = null;
-    let lastReached: string | null = null;
+    let current: HTMLElement | null = null;
+    let clampedHash: HTMLElement | null = null;
+    let lastReached: HTMLElement | null = null;
     for (const target of targets) {
         // Match each fragment's actual margin and allow for a compacting sticky title and rounding.
-        const anchorOffset = offset ?? padding + parseFloat(window.getComputedStyle(target).scrollMarginTop);
+        const anchorOffset = padding + parseFloat(window.getComputedStyle(target).scrollMarginTop);
         const line = (Number.isFinite(anchorOffset) ? anchorOffset : headerHeight + detailHeight + 24) + 6;
         const { top } = target.getBoundingClientRect();
-        if (top <= line) current = target.id;
+        if (top <= line) current = target;
         if (atEnd && top < window.innerHeight) {
-            lastReached = target.id;
-            if (top > line && window.location.hash === '#' + target.id) clampedHash = target.id;
+            lastReached = target;
+            if (top > line && window.location.hash === '#' + target.id) clampedHash = target;
         }
     }
     return clampedHash ?? lastReached ?? current;
 }
 
-export function PageNavigation({ sections, offset, onNavigate, className, currentIndicator, trackReading = true, readingMedia, label = '페이지 목차' }: {
-    sections: PageSection[]; offset?: number; collapsible?: boolean; onNavigate?: () => void; className?: string;
+export function PageNavigation({ sections, onNavigate, className, currentIndicator, trackReading = true, readingMedia, label = '페이지 목차' }: {
+    sections: PageSection[]; onNavigate?: () => void; className?: string;
     currentIndicator?: ReactNode; trackReading?: boolean; readingMedia?: string; label?: string;
 }) {
     const [active, setActive] = useState(sections[0]?.id ?? null);
@@ -46,8 +46,8 @@ export function PageNavigation({ sections, offset, onNavigate, className, curren
         const update = () => {
             frame = 0;
             if (media?.matches === false) return;
-            const next = getReadingSection(targets, offset) ?? sections[0]?.id ?? null;
-            setActive(previous => previous === next ? previous : next);
+            const next = getReadingTarget(targets)?.id ?? sections[0]?.id ?? null;
+            setActive(next);
         };
         const schedule = () => { if (!frame && media?.matches !== false) frame = requestAnimationFrame(update); };
         update();
@@ -69,7 +69,7 @@ export function PageNavigation({ sections, offset, onNavigate, className, curren
             window.removeEventListener('popstate', schedule);
             media?.removeEventListener('change', schedule);
         };
-    }, [sections, offset, trackReading, readingMedia]);
+    }, [sections, trackReading, readingMedia]);
     return <nav aria-label={label} className={className ?? 'space-y-1'}>
         {sections.map(section => <a key={section.id} href={`#${section.id}`} onClick={event => {
             if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) onNavigate?.();

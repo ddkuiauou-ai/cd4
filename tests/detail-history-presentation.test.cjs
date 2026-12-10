@@ -6,14 +6,11 @@ const { loader, renderToStaticMarkup } = require('./helpers/detail-presentation-
 
 function loadPresentation() {
   const renderedCharts = [];
-  const chartStub = chart => ({ __esModule: true, default: props => {
-    renderedCharts.push({ chart, data: props.data, registered: props.registeredHistory });
-    return React.createElement('div', { 'data-chart': chart });
-  } });
   const load = loader({
-    '@/components/chart-company-marketcap': chartStub('summary'),
-    '@/components/chart-marketcap': chartStub('detailed'),
-    '@/components/chart-a11y-description': { __esModule: true, default: () => null },
+    '@/components/chart-marketcap': { __esModule: true, default: props => {
+      renderedCharts.push({ data: props.data, registered: props.registeredHistory });
+      return React.createElement('div', { 'data-chart': true });
+    } },
   });
   return {
     Chart: load('components/interactive-chart-section.tsx').InteractiveChartSection,
@@ -41,7 +38,7 @@ test('one real history date renders exact observation values in SSR as a table',
   const { Chart, renderedCharts } = loadPresentation();
   const data = companyHistory();
   const original = JSON.stringify(data);
-  const html = renderToStaticMarkup(React.createElement(Chart, { companyMarketcapData: data, companySecs: [], type: 'summary' }));
+  const html = renderToStaticMarkup(React.createElement(Chart, { companyMarketcapData: data, rows: [], selectedLabel: '기업 합산' }));
   assert.match(html, /이력 기준 2026-10-02 · 기록 1개/);
   assert.match(html, /추이를 그릴 이력이 부족합니다/);
   assert.match(html, /1,775,000,000,000,000원/);
@@ -58,7 +55,7 @@ test('an explicit three-month window can leave one date and still renders the co
   const { Chart, renderedCharts } = loadPresentation();
   const data = companyHistory();
   data.aggregatedHistory.unshift({ date: '2025-09-22', totalMarketcap: 549_000_000_000_000, securitiesBreakdown: {} });
-  const html = renderToStaticMarkup(React.createElement(Chart, { companyMarketcapData: data, companySecs: [], type: 'summary', start:'2026-07-02' }));
+  const html = renderToStaticMarkup(React.createElement(Chart, { companyMarketcapData: data, rows: [], selectedLabel: '기업 합산', start:'2026-07-02' }));
   assert.match(html, /기록 1개/);
   assert.doesNotMatch(html, /2025-09-22/);
   assert.equal(renderedCharts.length,0);
@@ -70,7 +67,7 @@ test('sparse history keeps exact security selection, including same-name preferr
   data.securities[1].korName = data.securities[3].korName = '같은우선주';
   for (const selectedSecurityId of ['preferred', 'zero', 'missing']) {
     const html = renderToStaticMarkup(React.createElement(Chart, {
-      companyMarketcapData: data, companySecs: [], type: 'summary', selectedType: '우선주', selectedSecurityId,
+      companyMarketcapData: data, rows: [], selectedLabel: '같은우선주', selectedSecurityId,
     }));
     const document = new JSDOM(html).window.document;
     const rows = [...document.querySelectorAll('dl > div')];
@@ -87,9 +84,9 @@ test('sparse history keeps exact security selection, including same-name preferr
     if (selectedSecurityId === 'missing') assert.match(html, /선택한 종목의 이력이 이 날짜에 등록되어 있지 않습니다/);
   }
   const absentHtml = renderToStaticMarkup(React.createElement(Chart, {
-    companyMarketcapData: data, companySecs: [], type: 'summary', selectedSecurityId: 'absent-security',
+    companyMarketcapData: data, rows: [], selectedLabel: '미등록종목', selectedSecurityId: 'absent-security',
   }));
-  assert.match(absentHtml, /선택한 종목의 이력이 이 날짜에 등록되어 있지 않습니다/);
+  assert.match(absentHtml, /표시할 시가총액 관측이 없습니다/);
   assert.equal(new JSDOM(absentHtml).window.document.querySelectorAll('[data-selected="true"]').length, 0);
   assert.equal(renderedCharts.length,0,'the exact observation is available during SSR before chart mount');
 });
@@ -99,11 +96,14 @@ test('multiple recorded dates report the range in SSR and keep exact sources whe
   const data = companyHistory();
   data.aggregatedHistory.unshift({ date: '2026-09-30', totalMarketcap: 1_700_000_000_000_000,
     securitiesBreakdown: { common: 1_670_000_000_000_000, preferred: 30_000_000_000_000 } });
-  const element = React.createElement(Chart, { companyMarketcapData: data, companySecs: [], type: 'summary' });
+  const element = React.createElement(Chart, { companyMarketcapData: data, rows: [], selectedLabel: '기업 합산' });
   const html = renderToStaticMarkup(element);
   assert.match(html, /2026-09-30 ~ 2026-10-02 · 2일 관측/);
   assert.match(html, /등록 종목 합계는 날짜별 관측값의 합계/);
   assert.match(html, /차트 준비 중/);
+  assert.match(html, /registeredComparisonPlot/);
+  const preview = renderToStaticMarkup(React.cloneElement(element, { staticPreview: true }));
+  assert.match(preview, /class="staticTrend registeredComparisonPlot"/);
   assert.equal(renderedCharts.length, 0);
   await withMountedChart(async ({ dom, chartRoot }) => {
     let intersect;
@@ -141,7 +141,7 @@ test('company snapshot and representative price keep their independent dates bes
 
 async function withMountedChart(run) {
   const dom=new JSDOM('<div id="root"></div>',{url:'http://localhost',pretendToBeVisual:true});
-  const saved=new Map();for(const [key,value] of Object.entries({window:dom.window,document:dom.window.document,HTMLElement:dom.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true})){saved.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});}
+  const saved=new Map();for(const [key,value] of Object.entries({window:dom.window,document:dom.window.document,Event:dom.window.Event,HTMLElement:dom.window.HTMLElement,IS_REACT_ACT_ENVIRONMENT:true})){saved.set(key,Object.getOwnPropertyDescriptor(globalThis,key));Object.defineProperty(globalThis,key,{configurable:true,writable:true,value});}
   const {createRoot}=require('react-dom/client');const chartRoot=createRoot(dom.window.document.getElementById('root'));
   try { await run({ dom, chartRoot }); } finally { await React.act(async()=>chartRoot.unmount());dom.window.close();for(const [key,descriptor]of saved){if(descriptor)Object.defineProperty(globalThis,key,descriptor);else delete globalThis[key];} }
 }
@@ -155,7 +155,7 @@ test('summary range buttons switch monthly, recent and complete company history 
   ];
   data.securities=data.securities.slice(0,2);data.securities[0].marketcapHistory=data.aggregatedHistory.map(row=>({date:row.date,marketcap:row.totalMarketcap}));data.securities[1].marketcapHistory=[];
   const original=JSON.stringify(data);const container=dom.window.document.getElementById('root');
-    await React.act(async()=>chartRoot.render(React.createElement(Chart,{companyMarketcapData:data,companySecs:[],type:'summary'})));
+    await React.act(async()=>chartRoot.render(React.createElement(Chart,{companyMarketcapData:data,rows:[],selectedLabel:'기업 합산'})));
     const button=label=>[...container.querySelectorAll('button')].find(node=>node.textContent===label);
     assert.ok(button('최근 3개월'));assert.ok(button('전체'));assert.equal(button('5년').getAttribute('aria-pressed'),'true');
     assert.match(container.textContent,/월별 마지막 관측.*2024-03-01 ~ 2026-10-02/);
@@ -165,13 +165,13 @@ test('summary range buttons switch monthly, recent and complete company history 
     await React.act(async()=>button('전체').dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true})));
     assert.equal(button('전체').getAttribute('aria-pressed'),'true');assert.match(container.textContent,/2024-03-01 ~ 2026-10-02 · 2일 관측/);
     const whole=renderedCharts.at(-1);assert.equal(whole.data.length,2);
-    assert.ok(whole.data.every(row=>Object.keys(row).join(',')==='date,총합계'));
-    assert.match(renderToStaticMarkup(whole.registered.renderObservation('2024-03-01')),/1\/2개 종목 관측 · 부분 관측.*9,007,199,254,740,993원.*미관측/);
+    assert.ok(whole.data.every(row => row['총합계'] === null && row.security_preferred === null));
+    assert.match(renderToStaticMarkup(whole.registered.renderObservation('2024-03-01')),/1\/2개 종목 관측 · 부분 관측.*등록 종목 부분합.*9,007,199,254,740,993원.*미관측/);
     assert.match(renderToStaticMarkup(whole.registered.renderObservation('2026-10-02')),/9,007,199,254,740,995원/);
-    assert.ok(whole.data[0]['총합계'] < whole.data[1]['총합계']);
+    assert.ok(whole.data[0].security_common < whole.data[1].security_common);
     await React.act(async()=>button('최근 3개월').dispatchEvent(new dom.window.MouseEvent('click',{bubbles:true})));
     assert.equal(container.querySelector('[data-chart]'),null);assert.match(container.textContent,/기록 1개/);
-    await React.act(async()=>chartRoot.render(React.createElement(Chart,{companyMarketcapData:data,companySecs:[],type:'summary',start:'2024-03-01',end:'2024-03-31'})));
+    await React.act(async()=>chartRoot.render(React.createElement(Chart,{companyMarketcapData:data,rows:[],selectedLabel:'기업 합산',start:'2024-03-01',end:'2024-03-31'})));
     assert.equal(container.querySelector('[aria-label="시가총액 차트 범위"]'),null);assert.match(container.textContent,/이력 기준 2024-03-01/);assert.equal(container.querySelector('[data-chart]'),null);
     assert.equal(JSON.stringify(data),original);
   });

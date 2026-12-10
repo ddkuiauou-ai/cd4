@@ -20,6 +20,34 @@ test('delisted-gap name changes stay in the timeline without opening another lis
  assert.equal(f.nameForListingPeriod('오상헬스케어',events,periods[0]),'인포피아');
  assert.equal(f.nameForListingPeriod('오상헬스케어',events,periods[1]),'오상헬스케어');
 });
+
+test('timeline combines matching company and security renames while retaining their distinct sources', () => {
+ const { load } = fixture();
+ const { lifecycleTimeline } = load('lib/security-lifecycle.ts');
+ const companyRename = { ...nameEvent, eventId: 'company-rename', eventType: 'company_name_change' };
+ const [merged] = lifecycleTimeline([], [nameEvent, companyRename]);
+ assert.equal(merged.label, '회사명·종목명 변경');
+ assert.equal(merged.date, nameEvent.effectiveOn);
+ assert.deepEqual(merged.sourceRefs, [nameEvent.sourceRef]);
+ const distinctSources = lifecycleTimeline([], [nameEvent, { ...companyRename, sourceRef: 'proof:company' }]);
+ assert.equal(distinctSources.length, 1);
+ assert.deepEqual(distinctSources[0].sourceRefs, [nameEvent.sourceRef, 'proof:company']);
+
+ for (const difference of [
+   { securityId: 'other-security' },
+   { companyId: 'other-company' },
+   { effectiveOn: '2017-04-01' },
+   { newName: '다른 회사명' },
+   { datePrecision: 'year', effectiveOn: null },
+   { eventType: 'security_name_change' },
+   { eventType: 'market_transfer' },
+ ]) {
+   const rows = lifecycleTimeline([], [nameEvent, { ...companyRename, ...difference }]);
+   assert.equal(rows.length, 2, JSON.stringify(difference));
+   assert.ok(rows.every(row => row.label !== '회사명·종목명 변경'));
+ }
+});
+
 test('live selection uses the same identity and preserves gap events; historical selection cannot inherit latest publication',async()=>{
  const {state,load}=lifecycleFixture();state.prices=[{securityId:'security-1',date:day('2016-05-08'),close:1},{securityId:'security-1',date:day('2024-03-13'),close:2}];
  state.marketcaps=[{securityId:'security-1',date:day('2016-05-08'),marketcap:10n},{securityId:'security-1',date:day('2024-03-13'),marketcap:20n}];
@@ -168,12 +196,42 @@ test('historical name comes from the episode final roster even with no precise d
 });
 
 test('lifecycle UI exposes both periods and the independently dated gap name event with valid navigation',()=>{
- const React=require('react'),{loader,renderToStaticMarkup}=require('./helpers/detail-presentation-loader.cjs');
- const periods=[period('old','2008-07-06','2016-05-09'),period('new','2024-03-13')];
- const {SecurityLifecycle}=loader()('components/security-lifecycle.tsx');
- const html=renderToStaticMarkup(React.createElement(SecurityLifecycle,{periods,events:[nameEvent],selected:periods[0],route:'/security/000001/per',search:{start:'2016-01-01',period:'old'}}));
- assert.match(html,/2017-03-31/);assert.match(html,/인포피아 → 오상헬스케어/);assert.match(html,/재상장/);assert.match(html,/aria-current="page"/);
- assert.match(html,/period=new/);assert.match(html,/start=2016-01-01/);assert.doesNotMatch(html,/2017-01-01/);
+ const React = require('react');
+ const { JSDOM } = require('jsdom');
+ const { loader, renderToStaticMarkup } = require('./helpers/detail-presentation-loader.cjs');
+ const { SecurityListingPeriods, SecurityListingTimeline } = loader()('components/security-lifecycle.tsx');
+ const marketcapPath = '/security/000001/marketcap';
+ const periods = [period('new', '2024-03-13'), period('old', '2008-07-06', '2016-05-09')];
+ const html = renderToStaticMarkup(React.createElement(React.Fragment, null,
+   React.createElement(SecurityListingPeriods, {
+     periods, selectedPeriodId: 'old', marketcapPath,
+     search: { start: ['2016-01-01', 'ignored'], end: '2016-05-08', period: 'old', capRange: '1Y', priceRange: '5Y' },
+   }),
+   React.createElement(SecurityListingTimeline, { periods, events: [
+     nameEvent, { ...nameEvent, eventId: 'company-rename', eventType: 'company_name_change', sourceRef: 'proof:company' },
+   ] }),
+ ));
+ const dom = new JSDOM(html, { url: 'https://example.test' });
+ try {
+   const timeline = dom.window.document.querySelector('details');
+   const rename = [...timeline.querySelectorAll('li')].find(item => item.textContent.includes('회사명·종목명 변경'));
+   assert.match(rename.textContent, /2017-03-31.*인포피아 → 오상헬스케어/);
+   assert.equal(timeline.textContent.match(/인포피아 → 오상헬스케어/g).length, 1);
+   assert.deepEqual([...rename.querySelectorAll(':scope details > p')].map(source => source.textContent),
+     [nameEvent.sourceRef, 'proof:company']);
+   assert.match(timeline.textContent, /재상장/);
+   assert.doesNotMatch(timeline.textContent, /2017-01-01/);
+   const links = [...dom.window.document.querySelectorAll('nav a')];
+   assert.deepEqual(links.map(link => link.getAttribute('aria-current')), ['page', null]);
+   for (const [index, periodId] of ['old', 'new'].entries()) {
+     const href = new URL(links[index].href);
+     assert.equal(href.pathname, marketcapPath);
+     assert.equal(href.hash, '#listing-history');
+     assert.deepEqual(Object.fromEntries(href.searchParams), {
+       start: '2016-01-01', end: '2016-05-08', capRange: '1Y', priceRange: '5Y', period: periodId,
+     });
+   }
+ } finally { dom.window.close(); }
 });
 
 

@@ -15,20 +15,16 @@ function presentationLoader(extra = {}) {
   const named = (...keys) => Object.fromEntries(keys.map(key=>[key,empty]));
   let downloaded;
   const load = loader({
-    '@/components/sticky-company-header':{StickyCompanyHeader:({displayName,detail,historyAction})=>React.createElement('div',{'data-detail-header':true},
-      React.createElement('h1',null,displayName,detail?.value),historyAction)},
+    '@/components/sticky-company-header':{StickyCompanyHeader:({displayName,historyAction})=>React.createElement('div',{'data-detail-header':true},
+      React.createElement('h1',null,displayName),historyAction)},
     '@/components/company-financial-tabs':named('CompanyFinancialTabs'),
-    '@/components/detail-mobile-navigation':named('DetailMobileNavigation'),
     '@/components/recent-security-tracker':named('RecentSecurityTracker'),
     '@/components/recent-securities-sidebar':named('RecentSecuritiesSidebar'),
     '@/components/page-navigation':named('PageNavigation'),
-    '@/components/detail-metric-facts':named('DetailMetricFacts'),
-    '@/components/simple-interactive-securities':named('InteractiveSecuritiesSection'),
     '@/components/interactive-chart-section':named('InteractiveChartSection'),
     '@/components/detail-history-chart':named('DetailHistoryChart'),
     '@/components/restored-detail-charts':{
       ...named('DetailFinancialAnalysis','DetailPriceHistory','DividendComparisonChart'),
-      ChartWhenVisible:({children})=>children,
       DetailAnnualHistory:({rows})=>React.createElement('div',{'data-testid':'annual'},JSON.stringify(rows)),
     },
     '@/components/card-company-marketcap':{__esModule:true,default:empty},

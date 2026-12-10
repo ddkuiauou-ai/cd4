@@ -8,7 +8,6 @@ function createLoader(pathname) {
   return createBusinessPageLoader({
     "next/image": { default: props => React.createElement("img", props) },
     "next/navigation": { usePathname: () => pathname },
-    "@/components/mobile-header-context": { MobileHeaderProvider: ({ children }) => children },
     "@/components/site-header": { SiteHeader: () => React.createElement("header", { "data-site-header": true }) },
     "@/components/bottom-navigation": { BottomNavigation: () => React.createElement("nav", { "aria-label": "모바일 하단 탐색" }) },
   });

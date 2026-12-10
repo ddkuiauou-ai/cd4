@@ -121,6 +121,23 @@ test('repair persists legacy duplicates once and snapshots remain stable', () =>
   assert.equal(storage.writes(), 1, 'A second sidebar mount must not rewrite already repaired storage');
 }));
 
+test('each snapshot reflects the storage text read on that call', () => withStorage([samsung()], recent => {
+  const read = localStorage.getItem;
+  localStorage.getItem = () => {
+    localStorage.getItem = read;
+    return '[]';
+  };
+  assert.deepEqual(recent.getRecentSecuritiesSnapshot(), []);
+  assert.equal(recent.getRecentSecuritiesSnapshot()[0].ticker, '005930');
+}));
+
+test('repair leaves an unrecognized storage format intact', () => withStorage({ version: 2 }, (recent, storage) => {
+  recent.repairRecentlyViewedSecurities();
+  assert.deepEqual(recent.getRecentSecuritiesSnapshot(), []);
+  assert.deepEqual(storage.stored(), { version: 2 });
+  assert.equal(storage.writes(), 0);
+}));
+
 test('storage write failure still exposes a deduplicated stable snapshot', () => withStorage([
   samsung(), samsung({ securityId: 'old-id', lastViewed: 10 }),
 ], (recent, storage) => {

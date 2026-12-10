@@ -39,7 +39,7 @@ test('ranking criteria follows the list and rail, with the publication date show
   assert.equal(document.querySelectorAll('#ranking-basis-title').length, 1);
   assert.equal(listing.querySelector('.context-rail dl'), null, 'The rail must not repeat the data criteria');
   assert.equal(listing.querySelector('.context-rail').getAttribute('aria-label'), '최근 본 종목');
-  assert.equal(listing.querySelector('.context-rail [data-recent-preview]'), null);
+  assert.equal(listing.querySelector('.context-rail [data-recent-preview]').dataset.recentExpanded, 'false');
   assert.match(basis.firstElementChild.textContent, /보통주·우선주 합산.*대표 보통주 기준/);
   assert.equal(listing.querySelector('.tableToolbar time').textContent, '2026.10.08');
   assert.equal(listing.querySelectorAll('time').length, 1);
@@ -107,25 +107,13 @@ function recentRecord(index) {
   };
 }
 
-for (const count of [0, 1, 4, 10, 50]) {
-  test(`recent history fits ${count} records in the available rail and limits the preview without fetching`, async () => {
+for (const count of [0, 1, 5, 6, 8, 10, 11, 15, 16, 50]) {
+  test(`ranking and detail disclose their own limits with ${count} records without fetching`, async () => {
     const dom = new JSDOM('<!doctype html><div id="root"></div>', { url: 'http://localhost:3001/' });
-    let railCapacity = count === 50 ? 16 : count;
-    const railViewport = '.railListViewport';
-    Object.defineProperty(dom.window.HTMLElement.prototype, 'clientWidth', {
-      configurable: true, get() { return this.matches(railViewport) ? 228 : 0; },
-    });
-    dom.window.HTMLElement.prototype.getBoundingClientRect = function () {
-      const index = this.matches(`${railViewport} li`) ? [...this.parentElement.children].indexOf(this) : -1;
-      const top = index === -1 ? 0 : index * 45;
-      const height = index === -1 ? railCapacity * 45 : 45;
-      return { top, height, bottom: top + height, width: 228, left: 0, right: 228 };
-    };
     let root, requests = 0;
     const errors = [];
     const values = {
       window: dom.window, document: dom.window.document, localStorage: dom.window.localStorage,
-      getComputedStyle: dom.window.getComputedStyle.bind(dom.window), ResizeObserver: undefined,
       StorageEvent: dom.window.StorageEvent, Event: dom.window.Event, IS_REACT_ACT_ENVIRONMENT: true,
       fetch: async () => { requests++; throw new Error('History must not fetch'); },
     };
@@ -141,27 +129,21 @@ for (const count of [0, 1, 4, 10, 50]) {
       root = createRoot(document.getElementById('root'));
       await React.act(async () => root.render(React.createElement(React.StrictMode, null,
         React.createElement('div', { id: 'preview' }, React.createElement(RecentSecuritiesSidebar, { variant: 'preview' })),
-        React.createElement('div', { id: 'rail' }, React.createElement(RecentSecuritiesSidebar, { variant: 'rail' })),
+        React.createElement('div', { id: 'rail' }, React.createElement(RecentSecuritiesSidebar, { variant: 'ranking' })),
         React.createElement('div', { id: 'full' }, React.createElement(RecentSecuritiesSidebar)))));
       const preview = document.getElementById('preview'), rail = document.getElementById('rail'), full = document.getElementById('full');
-      const visiblePreviewRows = () => [...preview.querySelectorAll('li')].filter(row => !row.closest('[inert]'));
-      const visibleRailRows = () => [...rail.querySelectorAll('li:not([inert])')];
-      const trigger = preview.querySelector('[data-recent-panel-trigger]');
-      assert.equal(visiblePreviewRows().length, Math.min(3, count));
-      assert.equal(rail.querySelectorAll('li').length, count);
-      assert.equal(rail.querySelectorAll('button[aria-label$="최근 기록 삭제"]').length, count);
-      assert.equal(visibleRailRows().length, railCapacity);
-      assert.equal(rail.querySelector('[data-recent-panel-trigger]'), null);
+      const visibleRows = section => [...section.querySelectorAll('li')].filter(row => !row.closest('[inert]'));
+      assert.equal(visibleRows(preview).length, Math.min(5, count));
+      assert.equal(visibleRows(rail).length, Math.min(10, count));
+      assert.equal(rail.querySelectorAll('button[aria-label$="최근 기록 삭제"]').length, Math.min(15, count));
       assert.equal(full.querySelectorAll('li').length, count);
       assert.match(preview.textContent, new RegExp(`${count}개`));
+      assert.match(rail.textContent, new RegExp(`${count}개`));
       assert.match(full.textContent, new RegExp(`${count}개`));
-      assert.equal(preview.querySelectorAll('button[aria-label$="최근 기록 삭제"]').length, Math.min(5, count));
+      assert.equal(preview.querySelectorAll('button[aria-label$="최근 기록 삭제"]').length, Math.min(10, count));
       assert.doesNotMatch(preview.textContent, /전체 삭제|KOSPI/);
       assert.equal(JSON.parse(localStorage.getItem(storageKey)).length, count, 'Preview limits must not truncate stored history');
       if (count) {
-        assert.equal(trigger.getAttribute('aria-label'), '최근 본 종목 더 보기');
-        assert.equal(trigger.querySelector('span').getAttribute('aria-hidden'), 'true');
-        assert.ok(document.getElementById(trigger.getAttribute('aria-controls')).hasAttribute('inert'));
         assert.match(full.textContent, /PBR 0배/);
         assert.equal(preview.querySelector('a').getAttribute('href'), recentRecord(0).lastPath);
         assert.equal(preview.querySelector('a>span:not([data-logo-state])').textContent, recentRecord(0).korName);
@@ -173,13 +155,58 @@ for (const count of [0, 1, 4, 10, 50]) {
       } else {
         assert.match(preview.textContent, /종목을 둘러보면 이곳에 표시됩니다/);
         assert.equal(preview.querySelector('button'), null);
+        assert.equal(rail.querySelector('button'), null);
+      }
+      let panelRequests = 0;
+      window.addEventListener('app:toggle-recent', () => { panelRequests++; });
+      for (const [container, collapsed, expanded] of [[preview, 5, 10], [rail, 10, 15]]) {
+        const section = container.querySelector('[data-recent-preview]');
+        const trigger = () => section.querySelector('[data-recent-panel-trigger]');
+        const movePointer = async (type, relatedTarget) => React.act(async () => section.dispatchEvent(
+          new dom.window.PointerEvent(type, { pointerType: 'mouse', bubbles: true, relatedTarget })
+        ));
+        const requestsBefore = panelRequests;
+        assert.equal(Boolean(trigger()), count > collapsed);
+        if (trigger()) {
+          assert.equal(trigger().getAttribute('aria-label'), '최근 본 종목 더 보기');
+          assert.equal(trigger().getAttribute('aria-expanded'), 'false');
+          assert.equal(trigger().textContent, '');
+          assert.ok(document.getElementById(trigger().getAttribute('aria-controls')).hasAttribute('inert'));
+        }
+        await movePointer('pointerover', null);
+        assert.equal(visibleRows(section).length, Math.min(expanded, count));
+        assert.equal(Boolean(trigger()), count > expanded);
+        if (trigger()) {
+          assert.equal(trigger().textContent, '전체 기록 보기');
+        }
+        assert.equal(panelRequests, requestsBefore);
+        await movePointer('pointerout', full);
+        assert.equal(visibleRows(section).length, Math.min(collapsed, count));
+        if (!trigger()) continue;
+        await React.act(async () => trigger().click());
+        assert.equal(visibleRows(section).length, Math.min(expanded, count));
+        assert.equal(document.activeElement, visibleRows(section)[collapsed].querySelector('a'));
+        assert.equal(panelRequests, requestsBefore);
+        assert.equal(Boolean(trigger()), count > expanded);
+        if (!trigger()) continue;
+        assert.equal(trigger().getAttribute('aria-controls'), 'header-recent-records');
+        await React.act(async () => trigger().click());
+        assert.equal(panelRequests, requestsBefore + 1);
+      }
+      if (count === 16) {
+        const [remove, nextRemove] = rail.querySelectorAll('button[aria-label$="최근 기록 삭제"]');
+        await React.act(async () => remove.click());
+        assert.equal(visibleRows(rail).length, 15);
+        assert.equal(full.querySelectorAll('li').length, 15);
+        assert.equal(rail.querySelector('[data-recent-panel-trigger]'), null);
+        assert.equal(document.activeElement, nextRemove);
       }
       if (count === 10) {
         const [remove, nextRemove] = preview.querySelectorAll('button[aria-label$="최근 기록 삭제"]');
         await React.act(async () => remove.click());
         assert.equal(document.activeElement, nextRemove);
         assert.equal(full.querySelectorAll('li').length, 9);
-        assert.equal(preview.querySelector('ul').querySelectorAll('li').length, 3);
+        assert.equal(preview.querySelector('ul').querySelectorAll('li').length, 5);
         assert.match(preview.textContent, /9개/);
         assert.equal(preview.querySelector('a').getAttribute('href'), recentRecord(1).lastPath);
         assert.equal(rail.querySelectorAll('li').length, 9);
@@ -195,37 +222,6 @@ for (const count of [0, 1, 4, 10, 50]) {
         assert.equal(full.querySelectorAll('li').length, 0);
         assert.match(preview.textContent, /0개/);
         assert.equal(localStorage.getItem(storageKey), null);
-      }
-      if (count === 50) {
-        visibleRailRows().at(-1).querySelector('a').focus();
-        railCapacity = 10;
-        await React.act(async () => window.dispatchEvent(new dom.window.Event('resize')));
-        assert.equal(document.activeElement, rail.querySelector('h2'));
-        assert.equal(visibleRailRows().length, 10);
-        assert.match(rail.textContent, /10 \/ 50개/);
-        railCapacity = 20;
-        await React.act(async () => window.dispatchEvent(new dom.window.Event('resize')));
-        assert.equal(visibleRailRows().length, 20);
-        assert.equal(JSON.parse(localStorage.getItem(storageKey)).length, 50);
-
-        let panelRequests = 0;
-        window.addEventListener('app:toggle-recent', () => { panelRequests++; });
-        const section = preview.querySelector('[data-recent-preview]');
-        const movePointer = async (type, relatedTarget) => React.act(async () => section.dispatchEvent(
-          new dom.window.PointerEvent(type, { pointerType: 'mouse', bubbles: true, relatedTarget })
-        ));
-        await movePointer('pointerover', null);
-        assert.equal(visiblePreviewRows().length, 5);
-        assert.equal(trigger.querySelector('span').getAttribute('aria-hidden'), 'false');
-        assert.equal(panelRequests, 0);
-        await movePointer('pointerout', full);
-        assert.equal(visiblePreviewRows().length, 3);
-        await React.act(async () => trigger.click());
-        assert.equal(visiblePreviewRows().length, 5);
-        assert.equal(panelRequests, 0);
-        assert.equal(trigger.getAttribute('aria-controls'), 'header-recent-records');
-        await React.act(async () => trigger.click());
-        assert.equal(panelRequests, 1);
       }
       assert.equal(requests, 0);
       assert.deepEqual(errors, []);

@@ -13,7 +13,8 @@ export function DetailChartSkeleton({ variant = 'plot', label, height, customRan
   const trend = aggregated || yearEnd || variant === 'dps';
   const compactRange = customRange && variant !== 'pbr' && variant !== 'eps';
   const marketcap = variant === 'marketcap' ? marketcapScope : undefined;
-  const plotClass = marketcap === 'comparison' ? chartStyles.registeredComparisonPlot
+  const plotClass = variant === 'price' ? `${chartStyles.plot} ${chartStyles.pricePlot}`
+    : marketcap === 'comparison' ? chartStyles.registeredComparisonPlot
     : marketcap ? chartStyles.capitalizationPlot : chartStyles.plot;
   return <>
     {label && <p className="sr-only" role="status">{label} 준비 중…</p>}

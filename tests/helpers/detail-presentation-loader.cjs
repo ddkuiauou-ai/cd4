@@ -36,13 +36,13 @@ function pageLoader(snapshot){
   const stubs={
     '@/lib/data/detail-snapshot':{getSecurityDetailSnapshot:async()=>{calls++;return snapshot},getCompanyDetailSnapshot:async()=>{calls++;return snapshot}},
     '@/components/sticky-company-header':{StickyCompanyHeader:props=>React.createElement('div',{'data-detail-header':true},
-      React.createElement('h1',null,props.displayName,props.titleSuffix,props.detail?.value),props.actions,props.historyAction)},
+      React.createElement('h1',null,props.displayName,props.titleSuffix),props.actions,props.historyAction)},
     '@/components/recent-security-tracker':named(['RecentSecurityTracker']),
     '@/components/recent-securities-sidebar':named(['RecentSecuritiesSidebar']),
     '@/components/page-navigation':named(['PageNavigation']),
     '@/components/interactive-chart-section':{InteractiveChartSection:props=>{charts.push(props);return null}},
     '@/components/detail-history-chart':{DetailHistoryChart:props=>{historyCharts.push(props);return null}},
-    '@/components/restored-detail-charts':{...named(['DetailFinancialAnalysis','DetailPriceHistory','DetailAnnualHistory','DividendComparisonChart']),ChartWhenVisible:({children})=>children},
+    '@/components/restored-detail-charts':named(['DetailFinancialAnalysis','DetailPriceHistory','DetailAnnualHistory','DividendComparisonChart']),
     '@/components/CsvDownloadButton':{CsvDownloadButton:props=>{if (props.buttonText !== '주가 CSV') downloaded=props;return React.createElement('button',null,props.label)}},
     '@/components/share-button':{__esModule:true,default:empty},
   };

@@ -37,7 +37,6 @@ function primaryDetailProps(overrides = {}) {
 }
 
 const empty = () => null;
-const chartBoundary = ({ children }) => children;
 
 function loadFor(pathname, extra = {}) {
   return loader({
@@ -54,7 +53,7 @@ function loadFor(pathname, extra = {}) {
         ? React.createElement('aside', { id: 'trend-statistics' }, '표시 관측 통계') : null,
     },
     '@/components/restored-detail-charts': {
-      ChartWhenVisible: chartBoundary, DividendComparisonChart: empty, DetailFinancialAnalysis: empty,
+      DividendComparisonChart: empty, DetailFinancialAnalysis: empty,
       DetailPriceHistory: empty, DetailAnnualHistory: empty,
     },
     '@/components/card-company-marketcap': { __esModule: true, default: empty },
@@ -80,6 +79,6 @@ function assertOrder(doc, selectors) {
 }
 
 module.exports = {
-  assertOrder, publication, common, preferred, company, empty, chartBoundary,
+  assertOrder, publication, common, preferred, company, empty,
   loadFor, documentFor, selectorProps, primaryDetailProps,
 };

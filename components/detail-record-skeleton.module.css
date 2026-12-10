@@ -81,11 +81,6 @@
 
 .plot[data-variant='distribution'] { block-size: 280px; }
 .plot[data-variant='monthly'] { block-size: 440px; }
-.plot[data-variant='price'] { block-size: 320px; }
-@media (min-width: 640px) { .plot[data-variant='price'] { block-size: 340px; } }
-@media (min-width: 768px) { .plot[data-variant='price'] { block-size: 380px; } }
-@media (min-width: 1024px) { .plot[data-variant='price'] { block-size: 420px; } }
-
 .grid,
 .monthGrid {
   position: absolute;

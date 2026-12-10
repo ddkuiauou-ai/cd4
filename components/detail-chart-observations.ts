@@ -5,12 +5,18 @@ export const marketcapPeriods = [['3M', '최근 3개월'], ['1Y', '1년'], ['5Y'
 export const marketcapPeriodMonths: Record<string, number> = { '3M': 3, '1Y': 12, '5Y': 60 };
 export const isMarketcapMonthly = (period: string) => period === '1Y' || period === '5Y';
 
-export function copyMarketcapChartRanges(source: URL, target: URL) {
+export function getMarketcapPeriod(value: string | null | undefined) {
+  return marketcapPeriods.find(([id]) => id === value)?.[0];
+}
+
+export function withMarketcapChartRanges(source: URL, href?: string) {
+  const target = new URL(href ?? source.href, source);
   for (const key of ['capRange', 'priceRange']) {
-    const value = source.searchParams.get(key);
-    if (value && marketcapPeriods.some(([id]) => id === value)) target.searchParams.set(key, value);
+    const value = getMarketcapPeriod(source.searchParams.get(key));
+    if (value) target.searchParams.set(key, value);
     else target.searchParams.delete(key);
   }
+  return target;
 }
 
 export function lastMonthlyObservations(rows: readonly DetailObservation[]) {

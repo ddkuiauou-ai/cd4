@@ -84,14 +84,11 @@ export function DetailMetricLoading({ metric, companyPage = false }: { metric: k
     <div className={`app-container detail-grid investor-detail ${styles.loading}`} aria-hidden="true">
       <div className={navigation.metrics}>
         <div className={navigation.metricOwner}><Bar width="5rem" /></div>
-        {[2, 1, 4, 2].map((count, group) => <div className={navigation.metricGroup} key={group}>
-          {group >= 2 && <div className={navigation.metricGroupName}><Bar width="3rem" /></div>}
-          {Array.from({ length: count }, (_, index) => <div className={styles.metricLine} key={index}>
-            <Bar width={index % 2 ? '60%' : '80%'} />
-          </div>)}
+        {Array.from({ length: 8 }, (_, index) => <div className={navigation.metricItem} key={index}>
+          <Bar width={index % 2 ? '60%' : '80%'} />
         </div>)}
-        <section className={`${navigation.railOutline} ${navigation.leftOutline}`}>
-          <Bar width="5rem" className={styles.railTitle} />
+        <section className={navigation.leftOutline}>
+          <h2><Bar width="5rem" /></h2>
           {['5rem', '6rem', '4.5rem'].map(width => <div key={width} className={styles.outlineLine}><Bar width={width} /></div>)}
         </section>
       </div>
@@ -145,10 +142,10 @@ export function DetailMetricLoading({ metric, companyPage = false }: { metric: k
         {marketcap && keyMetrics}
         <div className={navigation.railRecords}>
           {!marketcap && keyMetrics}
-          {[0, 1].map(group => <section key={group} className={navigation.railOutline}>
+          <section className={styles.recentHistory}>
             <Bar width="5rem" className={styles.railTitle} />
-            {['6rem', '7rem', '5rem'].map(width => <div key={width} className={styles.outlineLine}><Bar width={width} /></div>)}
-          </section>)}
+            {['6rem', '7rem', '5rem'].map(width => <div key={width} className={styles.recentRow}><Bar width={width} /></div>)}
+          </section>
         </div>
       </aside>
     </div>

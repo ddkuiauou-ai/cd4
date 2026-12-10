@@ -135,7 +135,7 @@ test('company period means disclose partial sums and share the custom window wit
   assert.deepEqual(custom.periods['12개월 평균'],['200원','2024-10-01 ~ 2024-10-01 · 1개']);
   assert.equal(custom.fixture.charts.length,1);
   const [chart] = custom.fixture.charts;
-  assert.equal(chart.type,'summary');
+  assert.equal(chart.selectedLabel,'기업 합산');
   assert.equal(chart.start,'2024-10-01');
   assert.equal(chart.end,'2024-10-01');
 });
@@ -144,11 +144,11 @@ test('an end-only custom range gives the integrated marketcap chart the same raw
   const snapshot = {...base,history:rows([['2024-10-01','100'],['2026-10-08','200']])};
   const normal = await render(snapshot);
   assert.equal(normal.fixture.charts[0].start,undefined);
-  assert.deepEqual(normal.fixture.charts[0].unified.rows.map(row => row.date),['2024-10-01','2026-10-08']);
+  assert.deepEqual(normal.fixture.charts[0].rows.map(row => row.date),['2024-10-01','2026-10-08']);
   const custom = await render(snapshot,{end:'2026-10-08'});
   assert.equal(custom.fixture.charts[0].start,undefined);
   assert.equal(custom.fixture.charts[0].end,'2026-10-08');
-  assert.deepEqual(custom.fixture.charts[0].unified.rows.map(row => row.date),['2024-10-01','2026-10-08']);
+  assert.deepEqual(custom.fixture.charts[0].rows.map(row => row.date),['2024-10-01','2026-10-08']);
   assert.equal(custom.periods['3년 평균'][1],'2024-10-01 ~ 2026-10-08 · 2개');
 });
 

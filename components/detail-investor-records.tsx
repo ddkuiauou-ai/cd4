@@ -5,7 +5,7 @@ import { businessPercentageOf, businessRatio, compareBusinessValues, formatBusin
 import { businessDate } from '@/lib/data/dto';
 import { DETAIL_METRICS, earlierDate, sourceValue, type DetailAnnualRow, type DetailMetric } from '@/lib/detail-presentation';
 import { companyPath, securityPath } from '@/lib/entity-paths';
-import { DetailSwitchLink, type DetailNavItem, type DetailSwitchCandidate } from './detail-investor-navigation';
+import { DetailSwitchLink, type DetailNavGroup, type DetailNavItem, type DetailSwitchCandidate } from './detail-investor-navigation';
 import { DetailSecurityCard } from './detail-security-card';
 import { DetailRecordInfo } from './detail-record-info';
 import type { DetailCompanyData, DetailCompanyView, DetailSecurityRow } from './detail-types';
@@ -62,35 +62,38 @@ export function metricAvailable(security: DetailSecurityRow, metric: DetailMetri
 
 export function detailNavGroups({ company, security, companyPage, basic, metric, scope }: {
   company: DetailCompanyView | null; security: ScopedSecurity | null; companyPage: boolean; basic: boolean; metric: DetailMetric; scope: Scope;
-}): DetailNavItem[][] {
+}): DetailNavGroup[] {
   const { periodId, ...range } = scope;
-  let target: DetailNavItem['target'];
+  let targetLabel: string | undefined;
+  let heading: string | undefined;
   if (companyPage && security) {
     const stockName = securityName(security);
     const companyName = company?.companyKorName || company?.companyName;
     const hasSameNameMember = company?.securities.some(member =>
       member.securityId !== security.securityId && securityName(member) === stockName) ?? false;
-    target = {
-      label: security.ticker ? stockName + ' · ' + security.ticker : stockName,
-      showInMenu: security.type !== '보통주' || stockName !== companyName || hasSameNameMember,
-    };
+    targetLabel = security.ticker ? stockName + ' · ' + security.ticker : stockName;
+    if (security.type !== '보통주' || stockName !== companyName || hasSameNameMember) heading = targetLabel;
   }
   const item = (key: DetailMetric): DetailNavItem => ({
     label: detailMetricLabel(key),
     href: security && (key === 'marketcap' || metricAvailable(security, key))
       ? detailHref(securityPath(security, key), { ...range, periodId: companyPage ? undefined : periodId }) : undefined,
     selected: !companyPage && !basic && metric === key,
-    target,
+    targetLabel,
   });
-  const companyLinks = [
+  const marketcapCompany = companyPage || !security ? company : null;
+  const overview = [
     { label: '기업 개요', href: company ? detailHref(companyPath(company), range) : undefined, selected: companyPage && basic },
-    company && (companyPage || !security) ? {
-      label: '시가총액', href: detailHref(companyPath(company, 'marketcap'), range), selected: companyPage && !basic,
+    marketcapCompany ? {
+      label: '시가총액', href: detailHref(companyPath(marketcapCompany, 'marketcap'), range), selected: companyPage && !basic,
     } : item('marketcap'),
   ];
-  const financial = (['per', 'pbr', 'eps', 'bps'] as const).map(item);
-  const dividend = (['dps', 'div'] as const).map(item);
-  return [companyLinks, [], financial, dividend];
+  const metrics = (['per', 'pbr', 'eps', 'bps', 'dps', 'div'] as const).map(item);
+  // Show the destination once, above the first group that links to the security.
+  return [
+    { items: overview, heading: marketcapCompany ? undefined : heading },
+    { items: metrics, heading: marketcapCompany ? heading : undefined },
+  ];
 }
 
 /** Enrich the published-date membership with the matching comparison fields. */
@@ -348,10 +351,12 @@ function DividendGapChange({ values, previous, current }: {
   </p>;
 }
 
-export function DividendTable({ members, securityId, metric, csvStem, scope, basis, candidates, referenceDay = null }: {
-  members: DetailSecurityRow[]; securityId?: string; metric?: 'dps' | 'div'; csvStem?: string; scope: Scope; basis?: string | null;
-  candidates?: DetailSwitchCandidate[]; referenceDay?: string | null;
-}) {
+type DividendTableProps = { members: DetailSecurityRow[]; scope: Scope; basis?: string | null } & (
+  | { metric?: never; candidates?: never; securityId?: never; csvStem?: never; referenceDay?: never }
+  | { metric: 'dps' | 'div'; candidates: DetailSwitchCandidate[]; securityId?: string; csvStem?: string; referenceDay?: string | null }
+);
+
+export function DividendTable({ members, securityId, metric, csvStem, scope, basis, candidates, referenceDay = null }: DividendTableProps) {
   const columns = ['종목', '주당배당금(원)', '배당수익률(%)', '종가(원)'];
   const formatAmount = metric ? formatInvestorAmount : detailValue;
   const makeCell = metric ? investorNumCell : numCell;
@@ -370,31 +375,30 @@ export function DividendTable({ members, securityId, metric, csvStem, scope, bas
         : <Link prefetch={false} href={target} title={detailValue(price.value, '원')} aria-label={name + ' 종가 ' + formatAmount(price.value, '원')}>{formatAmount(price.value, '원')}</Link> },
     ] };
   });
-  const common = members.filter(member => member.type === '보통주');
-  if (common.length === 1 && (!metric || !candidates)) {
-    const commonRow = rows.find(row => row.key === common[0].securityId);
-    for (const member of members.filter(member => member.type?.includes('우선주'))) {
-      const preferredRow = rows.find(row => row.key === member.securityId);
-      if (!commonRow || !preferredRow) continue;
-      const label = securityName(member) + ' − ' + securityName(common[0]);
-      const units = ['원', '%p', '원'];
-      const differences = units.map((unit, index) => {
-        const own = preferredRow.cells[index + 1];
-        const base = commonRow.cells[index + 1];
-        const value = own.date && own.date === base.date ? subtractBusinessValues(own.value, base.value) : null;
-        return { value, date: value == null ? null : own.date,
-          display: metric ? formatInvestorAmount(value, unit, true)
-            : value == null ? '—' : (compareBusinessValues(value, 0) === 1 ? '+' : '') + detailValue(value, unit).replace(/^-/, '−') };
-      });
-      rows.push({ key: 'difference-' + member.securityId, difference: true, cells: [{ value: label }, ...differences] });
-    }
-  }
-
   if (!rows.length) return <p className="investor-muted">확인된 배당 비교 종목이 없습니다.</p>;
-  if (!metric || !candidates) return <>
-    <InvestorTable label="구성 종목 배당 비교" columns={columns} rows={rows} basis={basis} />
-    {rows.some(row => row.difference) && <p className="investor-muted">차이는 같은 날에 관측한 값으로 계산합니다. 배당수익률의 차이 단위는 %p입니다.</p>}
-  </>;
+  if (!metric) {
+    const common = members.filter(member => member.type === '보통주');
+    if (common.length === 1) {
+      const commonRow = rows.find(row => row.key === common[0].securityId);
+      for (const member of members.filter(member => member.type?.includes('우선주'))) {
+        const preferredRow = rows.find(row => row.key === member.securityId);
+        if (!commonRow || !preferredRow) continue;
+        const label = securityName(member) + ' − ' + securityName(common[0]);
+        const differences = dividendFields.map(({ unit }, index) => {
+          const own = preferredRow.cells[index + 1];
+          const base = commonRow.cells[index + 1];
+          const value = own.date && own.date === base.date ? subtractBusinessValues(own.value, base.value) : null;
+          return { value, date: value == null ? null : own.date,
+            display: value == null ? '—' : (compareBusinessValues(value, 0) === 1 ? '+' : '') + detailValue(value, unit).replace(/^-/, '−') };
+        });
+        rows.push({ key: 'difference-' + member.securityId, difference: true, cells: [{ value: label }, ...differences] });
+      }
+    }
+    return <>
+      <InvestorTable label="구성 종목 배당 비교" columns={columns} rows={rows} basis={basis} />
+      {rows.some(row => row.difference) && <p className="investor-muted">차이는 같은 날에 관측한 값으로 계산합니다. 배당수익률의 차이 단위는 %p입니다.</p>}
+    </>;
+  }
   const allowed = candidates.filter(candidate => candidate.href).length >= 2;
   const candidateById = new Map(candidates.map(candidate => [candidate.securityId, candidate]));
   const emphasis = metric === 'dps' ? 0 : 1;

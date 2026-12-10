@@ -94,7 +94,6 @@ function detailFixture(overrides = {}) {
 async function renderDetail(snapshot, metric) {
   const boundary = createBusinessPageLoader({
     '@/lib/data/detail-snapshot': { getSecurityDetailSnapshot: async () => snapshot },
-    '@/components/mobile-header-context': { useMobileHeader: () => ({ setContent() {} }) },
   });
   const { RestoredSecurityDetail } = boundary.load('components/restored-detail-page.tsx');
   return boundary.renderElement(await RestoredSecurityDetail({ code: 'security-1', metric }));
@@ -147,7 +146,6 @@ test('restored company missing inputs preserve an absent total and the exclusion
   const company = { companyId: 'company-1', companyKorName: '예시회사', totalMarketcap: null, totalMarketcapDate: '2026-10-02', state: 'published', publication, marketcapCompleteness: 'missing_input', marketcapRank: null, rankingState: 'excluded', securities: [], registeredHistory: [], aggregatedHistory: [] };
   const boundary = createBusinessPageLoader({
     '@/lib/data/detail-snapshot': { getCompanyDetailSnapshot: async () => ({ company, security: null, companySecs: [], history: [], priceHistory: [], neighbors: [], ranking: { currentRank: null, exclusionReason: 'missing evidence' } }) },
-    '@/components/mobile-header-context': { useMobileHeader: () => ({ setContent() {} }) },
   });
   const { RestoredCompanyDetail } = boundary.load('components/restored-detail-page.tsx');
   const result = await boundary.renderElement(await RestoredCompanyDetail({ code: 'company-1' }));

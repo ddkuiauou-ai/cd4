@@ -1,5 +1,4 @@
 import type { ReactNode } from "react";
-import { MobileHeaderProvider } from "@/components/mobile-header-context";
 import { SiteHeader } from "@/components/site-header";
 import { SiteFooter, type SiteFooterContext } from "@/components/site-footer";
 import { BottomNavigation } from "@/components/bottom-navigation";
@@ -11,14 +10,12 @@ export function AppShell({ children, className, footerContext }: {
   footerContext?: SiteFooterContext;
 }) {
   return (
-    <MobileHeaderProvider>
-      <div className="app-shell">
-        <a href="#main-content" className="skip-link">본문으로 건너뛰기</a>
-        <SiteHeader />
-        <main id="main-content" className={cn("app-main", className)}>{children}</main>
-        <SiteFooter context={footerContext} />
-        <BottomNavigation />
-      </div>
-    </MobileHeaderProvider>
+    <div className="app-shell">
+      <a href="#main-content" className="skip-link">본문으로 건너뛰기</a>
+      <SiteHeader />
+      <main id="main-content" className={cn("app-main", className)}>{children}</main>
+      <SiteFooter context={footerContext} />
+      <BottomNavigation />
+    </div>
   );
 }

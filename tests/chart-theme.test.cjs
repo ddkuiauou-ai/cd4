@@ -92,6 +92,7 @@ for (const name of ["candlestick", "PER-enhanced", "PBR-enhanced"]) {
       mod.paths = Module._nodeModulePaths(path.dirname(filename));
       mod.require = (moduleName) => {
         if (moduleName === "lightweight-charts") return chartModule;
+        if (moduleName.endsWith(".module.css")) return {};
         const local = moduleName.startsWith("@/") ? path.join(project, moduleName.slice(2))
           : moduleName.startsWith(".") ? path.resolve(path.dirname(filename), moduleName) : null;
         if (!local) return require(moduleName);
