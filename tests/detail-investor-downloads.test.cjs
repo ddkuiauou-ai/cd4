@@ -10,6 +10,16 @@ const common = { securityId: 'common', korName: '테스트', ticker: '000001', t
 const preferred = { ...common, securityId: 'preferred', korName: '테스트우', ticker: '000002', type: '우선주',
   dps: '9007199254740993', div: '0.2', price: '110', priceDate: '2026-10-07' };
 
+test('company overview shows dividend differences in order with matched observation dates', () => {
+  const { DividendTable } = loader()('components/detail-investor-records.tsx');
+  const members = [{ ...common, dps: '3', div: '0.3' }, { ...preferred, dps: '4' }];
+  const doc = JSDOM.fragment(renderToStaticMarkup(React.createElement(DividendTable, { members, scope: {}, basis: day })));
+  const difference = doc.querySelector('tbody tr:last-child');
+  assert.equal(difference.querySelector('th').textContent, '테스트우 − 테스트');
+  const values = [...difference.querySelectorAll('td')].map(cell => cell.textContent);
+  assert.deepEqual(values.map(value => value.split(day)[0]), ['+1원', '−0.1%p', '—']);
+});
+
 function comparisonDownload(componentName, props) {
   let download;
   const load = loader({ '@/components/CsvDownloadButton': { CsvDownloadButton: data => {

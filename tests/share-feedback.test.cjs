@@ -8,7 +8,7 @@ const React = require('react');
 const { JSDOM } = require('jsdom');
 const project = path.resolve(__dirname, '..');
 
-test('the real toast renderer exposes copy/share failures and pinning keeps a single control group', async (t) => {
+test('the real toast renderer exposes copy and share feedback with a single control group', async (t) => {
   const dom = new JSDOM('<!doctype html><html><body><div id="root"></div></body></html>', { url: 'http://localhost/detail/' });
   const saved = new Map();
   const modules = new Map(Object.entries(require.cache));
@@ -82,9 +82,7 @@ test('the real toast renderer exposes copy/share failures and pinning keeps a si
     assert.match(document.body.textContent, /링크를 복사하지 못했습니다/);
     await click('공유하기');
     assert.match(document.body.textContent, /공유에 실패했습니다/);
-    await React.act(async () => window.dispatchEvent(new window.CustomEvent('company-header-pin-change', { detail: { pinned: true } })));
     assert.equal(document.querySelectorAll('[data-share-actions]').length, 1);
-    assert.equal(document.querySelector('[data-share-actions]').dataset.pinned, 'true');
     assert.equal(document.querySelectorAll('button[aria-label="링크 복사"]').length, 1);
     rejectCopy = false;
     await click('링크 복사');

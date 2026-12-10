@@ -43,4 +43,3 @@ export type DetailCompanyView = Pick<CompanyMarketcapAggregated,
     }>;
 };
 export type DetailCompanyData = DetailCompanyView | null | undefined;
-export type DetailRanking = { currentRank: number | null; priorRank: number | null; rankChange: number | null; value: number | string | null } | null;

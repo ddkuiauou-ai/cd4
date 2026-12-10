@@ -1,15 +1,14 @@
-import { lazy, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { SiteDocumentLink as Link } from '@/components/site-document-link';
 import { formatBusinessValue, formatCompactBusinessValue, formatMarketcapAmount, type BusinessValue } from '@/lib/business-analysis';
 import type { prepareDetailComparison } from '@/lib/detail-comparison';
 import { ChartWhenVisible } from './detail-chart-visibility';
 import { DetailPriceGap } from './detail-comparison-summary';
+import { ChartPieMarketcap } from './interactive-chart-section';
 import { MarketcapRangeLink } from './marketcap-chart-range';
 import type { DetailSwitchCandidate } from './detail-investor-navigation';
 import { DetailSecurityCard, SecuritySelectionCheck, type SecurityCardTarget } from './detail-security-card';
 import styles from './detail-investor-summary.module.css';
-
-const ChartPieMarketcap = lazy(() => import('./chart-pie-marketcap'));
 
 export type MarketcapCompositionModel = {
   members: Array<{ candidate: DetailSwitchCandidate; amount: BusinessValue; date: string | null; percentage: string | null;

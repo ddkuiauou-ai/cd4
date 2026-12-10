@@ -25,6 +25,7 @@ import {
 } from "lightweight-charts";
 
 import { formatBusinessValue, summarizeBusinessWindow, type BusinessValue } from "@/lib/business-analysis";
+import styles from "./detail-chart.module.css";
 
 interface CandlestickPoint {
   time: number | string; // Unix timestamp 또는 ISO string 지원
@@ -1062,14 +1063,14 @@ export function CandlestickChart({ data, movingAverageValues }: CandlestickChart
 
   if (!hasCandlestickData) {
     return (
-      <div className="flex h-[320px] w-full items-center justify-center rounded-xl border border-dashed border-border/60 bg-background/60 text-sm text-muted-foreground sm:h-[340px] md:h-[380px] lg:h-[420px]">
+      <div className={`${styles.pricePlot} flex w-full items-center justify-center rounded-xl border border-dashed border-border/60 bg-background/60 text-sm text-muted-foreground`}>
         최근 한 달간의 캔들 데이터가 없습니다.
       </div>
     );
   }
 
   return (
-    <div className="relative h-[320px] w-full overflow-hidden rounded-xl border border-border/60 bg-background/80 sm:h-[340px] md:h-[380px] lg:h-[420px]">
+    <div className={`${styles.pricePlot} relative w-full overflow-hidden rounded-xl border border-border/60 bg-background/80`}>
       <div ref={containerRef} className="absolute inset-0" />
       <div className="pointer-events-none absolute bottom-1 right-0 w-max select-none rounded-full bg-background/85 px-2 py-0.5 text-right text-[11px] font-medium text-muted-foreground shadow-sm ring-1 ring-border/50">
         거래량 단위: 만주

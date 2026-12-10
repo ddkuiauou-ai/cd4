@@ -95,7 +95,7 @@ test('marketcap target links retain the reading chapter and remember the return 
   const origin = 'https://example.test';
   const assigned = [];
   const load = loader({
-    '@/components/page-navigation': { getReadingSection: targets => targets.find(target => target.id === 'annual-data')?.id },
+    '@/components/page-navigation': { getReadingTarget: targets => targets.find(target => target.id === 'annual-data') },
     react: { ...React, useSyncExternalStore: (_subscribe, snapshot) => snapshot() },
     'next/navigation': { useRouter: () => ({ push(href, options) {
       assert.equal(options.scroll, !href.includes('#'));
@@ -107,8 +107,8 @@ test('marketcap target links retain the reading chapter and remember the return 
   const history = { state: { otherState: true }, replaceState(next) { this.state = next; } };
   const location = { href: origin + aggregate, assign: href => assigned.push(href) };
   const globals = {
-    window: { location, history, scrollY: 870 },
-    document: { getElementById: id => ({ id }) },
+    window: { location, history, scrollY: 870, addEventListener() {} },
+    document: { getElementById: id => ({ id, getBoundingClientRect: () => ({ top: 135 }) }) },
     sessionStorage: { setItem: (_, value) => visits.push(JSON.parse(value)) },
   };
   const previous = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
@@ -132,7 +132,9 @@ test('marketcap target links retain the reading chapter and remember the return 
     assert.deepEqual(click(stock, 'preferred', sections, 'rail'), { prevented: true, open: true });
     assert.equal(assigned.at(-1), origin + stock + '#annual-data');
     assert.equal(visits.at(-1).destination, stock + '#annual-data');
-    assert.deepEqual(history.state.detailPeerReturn, { source: aggregate, scrollTop: 870, focusSecurityId: 'preferred', surface: 'rail' });
+    assert.deepEqual(history.state.detailPeerReturn, {
+      source: aggregate, scrollTop: 870, anchor: { id: 'annual-data', viewportTop: 135 }, focusSecurityId: 'preferred', surface: 'rail',
+    });
     assert.equal(history.state.otherState, true);
 
     location.href = origin + stock + '?capRange=1Y&priceRange=5Y#annual-data';
@@ -147,7 +149,59 @@ test('marketcap target links retain the reading chapter and remember the return 
     click(aggregate, 'company:company', [], 'summary');
     assert.equal(assigned.at(-1), origin + aggregate + '?capRange=1Y&priceRange=5Y');
     assert.equal(history.state.detailPeerReturn.surface, 'summary');
+
+    location.href = origin + aggregate + '?capRange=invalid';
+    click(stock + '?period=old&capRange=1Y&priceRange=5Y', 'preferred', sections, 'rail');
+    assert.equal(assigned.at(-1), origin + stock + '?period=old#annual-data');
   } finally {
+    for (const [key, descriptor] of Object.entries(previous)) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
+});
+
+test('returning from a marketcap peer restores the reading section after the layout above it shrinks', () => {
+  const route = '/company/KOSPI.005930/marketcap';
+  const source = route + '#annual-data';
+  const dom = new JSDOM('<section id="annual-data"></section>', { url: 'https://example.test' + source });
+  const { window } = dom;
+  const scrolls = [];
+  const frameCallbacks = [];
+  const globals = { window, document: window.document, requestAnimationFrame: callback => frameCallbacks.push(callback), cancelAnimationFrame() {} };
+  const previous = Object.fromEntries(Object.keys(globals).map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  for (const [key, value] of Object.entries(globals)) Object.defineProperty(globalThis, key, { value, configurable: true });
+  try {
+    window.scrollY = 870;
+    window.scrollTo = options => scrolls.push(options);
+    window.document.getElementById('annual-data').getBoundingClientRect = () => ({ top: 85 });
+    let cleanupRail;
+    const { DetailInvestorRail, DetailSwitchLink } = loader({ react: {
+      ...React, useId: () => 'rail', useEffect: effect => { cleanupRail = effect(); }, useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
+    } })('components/detail-investor-navigation.tsx');
+    const destination = 'https://example.test/security/KOSPI.005935/marketcap';
+    const link = DetailSwitchLink({ candidate: { href: destination, securityId: 'preferred' }, sections: [] });
+    link.props.onClick({ button: 0, detail: 1, preventDefault() {}, currentTarget: { href: destination, closest: () => null } });
+    const railProps = { candidates: [], facts: [], sections: [{ id: 'annual-data', label: '연도별 기록' }], route };
+    for (const [id, top] of [['annual-data', 820], ['missing-section', 870]]) {
+      window.history.replaceState({ otherState: true,
+        detailPeerReturn: { source, scrollTop: 870, anchor: { id, viewportTop: 135 } },
+      }, '');
+      DetailInvestorRail(railProps);
+      frameCallbacks.shift()();
+      if (id === 'annual-data') {
+        assert.equal(scrolls.length, 0, 'the outgoing route may still be showing when back is pressed');
+        cleanupRail();
+        window.dispatchEvent(new window.PopStateEvent('popstate', { state: window.history.state }));
+        DetailInvestorRail(railProps);
+        frameCallbacks.shift()();
+      }
+      assert.deepEqual(scrolls.at(-1), { top, behavior: 'instant' });
+      assert.deepEqual(window.history.state, { otherState: true });
+      cleanupRail();
+    }
+  } finally {
+    dom.window.close();
     for (const [key, descriptor] of Object.entries(previous)) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else delete globalThis[key];

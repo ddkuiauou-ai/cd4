@@ -418,12 +418,8 @@ input { caret-color: var(--brand-ink); }
 .metric-nav a:hover { background: var(--selected); }
 .ranking-shell,.detail-grid { display: grid; min-width: 0; grid-template-columns: minmax(0,1fr); }
 .ranking-main,.detail-content { min-width: 0; padding-block: 28px; }
-.context-rail { min-width: 0; background: var(--sidebar); border-color: var(--border); }
-.ranking-shell>.context-rail { display: none; }
-.detail-grid>.context-rail { margin-bottom: 24px; }
-.detail-grid>.context-rail>details { padding: 16px; }
+.context-rail { display: none; min-width: 0; background: var(--sidebar); }
 .context-rail h2 { font-family: var(--font-display); font-weight: 400; font-synthesis: none; font-size: 19px; }
-.context-rail section+section { border-top: 1px solid var(--record-rule); padding-top: 20px; }
 .bottom-navigation {
   --dock-glass: rgb(247 252 246 / 48%);
   --dock-rim: linear-gradient(145deg, #fff 4%, #fff9 28%, #fff2 56%, #f0f7ec80 100%);
@@ -568,7 +564,16 @@ input { caret-color: var(--brand-ink); }
   .app-container { --app-gutter: 32px; }
   .ranking-shell,.detail-grid { grid-template-columns: minmax(0,1fr) 248px; align-items: start; }
   .ranking-main,.detail-content { padding-right: 28px; padding-block: 28px; }
-  .context-rail { display: block !important; align-self: stretch; border-left: 1px solid var(--border); padding: 24px 0 24px 20px; }
-  .ranking-shell>.context-rail,.detail-grid>.context-rail { position: sticky; top: calc(var(--app-header-height) + 16px); align-self: start; max-height: calc(100dvh - var(--app-header-height) - 32px); overflow-y: auto; margin-bottom: 0; }
+  .context-rail {
+    display: block;
+    position: sticky;
+    top: calc(var(--app-header-height) + 16px);
+    align-self: start;
+    max-height: calc(100dvh - var(--app-header-height) - 32px);
+    overflow-y: auto;
+    border-inline-start: 1px solid var(--border);
+    padding-block: 24px;
+    padding-inline-start: 20px;
+  }
 }
 @media(prefers-reduced-motion:reduce) { *,*::before,*::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; } }

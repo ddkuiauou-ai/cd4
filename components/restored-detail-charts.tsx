@@ -2,7 +2,6 @@
 
 import { formatInvestorAmount, formatInvestorNumber, usesInvestorPrecision } from '@/lib/investor-number';
 import dynamic from 'next/dynamic';
-import { lazy } from 'react';
 import { DetailAnnualTable, type AnnualDividendComparison } from './detail-annual-table';
 import { DetailHistoryChart } from './detail-history-chart';
 import { ChartWhenVisible } from './detail-chart-visibility';
@@ -16,22 +15,17 @@ import styles from './detail-chart.module.css';
 import { DETAIL_METRICS, actualCandlesticks, priceMovingAverages, earlierDate, monthlyHeatmap, selectDetailRange, type DetailAnnualRow, type DetailMetric, type DetailObservation } from '@/lib/detail-presentation';
 import { businessChartAxisValue, compareBusinessValues, dividendYieldDistribution, projectBusinessChartRows, formatBusinessValue, formatCompactBusinessValue, formatMarketcapAmount, isBusinessDay, medianBusinessValues, subtractBusinessValues, summarizeBusinessWindow, type BusinessValue } from '@/lib/business-analysis';
 
-export { ChartWhenVisible } from './detail-chart-visibility';
-
 function PriceChartPlaceholder() {
-  return <div className="flex h-[320px] items-center justify-center border-y border-border text-sm text-muted-foreground sm:h-[340px] md:h-[380px] lg:h-[420px]">차트 준비 중…</div>;
+  return <div className={`${styles.pricePlot} flex items-center justify-center border-y border-border text-sm text-muted-foreground`}>차트 준비 중…</div>;
 }
-const Candles = dynamic(() => import('./chart-candlestick').then(module => module.CandlestickChart), { ssr: false, loading: PriceChartPlaceholder });
-const CandlesWithSkeleton = dynamic(() => import('./chart-candlestick').then(module => module.CandlestickChart), {
-  ssr: false, loading: () => <DetailChartSkeleton variant="price" label="주가 차트" plotOnly />,
-});
-const PERHeatmap = lazy(() => import('./chart-per-heatmap'));
+const Candles = dynamic(() => import('./chart-candlestick').then(module => module.CandlestickChart));
+const PERHeatmap = dynamic(() => import('./chart-per-heatmap'));
 const BPSHeatmap = dynamic(() => import('./chart-bps-heatmap'));
-const DPSHeatmap = lazy(() => import('./chart-dps-heatmap'));
-const PERDistribution = lazy(() => import('./chart-per-distribution'));
+const DPSHeatmap = dynamic(() => import('./chart-dps-heatmap'));
+const PERDistribution = dynamic(() => import('./chart-per-distribution'));
 const BPSDistribution = dynamic(() => import('./chart-bps-distribution'));
-const DPSDistribution = lazy(() => import('./chart-dps-distribution'));
-const DividendComparisonPlot = lazy(() => import('./detail-trend-plot').then(module => ({ default: module.DividendComparisonPlot })));
+const DPSDistribution = dynamic(() => import('./chart-dps-distribution'));
+const DividendComparisonPlot = dynamic(() => import('./detail-trend-plot').then(module => module.DividendComparisonPlot));
 
 type AnalysisKind = 'monthly' | 'distribution';
 type AnalysisMetric = 'per' | 'bps' | 'dps';
@@ -156,12 +150,11 @@ export function DetailPriceHistory({ rows, start, end, usePlotSkeleton = false, 
       <DetailHistoryChart rows={closeRows} movingAverages={closeRows} label="종가" unit="원" metric="marketcap" usePlotSkeleton={usePlotSkeleton} />
     </div>;
   }
-  const PriceChart = usePlotSkeleton ? CandlesWithSkeleton : Candles;
   return <figure className={styles.figure}>
     {controls}
     <ChartWhenVisible fallback={staticPreview ? <StaticTrendLine label="종가" points={projectBusinessChartRows(closeRows).rows} />
       : usePlotSkeleton ? <DetailChartSkeleton variant="price" label="주가 차트" plotOnly /> : <PriceChartPlaceholder />}>
-      <PriceChart data={candles} movingAverageValues={closeRows.map(row => ({ time: row.date, average5: row.average5, average10: row.average10 }))} />
+      <Candles data={candles} movingAverageValues={closeRows.map(row => ({ time: row.date, average5: row.average5, average10: row.average10 }))} />
     </ChartWhenVisible>
     <figcaption className={styles.caption}>실제 거래 범위 {visible[0].time} ~ {visible.at(-1)!.time} · {visible.length.toLocaleString('ko-KR')}개 기록 · 5·10거래일 이동평균</figcaption>
   </figure>;

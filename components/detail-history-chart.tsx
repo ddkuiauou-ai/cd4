@@ -1,7 +1,8 @@
 'use client';
 
 import { formatInvestorAmount, usesInvestorPrecision } from '@/lib/investor-number';
-import { lazy, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { useMemo, useState } from 'react';
 import { businessChangePercent, compareBusinessValues, projectBusinessChartRows, formatBusinessValue, formatMarketcapAmount, subtractBusinessValues, summarizeBusinessWindow } from '@/lib/business-analysis';
 import { aggregateDetailRows, detailAnnualRows, earlierDate, selectDetailRange, type DetailMetric, type DetailObservation } from '@/lib/detail-presentation';
 import { isMarketcapMonthly, lastMonthlyObservations, marketcapPeriodMonths, marketcapPeriods, monthlyDetailPoints, type DetailTrendPreview } from './detail-chart-observations';
@@ -11,7 +12,7 @@ import { DetailChartSkeleton } from './detail-record-skeleton';
 import { RecordLoading } from './record-loading';
 import styles from './detail-chart.module.css';
 
-const DetailTrendPlot = lazy(() => import('./detail-trend-plot').then(module => ({ default: module.DetailTrendPlot })));
+const DetailTrendPlot = dynamic(() => import('./detail-trend-plot').then(module => module.DetailTrendPlot));
 const annualPeriods = [['1Y', '최근 연말'], ['5Y', '최근 5개 연말'], ['10Y', '10년'], ['20Y', '20년']];
 const dividendPeriods = [['12M', '12개월'], ['3Y', '3년'], ['5Y', '5년'], ['10Y', '10년'], ['20Y', '20년']];
 const aggregatePeriods = [['month', '월간'], ['year', '연간']];

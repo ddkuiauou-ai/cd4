@@ -145,7 +145,7 @@ TypeScript AST 호출식과 앱·components·lib의 참조를 조사했다. 미�
 | --- | --- | --- |
 | CSS/UI | Tailwind/PostCSS 4.1.7→4.3.3, tailwind-merge 3.3.0→3.7.0, tw-animate-css 1.3.0→1.4.0, Radix 각각 patch/minor | 레이아웃·다크모드·모바일·popup/focus. Nivo 0.99, d3 7.9 등은 이미 latest |
 | DB | Drizzle ORM 0.43.1→0.45.3, Kit 0.31.1→0.31.11, postgres 3.4.6→3.4.9 | 활성 adapter는 postgres-js. Drizzle 1.0은 rc/beta라 제외. pg/libSQL은 import 조사상 정리 후보 |
-| 차트 | Recharts 2.15.3→3.10.1, lightweight-charts 5.0.8→5.2.1 | [Customized](../components/chart-company-marketcap.tsx:309)의 yAxisMap/offset 주입 제거에 맞춰 축 생략 표시 재구현. [공식 3.0 migration](https://github.com/recharts/recharts/wiki/3.0-migration-guide) |
+| 차트 | Recharts 2.15.3→3.10.1, lightweight-charts 5.0.8→5.2.1 | [당시 Customized](https://github.com/ddkuiauou-ai/cd4/blob/5ceb6c2fa3b428cbe6cd5faf851e6b8796d1d50f/components/chart-company-marketcap.tsx#L309)의 yAxisMap/offset 주입 제거에 맞춰 축 생략 표시 재구현. [공식 3.0 migration](https://github.com/recharts/recharts/wiki/3.0-migration-guide) |
 | 애니메이션·아이콘·상태 | Motion 12.23.22→14.0.0, Lucide 0.511.0→1.52.0, Jotai 2.12.4→3.0.1 | 별도 major. Lucide 다수 화면 사용, Jotai는 Provider 외 atom 사용 미발견 |
 | 개발 도구 | shadcn 2.5.0→4.21.1, dotenv 16.5.0→18.0.5, jsdom 26.1.0→30.1.2 | shadcn CLI 설치로 복사 UI가 자동 갱신되지 않음. jsdom latest는 Node 요구가 현재 환경보다 높아 사용 필요성과 runtime 전환 먼저 검토 |
 

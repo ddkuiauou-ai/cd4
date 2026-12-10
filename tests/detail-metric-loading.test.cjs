@@ -40,6 +40,8 @@ test('metric route fallbacks reserve their summary and first chart with one acce
     const layout = document.querySelector('.investor-detail[aria-hidden="true"]');
     assert.ok(layout.querySelector('.metrics + .investor-content + .rail'));
     assert.ok(layout.querySelector('.metrics > .leftOutline .outlineLine'));
+    assert.equal(layout.querySelector('.rail .outlineLine'), null);
+    assert.ok(layout.querySelector('.rail .recentHistory'));
     assert.ok(layout.querySelector('[data-detail-header-row] [data-detail-title-group] > .metricTitle'));
     assert.ok(layout.querySelector('.summaryHero .headlineRow[data-ranked]'));
     assert.ok(layout.querySelector('.headlineRow[data-compact-summary]'));

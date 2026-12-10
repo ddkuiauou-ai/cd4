@@ -12,12 +12,13 @@ type ArenaData = Awaited<ReturnType<typeof getDashboardArena>>;
 type PastMetric = ArenaData["past"][number];
 type ClosingGroup = ArenaData["closing"]["groups"][number];
 
-function ClosingRanks({ group, swing, volumeMax, date }: {
-  group: ClosingGroup; swing: number; volumeMax: RankingRow["volume"]; date: string;
+function ClosingRanks({ group, swing, date }: {
+  group: ClosingGroup; swing: number; date: string;
 }) {
   if (!group.rows.length) return <p className={styles.empty}>{group.label} 순위 대상 없음</p>;
   const volume = group.key === "volume";
-  const color = volume ? styles.volume : group.key === "up" ? styles.up : styles.down;
+  const color = styles[group.key];
+  const volumeMax = group.rows[0].volume;
   const pages = Array.from({ length: Math.ceil(group.rows.length / 3) }, (_, page) => group.rows.slice(3 * page, 3 * (page + 1)));
   return <div className={styles.marketRanks}>
     {pages.map((rows, page) => <ol key={page} start={rows[0].place} data-arena-market-page={page}
@@ -46,24 +47,27 @@ function PastObservation({ label, metric, date, currentDate, row }: { label: str
       </span></span>}
     </small>}</h3>
     {row ? <ul><li>
-      <strong className={styles.pastName}><Name entry={row} /></strong>
-      <span className={styles.muted}>{formatRankingValue(metric, row.value)}</span>
-      <span className={`${styles.currentRank} ${styles.eventRank}`} data-arena-current-rank data-rank={row.current?.rank}>
-        {row.current ? <><span className="sr-only">현재 </span>{row.current.rank}위</> : "현재 순위 없음"}
-      </span>
-      {row.current && <Quote quote={row.current.quote} date={currentDate} />}
+      <div className={styles.pastLine}>
+        <strong className={styles.pastName}><Name entry={row} /></strong>
+        <span className={styles.muted}>{formatRankingValue(metric, row.value)}</span>
+      </div>
+      <div className={styles.pastLine}>
+        <span className={`${styles.currentRank} ${styles.eventRank}`} data-arena-current-rank data-rank={row.current?.rank}>
+          {row.current ? <><span className="sr-only">현재 </span>{row.current.rank}위</> : "현재 순위 없음"}
+        </span>
+        {row.current && <Quote quote={row.current.quote} date={currentDate} />}
+      </div>
     </li></ul> : <p className={styles.muted}>당시 지표 관측 자료 없음</p>}
   </>;
 }
 
 export function DashboardArena({ data, companyRows, market, date }: { data: ArenaData; companyRows: RankingRow[]; market: string; date: string }) {
   const today = [{ metric: "marketcap" as const, date, rows: companyRows.slice(0, arenaTodayRowLimit).flatMap(row => arenaEntry(row) ?? []) }, ...data.today];
-  const closing = data.closing;
+  const { closing, past } = data;
   const scoreTies = new Map<number, number>();
   for (const row of data.score.scores) scoreTies.set(row.place, (scoreTies.get(row.place) ?? 0) + 1);
-  const past = data.past;
-  const swing = Math.max(0, ...closing.groups.slice(0, 2).flatMap(group => group.rows.map(row => Math.abs(row.rate ?? 0))));
-  const volumeMax = closing.groups[2].rows[0]?.volume ?? null;
+  const swing = Math.max(0, ...closing.groups.filter(group => group.key !== "volume")
+    .flatMap(group => group.rows.map(row => Math.abs(row.rate ?? 0))));
   const closingCounts = closing.sampleCount > 0
     ? `상승 ${formatBusinessValue(closing.up)} · 하락 ${formatBusinessValue(closing.down)} · 보합 ${formatBusinessValue(closing.flat)}${closing.unknown ? ` · 등락 미제공 ${formatBusinessValue(closing.unknown)}` : ""}`
     : undefined;
@@ -124,7 +128,7 @@ export function DashboardArena({ data, companyRows, market, date }: { data: Aren
       closing: <div className={styles.marketGrid}>{closing.groups.map(group => <section key={group.key} data-arena-market-group={group.key}>
         <div className={styles.marketContent} data-arena-market-content>
           <h3>{group.label}</h3>
-          <ClosingRanks group={group} date={date} swing={swing} volumeMax={volumeMax} />
+          <ClosingRanks group={group} date={date} swing={swing} />
         </div>
       </section>)}</div>,
     }}

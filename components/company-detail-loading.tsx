@@ -15,6 +15,6 @@ export function CompanyDetailLoading() {
         <div className="h-64 animate-pulse bg-muted/30" /><div className="h-64 animate-pulse bg-muted/30" />
       </div>
     </div>
-    <aside className="context-rail hidden xl:block" aria-hidden="true"><div className="h-6 w-32 animate-pulse bg-muted" /><div className="mt-6 h-72 animate-pulse bg-background" /></aside>
+    <aside className="context-rail" aria-hidden="true"><div className="h-6 w-32 animate-pulse bg-muted" /><div className="mt-6 h-72 animate-pulse bg-background" /></aside>
   </div>;
 }

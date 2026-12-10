@@ -21,15 +21,7 @@ export interface RecentlyViewedSecurity {
     exchange: string; // "KOSPI"
     lastViewed: number; // 마지막 방문 타임스탬프
     lastMetric?: MetricType; // 기존 저장 항목과 호환되는 마지막 지표
-    metrics: {
-        per?: { value: number | string | null; lastViewed: number };
-        marketcap?: { value: number | string | null; lastViewed: number };
-        bps?: { value: number | string | null; lastViewed: number };
-        eps?: { value: number | string | null; lastViewed: number };
-        pbr?: { value: number | string | null; lastViewed: number };
-        div?: { value: number | string | null; lastViewed: number };
-        dps?: { value: number | string | null; lastViewed: number };
-    };
+    metrics: Partial<Record<MetricType, { value: number | string | null; lastViewed: number }>>;
 }
 
 const STORAGE_KEY = 'recently-viewed-securities';
@@ -80,11 +72,10 @@ export function recentDetailPath(path: string, context: RecentDetailContext): st
 }
 
 export function getRecentSecuritiesSnapshot(): RecentlyViewedSecurity[] {
-    let stored: string | null = null;
-    try { stored = localStorage.getItem(STORAGE_KEY); } catch { /* Storage may be disabled. */ }
+    const stored = readRecentStorage();
     if (stored !== snapshotText) {
         snapshotText = stored;
-        snapshotRows = getRecentlyViewedSecurities();
+        snapshotRows = parseStoredSecurities(stored) ?? [];
     }
     return snapshotRows;
 }
@@ -97,39 +88,22 @@ export function subscribeRecentSecurities(listener: () => void): () => void {
     return () => window.removeEventListener('storage', onStorage);
 }
 
-// 메트릭 설정 (우선순위와 라벨)
 export const METRIC_CONFIG = {
-    marketcap: { priority: 1, label: '시총' },
-    per: { priority: 2, label: 'PER' },
-    div: { priority: 3, label: '배당' },
-    dps: { priority: 4, label: '배당금' },
-    bps: { priority: 5, label: 'BPS' },
-    pbr: { priority: 6, label: 'PBR' },
-    eps: { priority: 7, label: 'EPS' }
+    marketcap: { label: '시총', unit: '원' },
+    per: { label: 'PER', unit: '배' },
+    div: { label: '배당', unit: '%' },
+    dps: { label: '배당금', unit: '원' },
+    bps: { label: 'BPS', unit: '원' },
+    pbr: { label: 'PBR', unit: '배' },
+    eps: { label: 'EPS', unit: '원' },
 } as const;
 
-// 메트릭 타입
 export type MetricType = keyof typeof METRIC_CONFIG;
 
-// 메트릭 값 포맷 함수
-export function formatMetricValue(type: string, value: number | string | null): string {
-    const ratio = type === 'per' || type === 'pbr' || type === 'div';
-    const formatted = ratio ? formatBusinessValue(value) : formatCompactBusinessValue(value);
-    return formatted === '—' ? formatted : `${formatted}${type === 'per' || type === 'pbr' ? '배' : type === 'div' ? '%' : '원'}`;
-}
-
-// 메트릭 라벨을 URL 파라미터로 변환
-export function getMetricUrlParam(label: string): string {
-    const typeMap: Record<string, string> = {
-        '시총': 'marketcap',
-        'PER': 'per',
-        '배당': 'div',
-        '배당금': 'dps',
-        'BPS': 'bps',
-        'PBR': 'pbr',
-        'EPS': 'eps'
-    };
-    return typeMap[label] || 'per';
+export function formatMetricValue(type: MetricType, value: number | string | null): string {
+    const { unit } = METRIC_CONFIG[type];
+    const formatted = unit === '원' ? formatCompactBusinessValue(value) : formatBusinessValue(value);
+    return formatted === '—' ? formatted : formatted + unit;
 }
 
 /** A ticker has one identity across listing periods, markets and legacy SID changes. */
@@ -156,18 +130,18 @@ function normalizeRecentSecurities(securities: RecentlyViewedSecurity[]): Recent
     return [...result.values()].slice(0, MAX_RECENT_SECURITIES);
 }
 
-/**
- * 로컬 스토리지에서 최근 본 종목 목록을 가져옵니다.
- */
-export function getRecentlyViewedSecurities(): RecentlyViewedSecurity[] {
-    if (typeof window === 'undefined') return [];
+function readRecentStorage(): string | null {
+    if (typeof window === 'undefined') return null;
+    try { return localStorage.getItem(STORAGE_KEY); }
+    catch { return null; }
+}
 
+// Only an array is eligible for repair. Leave unreadable storage untouched.
+function parseStoredSecurities(stored: string | null): RecentlyViewedSecurity[] | null {
+    if (!stored) return null;
     try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (!stored) return [];
-
         const parsed: unknown = JSON.parse(stored);
-        if (!Array.isArray(parsed)) return [];
+        if (!Array.isArray(parsed)) return null;
         return normalizeRecentSecurities(parsed.filter((item): item is RecentlyViewedSecurity =>
             item && typeof item.secCode === 'string' && typeof item.ticker === 'string' &&
             typeof item.name === 'string' && typeof item.exchange === 'string' &&
@@ -175,21 +149,22 @@ export function getRecentlyViewedSecurities(): RecentlyViewedSecurity[] {
         ).map(item => ({ ...item, lastPath: sanitizedRecentDetailPath(item.lastPath) })));
     } catch (error) {
         console.error('Failed to load recently viewed securities:', error);
-        return [];
+        return null;
     }
+}
+
+export function getRecentlyViewedSecurities(): RecentlyViewedSecurity[] {
+    return parseStoredSecurities(readRecentStorage()) ?? [];
 }
 
 /** Persist local repairs after mounting, keeping external-store snapshot reads side-effect free. */
 export function repairRecentlyViewedSecurities(): void {
-    if (typeof window === 'undefined') return;
+    const stored = readRecentStorage();
+    const records = parseStoredSecurities(stored);
+    if (!records) return;
     try {
-        const stored = localStorage.getItem(STORAGE_KEY);
-        if (!stored || !Array.isArray(JSON.parse(stored))) return;
-        const repaired = JSON.stringify(getRecentlyViewedSecurities());
-        if (stored !== repaired) {
-            localStorage.setItem(STORAGE_KEY, repaired);
-            notifyRecentSecuritiesChanged();
-        }
+        const repaired = JSON.stringify(records);
+        if (stored !== repaired) writeRecentStorage(repaired);
     } catch { /* Normalized records remain readable when storage cannot be written. */ }
 }
 
@@ -217,8 +192,7 @@ export function addRecentlyViewedSecurity(
             metrics: { [metricType]: { value: metricValue ?? null, lastViewed: now } },
         }, ...securities]);
 
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
-        notifyRecentSecuritiesChanged();
+        writeRecentStorage(JSON.stringify(updated));
     } catch (error) {
         console.error('Failed to save recently viewed security:', error);
     }
@@ -233,8 +207,7 @@ export function removeRecentlyViewedSecurity(secCode: string): void {
     try {
         const securities = getRecentlyViewedSecurities();
         const filteredSecurities = securities.filter(s => s.secCode !== secCode);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(filteredSecurities));
-        notifyRecentSecuritiesChanged();
+        writeRecentStorage(JSON.stringify(filteredSecurities));
     } catch (error) {
         console.error('Failed to remove recently viewed security:', error);
     }
@@ -247,26 +220,17 @@ export function clearRecentlyViewedSecurities(): void {
     if (typeof window === 'undefined') return;
 
     try {
-        localStorage.removeItem(STORAGE_KEY);
-        notifyRecentSecuritiesChanged();
+        writeRecentStorage(null);
     } catch (error) {
         console.error('Failed to clear recently viewed securities:', error);
     }
 }
 
-/**
- * 특정 종목이 최근 본 종목 목록에 있는지 확인합니다.
- */
-export function isSecurityRecentlyViewed(secCode: string): boolean {
-    const securities = getRecentlyViewedSecurities();
-    return securities.some(s => s.secCode === secCode);
-}
-
 /** Same-tab updates use the same event as cross-tab changes. */
-function notifyRecentSecuritiesChanged() {
-    window.dispatchEvent(new StorageEvent('storage', {
-        key: STORAGE_KEY, newValue: localStorage.getItem(STORAGE_KEY),
-    }));
+function writeRecentStorage(value: string | null) {
+    if (value === null) localStorage.removeItem(STORAGE_KEY);
+    else localStorage.setItem(STORAGE_KEY, value);
+    window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY, newValue: value }));
 }
 
 export function getLastViewedMetric(security: RecentlyViewedSecurity): MetricType {
@@ -286,6 +250,10 @@ export function getRecentSecurityPath(security: RecentlyViewedSecurity): string 
     return securityPath({ securityId: security.securityId || security.secCode, routeCode: security.secCode }, getLastViewedMetric(security));
 }
 
+function formatPreviewMarketcap(value: BusinessValue): string {
+    return formatMarketcapAmount(value).replace(/ ?원$/, '');
+}
+
 export function getRecentSecurityPreview(security: RecentlyViewedSecurity, path: string): { label: string; valueText?: string } {
     const priceHistory = path.endsWith('#price-history');
     const destination = parseRecentDetailPath(priceHistory ? path.slice(0, -'#price-history'.length) : path);
@@ -295,13 +263,13 @@ export function getRecentSecurityPreview(security: RecentlyViewedSecurity, path:
     const item = metricItems.find(item => item.key === destination.metric);
     if (!item) return { label: '종목 상세' };
     if (destination.kind === 'company' && item.key === 'marketcap') {
-        const amount = formatMarketcapAmount(security.lastCompanyMarketcap ?? null);
+        const amount = formatPreviewMarketcap(security.lastCompanyMarketcap ?? null);
         return amount === '—' ? { label: '합산 시가총액' } : { label: '합산 시가총액', valueText: `합산 시총 ${amount}` };
     }
     const observation = security.metrics[item.key];
     if (observation?.lastViewed !== security.lastViewed) return { label: item.label };
-    const unit = item.key === 'per' || item.key === 'pbr' ? '배' : item.key === 'div' ? '%' : '원';
-    const amount = item.key === 'marketcap' ? formatMarketcapAmount(observation.value) : formatInvestorAmount(observation.value, unit);
+    const { unit } = METRIC_CONFIG[item.key];
+    const amount = item.key === 'marketcap' ? formatPreviewMarketcap(observation.value) : formatInvestorAmount(observation.value, unit);
     const shortLabel = item.key === 'div' ? '배당률' : METRIC_CONFIG[item.key].label;
     return amount === '—' ? { label: item.label } : { label: item.label, valueText: `${shortLabel} ${amount}` };
 }
@@ -310,6 +278,7 @@ export function getRecentSecurityPreview(security: RecentlyViewedSecurity, path:
 export function migrateRecentSecurityIdentities(identities: readonly (SecurityRouteIdentity & { companyId?: string | null; type?: string | null; delistingDate?: Date | string | null })[]): void {
     if (typeof window === 'undefined') return;
     const recent = getRecentlyViewedSecurities();
+    if (!recent.length) return;
     const aliases = securityRouteCodes(identities);
     const companies = companyRouteCodes(identities.map(identity => ({ ...identity, companyId: identity.companyId ?? null })));
     const result = new Map<string, RecentlyViewedSecurity>();
@@ -341,7 +310,8 @@ export function migrateRecentSecurityIdentities(identities: readonly (SecurityRo
         }
     }
     const migrated = [...result.values()].sort((a, b) => b.lastViewed - a.lastViewed).slice(0, MAX_RECENT_SECURITIES);
-    if (JSON.stringify(migrated) !== JSON.stringify(recent)) {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated)); notifyRecentSecuritiesChanged(); } catch { /* Keep the readable records when storage is unavailable. */ }
+    const stored = JSON.stringify(migrated);
+    if (stored !== JSON.stringify(recent)) {
+        try { writeRecentStorage(stored); } catch { /* Keep the readable records when storage is unavailable. */ }
     }
 }

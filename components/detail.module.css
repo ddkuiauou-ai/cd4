@@ -1,8 +1,7 @@
 .detail :global(.detail-content) { padding-block: 16px 32px; }
 .detail :global(.detail-content h1),
 .detail :global(.detail-content h2),
-.detail :global(.detail-content h3),
-.detail :global(.detail-rail-content h3) { font-family: var(--font-display, serif); font-synthesis: none; font-weight: 400; letter-spacing: -.025em; }
+.detail :global(.detail-content h3) { font-family: var(--font-display, serif); font-synthesis: none; font-weight: 400; letter-spacing: -.025em; }
 .detail :global(.detail-breadcrumb) { margin-bottom: 4px; font-size: 12px; }
 .detail :global(.detail-title-suffix) { display: inline; margin: 0 0 0 8px; }
 .detail :global(.detail-identity-meta) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin: 4px 0 12px; color: var(--muted-foreground); font-size: 12px; }
@@ -17,15 +16,9 @@
 .detail :global(.detail-metric-nav a:hover) { background: var(--accent); color: var(--foreground); }
 .detail :global(.detail-metric-nav a[aria-current="page"]) { position: relative; z-index: 1; border-bottom-color: var(--record-rule); background: var(--background); color: var(--foreground); font-weight: 700; }
 .detail :global(.detail-metric-nav > span) { opacity: .65; }
-.detail :global(.detail-metric-nav + .detail-current-overview),
-.detail :global(.detail-metric-nav + .detail-cap-record-grid),
-.detail :global(.detail-metric-nav + .detail-basic-record-grid) { margin-top: 16px; }
+.detail :global(.detail-metric-nav + .detail-current-overview) { margin-top: 16px; }
 .detail :global(.detail-current-overview) { border-top: 1px solid var(--record-rule); padding-block: 12px; }
 .detail :global(.detail-current-basis) { margin-top: 8px; color: var(--muted-foreground); font-size: 12px; }
-.detail :global(.detail-cap-record-grid),
-.detail :global(.detail-basic-record-grid) { display: grid; min-width: 0; gap: 0 24px; }
-.detail :global(.detail-cap-record-grid > *),
-.detail :global(.detail-basic-record-grid > *) { min-width: 0; }
 .detail :global(.detail-quote-facts) { margin-top: 12px; border-top: 1px solid var(--border); }
 .detail :global(.detail-quote-facts summary) { min-height: 44px; align-content: center; cursor: pointer; font-size: 14px; }
 .detail :global(.detail-quote-facts summary span) { margin-left: 8px; color: var(--muted-foreground); font-size: 12px; }
@@ -37,7 +30,6 @@
 .detail :global(.detail-summary-value) { line-height: 1.25; overflow-wrap: anywhere; }
 .detail :global(.detail-summary-date) { font-size: 12px; }
 .detail :global(.detail-section) { border-top: 1px solid var(--record-rule); padding-block: 20px; }
-.detail :global(.detail-listing-history > section) { margin: 0; border: 0; border-radius: 0; padding: 0; }
 .detail :global(.detail-chart-grid) { display: grid; gap: 24px; }
 .detail :global(.detail-chart-grid > *) { min-width: 0; border: 0; border-radius: 0; background: transparent; padding: 0; }
 .detail :global(.detail-chart-grid h3) { margin-bottom: 10px; border-top: 1px solid var(--border); padding-top: 12px; }
@@ -74,10 +66,6 @@
 .detail :global(.detail-publication summary) { min-height: 44px; }
 .detail :global(.detail-primary-sections) { margin-top: 16px; }
 .detail :global(.detail-primary-sections > #chart-analysis:first-child) { border-top: 0; padding-top: 0; }
-.detail :global(.detail-rail-content) { display: flex; flex-direction: column; gap: 24px; }
-.detail :global(.detail-mobile-context) { padding-block: 8px; border-bottom: 1px solid var(--border); font-size: 13px; }
-.detail :global(.detail-mobile-context summary) { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 500; }
-.detail :global(.detail-mobile-context nav) { margin-top: 8px; }
 .detail :global(.detail-date-range summary) { min-height: 44px; align-content: center; }
 .detail :global(.detail-financial-page #chart-analysis) { display: grid; gap: 12px; }
 .detail :global(.detail-financial-page #chart-analysis > *) { margin-block: 0; }
@@ -101,33 +89,6 @@
 }
 @media (min-width: 1024px) {
   .detail :global(.detail-financial-analysis-grid) { grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; }
-  .detail :global(.detail-cap-record-grid) { grid-template-columns: minmax(0,.95fr) minmax(0,1.05fr); align-items: start; }
-  .detail :global(.detail-basic-has-comparison) { grid-template-columns: repeat(2,minmax(0,1fr)); grid-template-areas: "current comparison" "navigation navigation" "history company" "basic basic"; align-items: start; }
-  .detail :global(.detail-basic-has-comparison > .detail-mobile-context) { grid-area: navigation; }
-  .detail :global(.detail-basic-has-comparison > #current-overview) { grid-area: current; }
-  .detail :global(.detail-basic-has-comparison > #securities-summary) { grid-area: comparison; }
-  .detail :global(.detail-basic-has-comparison > #price-history) { grid-area: history; }
-  .detail :global(.detail-basic-has-comparison > #company-information) { grid-area: company; }
-  .detail :global(.detail-basic-has-comparison > #basic-information) { grid-area: basic; }
-  .detail :global(.detail-cap-record-grid .detail-summary-grid),
-  .detail :global(.detail-basic-record-grid .detail-summary-grid) { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
-  .detail :global(.detail-cap-record-grid .detail-summary-item + .detail-summary-item),
-  .detail :global(.detail-basic-record-grid .detail-summary-item + .detail-summary-item) { border-left: 0; padding-left: 0; }
-  .detail :global(.detail-cap-record-grid .detail-summary-item:nth-child(even)),
-  .detail :global(.detail-basic-record-grid .detail-summary-item:nth-child(even)) { border-left: 1px solid var(--border); padding-left: 16px; }
-  .detail :global(.detail-cap-record-grid > .detail-comparison),
-  .detail :global(.detail-basic-record-grid > .detail-comparison) { padding-block: 16px; }
-  .detail :global(.detail-cap-record-grid > .detail-current-overview),
-  .detail :global(.detail-cap-record-grid > .detail-comparison),
-  .detail :global(.detail-basic-has-comparison > .detail-current-overview),
-  .detail :global(.detail-basic-has-comparison > .detail-comparison) { border-top: 0; padding-top: 12px; }
-  .detail :global(.detail-cap-record-grid .detail-comparison-table th),
-  .detail :global(.detail-cap-record-grid .detail-comparison-table td),
-  .detail :global(.detail-basic-record-grid .detail-comparison-table th),
-  .detail :global(.detail-basic-record-grid .detail-comparison-table td) { padding: 8px 5px; }
-  .detail :global(.detail-basic-has-comparison > #company-information dl) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
-  .detail :global(.detail-basic-has-comparison > #company-information dl > div) { display: block; margin: 0; }
-  .detail :global(.detail-basic-has-comparison > #company-information dd) { margin-top: 5px; overflow-wrap: anywhere; }
 }
 @media (max-width: 639px) {
   .detail :global(.detail-share > div:not(.fixed)) { display: flex; flex-direction: row; width: auto; gap: 4px; }
@@ -363,7 +324,7 @@
 .detail :global(.investor-unavailable a) { display: inline-flex; align-items: center; min-height: 44px; margin-inline-end: 10px; }
 .detail :global(.investor-pending) { display: flex; min-height: 200px; align-items: center; justify-content: center; color: var(--muted-foreground); font-size: 13px; }
 
-.detail :global(.investor-content :is(.investor-record, #company-information, #listing-history, #dividend-summary)) {
+.detail :global(.investor-content :is(.investor-record, #company-information, #dividend-summary)) {
   scroll-margin-top: calc(var(--detail-header-height, 47px) + 8px);
 }
 .detail :global(.investor-content #company-information.detail-company-profile) { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 24px; }

@@ -1,4 +1,4 @@
-.listing>.rail:global(.context-rail) { position:static; }
+.rail { composes: railScrollport from './recent-securities-sidebar.module.css'; }
 .dataBasis { padding:20px 0 24px; color:var(--muted-foreground); font-size:14px; line-height:1.7; }
 .companyBasis { margin:6px 0 0; word-break:keep-all; }
 .publication summary { display:flex; align-items:center; gap:8px; width:fit-content; min-height:44px; cursor:pointer; list-style:none; font-weight:500; }
@@ -12,9 +12,10 @@
 .publication p { max-width:75ch; margin:4px 0 0; word-break:keep-all; overflow-wrap:anywhere; }
 .rankKey strong { color:var(--foreground); font-weight:500; }
 @media (min-width:1280px) {
-  .listing>.rail:global(.context-rail) { display:grid !important; grid-template-rows:minmax(0,1fr); overflow:hidden; padding-block-end:0; }
+  .rail:global(.context-rail) { padding-block-end:12px; }
+  .rail :is(a,button):focus-visible { outline-offset:-2px; }
 }
-@media (min-width:1280px) and (min-height:600px) {
-  .listing>.rail:global(.context-rail) { position:sticky; top:calc(var(--app-header-height) + 16px); }
+@media (min-width:1280px) and (height < 600px) {
+  .rail:global(.context-rail) { position:static; }
 }
 @media (prefers-reduced-motion:reduce) { .publication summary svg { transition:none; } }

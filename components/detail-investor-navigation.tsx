@@ -3,20 +3,20 @@
 import { SiteDocumentLink as Link, siteDocumentHref, usesStaticDocuments } from '@/components/site-document-link';
 import { useRouter } from 'next/navigation';
 import { Check, ChevronDown, Info, List, X } from 'lucide-react';
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { getMarketcapScopeColor } from '@/lib/chart-selection';
 import { useCompanyTabNavigation } from './company-tab-navigation';
 import { MarketcapComposition, type MarketcapCompositionModel } from './detail-marketcap-composition';
 import { DetailRecordInfo } from './detail-record-info';
-import { getReadingSection, PageNavigation } from './page-navigation';
+import { getReadingTarget, PageNavigation, type PageSection } from './page-navigation';
 import { RecentSecuritiesSidebar } from './recent-securities-sidebar';
 import { useMarketcapTargetHref } from './marketcap-chart-range';
 import type { DetailSecurityRow } from './detail-types';
 import styles from './detail-investor-navigation.module.css';
 
-export type DetailNavItem = { href?: string; label: string; selected?: boolean; target?: { label: string; showInMenu: boolean } };
-export type DetailSectionLink = { id: string; label: string };
+export type DetailNavItem = { href?: string; label: string; selected?: boolean; targetLabel?: string };
+export type DetailNavGroup = { items: DetailNavItem[]; heading?: string };
 export type DetailSwitchCandidate = {
   securityId: string;
   name: string;
@@ -29,12 +29,10 @@ export type DetailSwitchCandidate = {
 };
 export type DetailRailFact = { label: string; value: string; date?: string; href?: string; direction?: 'up' | 'down' | 'flat' };
 
-const metricGroupNames = ['', '', '투자 지표', '배당'];
 const unavailableMetricNote = '이 종목은 해당 지표를 제공하지 않아요';
 const desktopMetricMedia = '(min-width: 768px)';
 const rightRailMedia = '(min-width: 1280px)';
 const marketcapUnderlineMotionMedia = `${rightRailMedia} and (prefers-reduced-motion: no-preference)`;
-const tabletOutlineMedia = '(768px <= width < 1280px)';
 const mobileOutlineMedia = '(width < 768px)';
 const peerVisitKey = 'detail-peer-visit';
 const peerReturnKey = 'detailPeerReturn';
@@ -42,7 +40,13 @@ const capSummarySelector = '[data-detail-cap-summary]';
 const capTitleSelector = '[data-detail-cap-title]';
 const railSwitchSelector = '[data-detail-peer-navigation]';
 type SwitchSurface = 'summary' | 'header' | 'rail';
-type PeerReturn = { source: string; scrollTop: number; focusSecurityId?: string; surface?: SwitchSurface };
+type PeerReturn = {
+  source: string;
+  scrollTop: number;
+  anchor?: { id: string; viewportTop: number };
+  focusSecurityId?: string;
+  surface?: SwitchSurface;
+};
 let pendingPeerReturn: string | undefined;
 let departingCapEntry: string | undefined;
 let pendingMarketcapUnderline: { target: string; x: number; y: number; time: number } | undefined;
@@ -51,16 +55,31 @@ function fragmentDestination(url: URL) {
   return url.pathname.replace(/\/$/, '') + url.search + url.hash;
 }
 
-function MetricLinks({ groups, onNavigate }: { groups: DetailNavItem[][]; onNavigate?: () => void }) {
-  const navigateCompanyTab = useCompanyTabNavigation();
-  const targetGroup = groups.find(group => group.some(item => item.target?.showInMenu));
+function clearDepartingCapEntry() {
+  departingCapEntry = undefined;
+  window.removeEventListener('popstate', clearDepartingCapEntry, true);
+}
 
-  return groups.map((group, index) => group.length > 0 && (
-    <div key={group[0].label} className={styles.metricGroup}>
-      {metricGroupNames[index] && <span className={styles.metricGroupName}>{metricGroupNames[index]}</span>}
-      {group === targetGroup && <span className={styles.metricGroupTarget}>{group.find(item => item.target?.showInMenu)?.target?.label}</span>}
-      {group.map(({ href, label, selected, target }) => {
-        const accessibleLabel = target ? label + ' · ' + target.label : undefined;
+function closeDisclosureOnEscape(event: KeyboardEvent<HTMLDetailsElement>) {
+  const disclosure = event.currentTarget;
+  if (event.key !== 'Escape' || !disclosure.open) return;
+  event.stopPropagation();
+  disclosure.open = false;
+  disclosure.querySelector('summary')?.focus({ preventScroll: true });
+}
+
+function closeDisclosureOnBlur(event: FocusEvent<HTMLDetailsElement>) {
+  if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+}
+
+function MetricLinks({ groups, onNavigate }: { groups: DetailNavGroup[]; onNavigate?: () => void }) {
+  const navigateCompanyTab = useCompanyTabNavigation();
+
+  return <nav aria-label="기업·종목 지표 이동">{groups.map(({ items, heading }) => items.length > 0 && (
+    <div key={items[0].label} className={styles.metricGroup}>
+      {heading && <span className={styles.metricGroupTarget}>{heading}</span>}
+      {items.map(({ href, label, selected, targetLabel }) => {
+        const accessibleLabel = targetLabel ? label + ' · ' + targetLabel : undefined;
         const current = selected ? 'page' : undefined;
         if (!href) return <DetailRecordInfo key={label} asChild dismissOnDialogTap label={accessibleLabel ?? label} text={unavailableMetricNote}>
           <span className={styles.metricItem} role="link" aria-disabled="true" aria-current={current}>
@@ -76,20 +95,23 @@ function MetricLinks({ groups, onNavigate }: { groups: DetailNavItem[][]; onNavi
           }}>{label}</Link>;
       })}
     </div>
-  ));
+  ))}</nav>;
 }
 
 export function DetailInvestorNavigation({ groups, name, sections = [] }: {
-  groups: DetailNavItem[][]; name: string; sections?: DetailSectionLink[];
+  groups: DetailNavGroup[]; name: string; sections?: PageSection[];
 }) {
   return <div id="detail-metric-navigation" className={styles.metrics} tabIndex={-1}>
     <p className={styles.metricOwner}>{name}</p>
-    <nav aria-label="기업·종목 지표 이동"><MetricLinks groups={groups} /></nav>
-    <DetailInvestorOutline sections={sections} placement="left" />
+    <MetricLinks groups={groups} />
+    {sections.length > 0 && <section className={styles.leftOutline} data-detail-side-outline="left">
+      <h2>이 페이지에서</h2>
+      <PageNavigation sections={sections} label="본문 목차" className={styles.outlineLinks} readingMedia={desktopMetricMedia} />
+    </section>}
   </div>;
 }
 
-export function DetailMetricMenu({ groups, name, metricLabel }: { groups: DetailNavItem[][]; name: string; metricLabel: string }) {
+export function DetailMetricMenu({ groups, name, metricLabel }: { groups: DetailNavGroup[]; name: string; metricLabel: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
     if (!menuOpen) return;
@@ -112,32 +134,24 @@ export function DetailMetricMenu({ groups, name, metricLabel }: { groups: Detail
         <DialogTitle>{name} 지표</DialogTitle>
         <DialogClose className={styles.dialogClose} aria-label="지표 변경 닫기"><X size={20} aria-hidden="true" /></DialogClose>
       </div>
-      <nav aria-label="기업·종목 지표 이동"><MetricLinks groups={groups} onNavigate={() => setMenuOpen(false)} /></nav>
+      <MetricLinks groups={groups} onNavigate={() => setMenuOpen(false)} />
     </DialogContent>
   </Dialog>;
 }
 
-export function DetailInvestorOutline({ sections, placement = 'right' }: {
-  sections: DetailSectionLink[]; placement?: 'inline' | 'left' | 'right';
-}) {
+export function DetailInlineOutline({ sections }: { sections: PageSection[] }) {
   const disclosure = useRef<HTMLDetailsElement>(null);
   if (!sections.length) return null;
 
-  if (placement === 'inline') return <details ref={disclosure} className={`investor-outline-inline ${styles.inlineOutline}`} data-detail-inline-outline>
+  return <details ref={disclosure} className={`investor-outline-inline ${styles.inlineOutline}`} data-detail-inline-outline>
     <summary>이 페이지에서 <ChevronDown size={16} aria-hidden="true" /></summary>
     <PageNavigation sections={sections} label="본문 목차" className={styles.outlineLinks} readingMedia={mobileOutlineMedia} onNavigate={() => {
       if (disclosure.current) disclosure.current.open = false;
     }} />
   </details>;
-
-  const left = placement === 'left';
-  return <section className={left ? `${styles.railOutline} ${styles.leftOutline}` : styles.railOutline} data-detail-side-outline={placement}>
-    <h2>이 페이지에서</h2>
-    <PageNavigation sections={sections} label="본문 목차" className={styles.outlineLinks} readingMedia={left ? tabletOutlineMedia : rightRailMedia} />
-  </section>;
 }
 
-export function DetailHeaderOutline({ sections }: { sections: DetailSectionLink[] }) {
+export function DetailHeaderOutline({ sections }: { sections: PageSection[] }) {
   const disclosure = useRef<HTMLDetailsElement>(null);
   const [menuState, setMenuState] = useState<'initial' | 'open' | 'closed'>('initial');
   const open = menuState === 'open';
@@ -162,8 +176,7 @@ export function DetailHeaderOutline({ sections }: { sections: DetailSectionLink[
       inline.inert = shown;
       if (transferFocus) {
         const target = desktop.matches
-          ? [...(header.closest('[data-detail-route]')?.querySelectorAll<HTMLElement>('[data-detail-side-outline] [aria-current="location"]') ?? [])]
-            .find(link => link.offsetWidth > 0)
+          ? header.closest('[data-detail-route]')?.querySelector<HTMLElement>('[data-detail-side-outline] [aria-current="location"]')
           : (shown ? picker : inline).querySelector('summary');
         target?.focus({ preventScroll: true });
       }
@@ -201,15 +214,7 @@ export function DetailHeaderOutline({ sections }: { sections: DetailSectionLink[
 
   return <details ref={disclosure} className={styles.headerOutline} data-detail-header-outline
     onToggle={event => setMenuState(event.currentTarget.open ? 'open' : 'closed')}
-    onKeyDown={event => {
-      if (event.key !== 'Escape' || !event.currentTarget.open) return;
-      event.stopPropagation();
-      event.currentTarget.open = false;
-      event.currentTarget.querySelector('summary')?.focus({ preventScroll: true });
-    }}
-    onBlur={event => {
-      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-    }}>
+    onKeyDown={closeDisclosureOnEscape} onBlur={closeDisclosureOnBlur}>
     <summary><span className={styles.outlineIcon} aria-hidden="true">
       <List size={16} className={styles.outlineListIcon} /><X size={16} className={styles.outlineCloseIcon} />
     </span>목차</summary>
@@ -227,7 +232,7 @@ export function DetailSwitchLink({ candidate, children, className, sections, ari
   candidate: DetailSwitchCandidate;
   children: ReactNode;
   className?: string;
-  sections?: DetailSectionLink[];
+  sections?: PageSection[];
   ariaLabel?: string;
   onSwitch?: (link: HTMLAnchorElement) => void;
 }) {
@@ -240,7 +245,7 @@ export function DetailSwitchLink({ candidate, children, className, sections, ari
   if (!sections) return <Link href={href} prefetch={false} className={className}
     data-security-id={securityId} aria-current={current} aria-label={ariaLabel}>{children}</Link>;
 
-  function switchSecurity(event: MouseEvent<HTMLAnchorElement>) {
+  const switchSecurity = (event: MouseEvent<HTMLAnchorElement>) => {
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
     event.preventDefault();
     const disclosure = event.currentTarget.closest<HTMLDetailsElement>(capTitleSelector);
@@ -251,30 +256,35 @@ export function DetailSwitchLink({ candidate, children, className, sections, ari
     }
     if (selected) return;
     onSwitch?.(event.currentTarget);
-    const targets = sections?.flatMap(({ id }) => {
+    const targets = sections.flatMap(({ id }) => {
       const target = document.getElementById(id);
       return target ? [target] : [];
-    }) ?? [];
-    const section = getReadingSection(targets);
+    });
+    const readingTarget = getReadingTarget(targets);
     const destination = new URL(event.currentTarget.href);
     const surface = disclosure ? 'header' : event.currentTarget.closest(capSummarySelector) ? 'summary' : 'rail';
     const source = fragmentDestination(new URL(window.location.href));
-    if (marketcap) departingCapEntry = source;
+    if (marketcap) {
+      departingCapEntry = source;
+      // Back can arrive while neither route's rail is mounted.
+      window.addEventListener('popstate', clearDepartingCapEntry, true);
+    }
     window.history.replaceState({ ...window.history.state, [peerReturnKey]: {
       source, scrollTop: window.scrollY,
+      anchor: readingTarget ? { id: readingTarget.id, viewportTop: readingTarget.getBoundingClientRect().top } : undefined,
       focusSecurityId: keyboard ? securityId : undefined, surface,
     } satisfies PeerReturn }, '');
-    if (section) {
-      destination.hash = section;
+    if (readingTarget) {
+      destination.hash = readingTarget.id;
       try {
         sessionStorage.setItem(peerVisitKey, JSON.stringify({
           destination: fragmentDestination(destination), keyboard, time: Date.now(),
         }));
       } catch { /* The real URL still carries its fragment when storage is unavailable. */ }
     }
-    if (marketcap && !usesStaticDocuments) router.push(destination.pathname + destination.search + destination.hash, { scroll: !section });
+    if (marketcap && !usesStaticDocuments) router.push(destination.pathname + destination.search + destination.hash, { scroll: !readingTarget });
     else window.location.assign(destination.href);
-  }
+  };
 
   return <a href={siteDocumentHref(href)} className={className} data-security-id={securityId} aria-current={current} aria-label={ariaLabel}
     onClick={switchSecurity}>{children}</a>;
@@ -282,7 +292,7 @@ export function DetailSwitchLink({ candidate, children, className, sections, ari
 
 export function DetailMarketcapSwitch({ model, sections, breakdown, selectedDetail, rankHref }: {
   model: MarketcapCompositionModel;
-  sections?: DetailSectionLink[];
+  sections?: PageSection[];
   breakdown?: ReactNode;
   selectedDetail?: ReactNode;
   rankHref?: string;
@@ -325,15 +335,7 @@ function MarketcapTargetDisclosure({ label, caption, children }: {
   }, []);
 
   return <details ref={disclosure} className={styles.titleCapSwitch} data-detail-cap-title
-    onKeyDown={event => {
-      if (event.key !== 'Escape' || !event.currentTarget.open) return;
-      event.stopPropagation();
-      event.currentTarget.open = false;
-      event.currentTarget.querySelector('summary')?.focus({ preventScroll: true });
-    }}
-    onBlur={event => {
-      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
-    }}>
+    onKeyDown={closeDisclosureOnEscape} onBlur={closeDisclosureOnBlur}>
     <summary aria-label={label}>{caption}<ChevronDown size={14} aria-hidden="true" /></summary>
     {children}
   </details>;
@@ -341,7 +343,7 @@ function MarketcapTargetDisclosure({ label, caption, children }: {
 
 export function DetailMarketcapTitleSwitch({ model, sections, seriesType }: {
   model: MarketcapCompositionModel;
-  sections: DetailSectionLink[];
+  sections: PageSection[];
   seriesType?: string | null;
 }) {
   const aggregate = model.aggregate?.candidate.selected;
@@ -382,7 +384,7 @@ function rememberMarketcapUnderline(link: HTMLAnchorElement) {
 
 function DetailMarketcapRailSwitch({ model, sections, seriesType }: {
   model: MarketcapCompositionModel;
-  sections: DetailSectionLink[];
+  sections: PageSection[];
   seriesType?: string | null;
 }) {
   const rail = useRef<HTMLElement>(null);
@@ -433,7 +435,7 @@ export function DetailInvestorRail({ candidates, facts, sections, secCode, name,
   candidateTitle = '종목 전환', preserveSections = true, composition, selectedSeriesType }: {
   candidates: DetailSwitchCandidate[];
   facts: DetailRailFact[];
-  sections: DetailSectionLink[];
+  sections: PageSection[];
   secCode: string;
   name?: string;
   route?: string;
@@ -454,19 +456,24 @@ export function DetailInvestorRail({ candidates, facts, sections, secCode, name,
       if (!historyReady || route && current.pathname.replace(/\/$/, '') !== route) return;
       const currentEntry = fragmentDestination(current);
       // App Router can mount the restored rail after the popstate event.
-      if (departingCapEntry !== currentEntry) departingCapEntry = undefined;
+      if (departingCapEntry && departingCapEntry !== currentEntry) clearDepartingCapEntry();
       const historyState = window.history.state;
       const prior = historyState?.[peerReturnKey] as PeerReturn | undefined;
       const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-      const returning = route ? !departingCapEntry : pendingPeerReturn === currentEntry || navigation?.type === 'back_forward';
+      const returning = pendingPeerReturn === currentEntry || (route ? !departingCapEntry : navigation?.type === 'back_forward');
 
       if (returning && prior?.source === currentEntry && Number.isFinite(prior.scrollTop)) {
         pendingPeerReturn = undefined;
+        clearDepartingCapEntry();
         // A restored static document can grow when its records hydrate, after native scroll restoration.
         const restoredState = { ...historyState };
         delete restoredState[peerReturnKey];
         window.history.replaceState(restoredState, '');
-        window.scrollTo({ top: prior.scrollTop, behavior: 'instant' });
+        const anchor = prior.anchor && document.getElementById(prior.anchor.id);
+        const top = anchor && prior.anchor && Number.isFinite(prior.anchor.viewportTop)
+          ? window.scrollY + anchor.getBoundingClientRect().top - prior.anchor.viewportTop
+          : prior.scrollTop;
+        window.scrollTo({ top, behavior: 'instant' });
         if (prior.focusSecurityId) {
           const source = prior.surface === 'summary' ? capSummarySelector : railSwitchSelector;
           const links = document.querySelectorAll<HTMLAnchorElement>(source + ' a[data-security-id]');
@@ -503,12 +510,15 @@ export function DetailInvestorRail({ candidates, facts, sections, secCode, name,
         }
       }
     };
+    const scheduleRestore = (hasSavedPosition: boolean) => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = historyReady && (hasSavedPosition || window.location.hash) ? requestAnimationFrame(restore) : 0;
+    };
     const onPopState = (event: PopStateEvent) => {
       pendingPeerReturn = event.state?.[peerReturnKey]?.source;
-      if (frame) cancelAnimationFrame(frame);
-      if (historyReady && (pendingPeerReturn || window.location.hash)) frame = requestAnimationFrame(restore);
+      scheduleRestore(Boolean(pendingPeerReturn));
     };
-    if (historyReady && (departingCapEntry || window.history.state?.[peerReturnKey] || window.location.hash)) frame = requestAnimationFrame(restore);
+    scheduleRestore(Boolean(departingCapEntry || window.history.state?.[peerReturnKey]));
     window.addEventListener('popstate', onPopState);
     return () => {
       if (frame) cancelAnimationFrame(frame);
@@ -554,7 +564,6 @@ export function DetailInvestorRail({ candidates, facts, sections, secCode, name,
     <div className={styles.railRecords}>
       {!switchModel && keyMetrics}
       <RecentSecuritiesSidebar currentSecCode={secCode} variant="preview" />
-      <DetailInvestorOutline sections={sections} />
     </div>
   </aside>;
 }

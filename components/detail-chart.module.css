@@ -184,15 +184,19 @@
 
 .capitalizationPlot { block-size: 176px; }
 .registeredComparisonPlot { block-size: 200px; }
+.pricePlot { block-size: 320px; }
 @media (min-width: 640px) {
   .registeredComparisonPlot { block-size: 220px; }
+  .pricePlot { block-size: 340px; }
 }
 @media (min-width: 768px) {
   .capitalizationPlot { block-size: 202px; }
   .registeredComparisonPlot { block-size: 240px; }
+  .pricePlot { block-size: 380px; }
 }
 @media (min-width: 1024px) {
   .registeredComparisonPlot { block-size: 260px; }
+  .pricePlot { block-size: 420px; }
 }
 @media (min-width: 1280px) {
   .capitalizationPlot { block-size: 230px; }

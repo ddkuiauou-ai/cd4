@@ -17,21 +17,16 @@
 }
 
 .inlineOutline {
-  align-items: center;
+  align-content: center;
   min-block-size: 45px;
 }
 
-.inlineOutline { align-content: center; }
-
-.metricLine,
 .outlineLine {
   display: flex;
   align-items: center;
-  min-block-size: var(--detail-metric-row-height, 40px);
-  padding-inline: 8px;
+  min-block-size: var(--detail-nav-row-height);
+  padding-inline: var(--detail-nav-text-inset);
 }
-
-.outlineLine { min-block-size: var(--detail-outline-row-height, 36px); }
 
 .breadcrumb { min-block-size: 21px; }
 .identityMeta { min-block-size: 1.125rem; }
@@ -126,6 +121,8 @@
 
 .chartHeading h2 .bar { block-size: 0.72em; }
 .railTitle { margin-block: 0.25rem 0.5rem; }
+.recentHistory { padding-inline: var(--rail-section-inset); }
+.recentRow { display: flex; align-items: center; min-block-size: 45px; }
 .fact { min-block-size: 1.75rem; }
 
 @media (prefers-reduced-motion: no-preference) {

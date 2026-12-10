@@ -25,21 +25,18 @@ const isRecentPanelOpenFromPreview = () => {
 };
 const isRecentPanelOpenOnServer = () => false;
 
-export function useRecentPanelOpen(fromPreview = false) {
-  return useSyncExternalStore(subscribeToRecentPanel, fromPreview ? isRecentPanelOpenFromPreview : isRecentPanelOpen, isRecentPanelOpenOnServer);
+export function useRecentPanelOpenedFromPreview() {
+  return useSyncExternalStore(subscribeToRecentPanel, isRecentPanelOpenFromPreview, isRecentPanelOpenOnServer);
 }
 
-export function RecentPanelTrigger({ children, className, previewDisclosure }: {
+export function RecentPanelTrigger({ children, className }: {
   children: ReactNode;
   className?: string;
-  previewDisclosure?: { controls: string; expand: () => void };
 }) {
-  const expanded = useRecentPanelOpen();
+  const expanded = useSyncExternalStore(subscribeToRecentPanel, isRecentPanelOpen, isRecentPanelOpenOnServer);
   return <button type="button" className={className} data-recent-panel-trigger
-    aria-label={previewDisclosure ? '최근 본 종목 더 보기' : undefined}
-    aria-controls={previewDisclosure?.controls ?? RECENT_PANEL_ID} aria-expanded={!previewDisclosure && expanded} onClick={event => {
+    aria-controls={RECENT_PANEL_ID} aria-expanded={expanded} onClick={event => {
     event.currentTarget.focus({ preventScroll: true });
-    if (previewDisclosure) previewDisclosure.expand();
-    else window.dispatchEvent(new Event(TOGGLE_RECENT_PANEL_EVENT));
+    window.dispatchEvent(new Event(TOGGLE_RECENT_PANEL_EVENT));
   }}>{children}</button>;
 }

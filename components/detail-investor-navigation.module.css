@@ -1,4 +1,9 @@
-.metrics { display: none; min-width: 0; }
+.metrics {
+  --detail-nav-text-inset: 10px;
+  --detail-nav-row-height: clamp(36px, 4.2dvh, 44px);
+  display: none;
+  min-width: 0;
+}
 .metricTrigger {
   display: inline-flex;
   align-items: center;
@@ -36,11 +41,11 @@
   place-items: center;
   cursor: pointer;
 }
+.metricDialog nav { display: grid; gap: 4px; }
 .metricDialog .metricGroup {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px 8px;
-  padding-block: 4px;
 }
 
 .metricOwner, .rail h2, .leftOutline h2 {
@@ -49,11 +54,9 @@
   line-height: 1.4;
   overflow-wrap: anywhere;
 }
-.metricGroup:nth-child(n+3) { margin-block-start: 12px; }
 .metricItem {
   display: flex;
   align-items: center;
-  min-height: var(--detail-metric-row-height, 40px);
   padding: 6px 8px;
   border-inline-start: 2px solid transparent;
   font-size: 14px;
@@ -64,7 +67,7 @@ a.metricItem:hover { background: var(--muted); }
 a.metricItem[aria-current='page'] {
   background: var(--muted);
   border-color: var(--record-rule);
-  color: var(--brand-red);
+  color: var(--record-rule);
   font-weight: 700;
 }
 .metricItem[aria-disabled='true'] {
@@ -79,15 +82,14 @@ a.metricItem[aria-current='page'] {
     margin-inline-start: 6px;
   }
 }
-.metricGroupName, .metricGroupTarget {
+.metricGroupTarget {
   grid-column: 1 / -1;
   display: block;
-  padding: 5px 8px;
+  padding: 4px var(--detail-nav-text-inset, 10px);
   color: var(--muted-foreground);
-  font-size: 12px;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
-.metricGroupTarget { padding-block: 0 4px; font-size: 11px; }
 .metricDialog .metricItem { min-height: 44px; }
 
 .inlineOutline {
@@ -275,17 +277,21 @@ a.metricItem[aria-current='page'] {
 }
 
 .rail {
+  --rail-section-inset: 8px;
   --rail-section-gap: clamp(10px, calc(4dvh - 20px), 16px);
-  --detail-outline-row-height: clamp(max(32px, var(--detail-touch-row-min, 0px)), 4.4dvh, 46px);
   display: none;
 }
-.railRecords { min-height: 0; overflow: auto; scrollbar-width: thin; padding: 1px 3px 5px; }
-.railRecords > section + section { margin-block-start: var(--rail-section-gap); }
-/* The full-height history button already gives the chevron room below the list. */
-.railRecords > [data-recent-preview]:has(> [data-recent-panel-trigger]) + .railOutline {
-  margin-block-start: clamp(8px, calc(5dvh - 36px), 20px);
+.railRecords {
+  composes: railScrollport from './recent-securities-sidebar.module.css';
+  --recent-rail-end-padding: 3px;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-block: 1px 5px;
+  padding-inline-start: 3px;
 }
-.railRecords :global(.recent-securities) { padding-inline: 6px; }
+.railRecords > section + section { margin-block-start: var(--rail-section-gap); }
+.railRecords :global(.recent-securities) { padding-inline: var(--rail-section-inset); }
 .rail h2 { font-family: inherit; }
 .switcher { flex: none; min-width: 0; padding: 0 3px; }
 .switcher h2 { margin: 0 4px 8px; }
@@ -380,7 +386,7 @@ a.railCapOption:hover { background: color-mix(in srgb, var(--background) 65%, tr
 .switchRank time { display: block; color: var(--muted-foreground); font-weight: 400; }
 .facts {
   padding-block: clamp(8px, calc(2dvh - 8px), 12px);
-  padding-inline: 10px;
+  padding-inline: var(--rail-section-inset);
   border-top: 2px solid var(--brand-ink);
   background: color-mix(in srgb, var(--brand-ink) 5%, var(--muted));
 }
@@ -399,14 +405,33 @@ a.railCapOption:hover { background: color-mix(in srgb, var(--background) 65%, tr
 .facts dd[data-direction='down'] { color: var(--market-down); }
 .facts time { display: block; color: var(--muted-foreground); font-size: 11px; font-weight: 400; }
 .facts dl a { color: var(--brand-ink); text-decoration: underline; text-underline-offset: 3px; }
-.railOutline { padding-inline: 6px; }
-.railOutline h2 { margin-bottom: 8px; }
-.railOutline .outlineLinks a { min-height: var(--detail-outline-row-height, 36px); font-size: 13px; }
 .leftOutline {
-  display: none;
-  margin-block-start: 14px;
-  padding-block-start: 12px;
+  --divider-gap: calc(var(--detail-nav-row-height) / 2);
+  margin-block-start: var(--divider-gap);
   border-block-start: 1px solid var(--border);
+  padding-block-start: var(--divider-gap);
+}
+.leftOutline h2 {
+  color: var(--muted-foreground);
+  font-weight: 600;
+}
+.metrics .metricItem,
+.leftOutline .outlineLinks a {
+  min-height: var(--detail-nav-row-height);
+  padding-block: 3px;
+  line-height: 1.35;
+}
+.leftOutline .outlineLinks a {
+  padding-inline-start: var(--detail-nav-text-inset);
+  border-inline-start-width: 0;
+  font-size: 13px;
+}
+.leftOutline .outlineLinks a[aria-current='location']::after {
+  content: '';
+  flex: none;
+  margin-inline-start: 6px;
+  border: 3px solid var(--brand-ink);
+  border-radius: 50%;
 }
 
 .metrics :is(button, a):focus-visible,
@@ -431,40 +456,16 @@ a.railCapOption:hover { background: color-mix(in srgb, var(--background) 65%, tr
     scrollbar-width: thin;
     padding: 8px 3px;
   }
-  .metricOwner { margin: 0 8px 8px; }
+  .metricOwner, .leftOutline h2 {
+    min-block-size: 1lh;
+    align-content: center;
+    margin: 0 var(--detail-nav-text-inset) 8px;
+  }
   .metricTrigger { display: none; }
   .inlineOutline { display: none; }
 }
 
-@media (768px <= width < 1280px) {
-  .metrics {
-    --detail-metric-row-height: clamp(max(32px, var(--detail-touch-row-min, 0px)), 4dvh, 44px);
-    --detail-outline-row-height: clamp(max(30px, var(--detail-touch-row-min, 0px)), 3.75dvh, 42px);
-    --detail-metric-group-gap: clamp(6px, calc(3dvh - 18px), 12px);
-
-    padding-block: 6px;
-  }
-
-  .metrics .metricOwner { margin-block-end: var(--detail-metric-group-gap); }
-  .metrics .metricGroup:nth-child(n+3) { margin-block-start: var(--detail-metric-group-gap); }
-  .metrics .metricGroupName { padding-block: 2px; }
-  .metrics .metricGroupTarget { padding-block-end: 2px; }
-  .metrics .metricItem, .leftOutline .outlineLinks a { padding-block: 3px; }
-
-  .leftOutline {
-    display: block;
-    margin-block-start: clamp(8px, calc(8dvh - 56px), 32px);
-    padding-block-start: var(--detail-metric-group-gap);
-  }
-  .leftOutline h2 { margin-block-end: 4px; }
-
-  @media (pointer: coarse) {
-    .metrics { --detail-touch-row-min: 36px; }
-  }
-}
-
 @media (min-width: 1280px) {
-  .metrics { --detail-metric-row-height: clamp(40px, 4.5dvh, 48px); }
   .titleCapSwitch { display: none; }
   .titleCapStatus { display: inline-flex; }
   .rail {
@@ -477,8 +478,5 @@ a.railCapOption:hover { background: color-mix(in srgb, var(--background) 65%, tr
     max-height: calc(100dvh - var(--app-header-height) - 24px);
     align-self: start;
     padding-block: 8px 1px;
-  }
-  @media (pointer: coarse) {
-    .rail { --detail-touch-row-min: 36px; }
   }
 }

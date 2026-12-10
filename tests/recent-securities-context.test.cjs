@@ -60,16 +60,16 @@ test('recent preview uses the amount from the visited metric and keeps company a
   const preview = row => recent.getRecentSecurityPreview(row, recent.getRecentSecurityPath(row));
   const metrics = { marketcap: { value: '93834000000000', lastViewed: 20 }, per: { value: '2', lastViewed: 10 }, pbr: { value: '0', lastViewed: 20 },
     dps: { value: '1668', lastViewed: 20 }, div: { value: '0.75', lastViewed: 20 } };
-  assert.deepEqual(preview(record({ lastPath: '/security/relisted-id/marketcap', metrics })), { label: '시가총액', valueText: '시총 93조 8,340억 원' });
+  assert.deepEqual(preview(record({ lastPath: '/security/relisted-id/marketcap', metrics })), { label: '시가총액', valueText: '시총 93조 8,340억' });
   assert.deepEqual(preview(record({ lastPath: '/security/relisted-id/pbr', metrics })), { label: 'PBR', valueText: 'PBR 0배' });
   assert.deepEqual(preview(record({ lastPath: '/security/relisted-id/dps', metrics })), { label: '주당배당금', valueText: '배당금 1,668원' });
   assert.deepEqual(preview(record({ lastPath: '/security/relisted-id/div', metrics })), { label: '배당수익률', valueText: '배당률 0.75%' });
   assert.deepEqual(preview(record({ lastPath: '/security/relisted-id/per', metrics })), { label: 'PER' });
   assert.deepEqual(preview(record({ lastPath: '/company/company-id/marketcap', metrics })), { label: '합산 시가총액' });
-  const company = { ...identity, secCode: 'relisted-id', lastPath: '/company/company-id/marketcap', lastCompanyMarketcap: '100000000000000' };
+  const company = { ...identity, secCode: 'relisted-id', lastPath: '/company/company-id/marketcap', lastCompanyMarketcap: '1394029500000000' };
   recent.addRecentlyViewedSecurity(company, 'marketcap', metrics.marketcap.value);
   recent.migrateRecentSecurityIdentities([identity]);
-  assert.deepEqual(preview(recent.getRecentlyViewedSecurities()[0]), { label: '합산 시가총액', valueText: '합산 시총 100조 원' });
+  assert.deepEqual(preview(recent.getRecentlyViewedSecurities()[0]), { label: '합산 시가총액', valueText: '합산 시총 1,394조 295억' });
 }));
 
 test('returning to the current listing updates the historical label and clears the old period and range', () => withRecentStorage(recent => {

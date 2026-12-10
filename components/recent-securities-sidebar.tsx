@@ -1,7 +1,8 @@
 "use client";
 
 import { SiteDocumentLink as Link } from "@/components/site-document-link";
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import { usePathname } from "next/navigation";
 import { ChevronDown, X } from "lucide-react";
 import { companyLogoKey } from "@/lib/company-logos";
@@ -13,86 +14,39 @@ import {
 } from "@/lib/recent-securities";
 import { useSearchData } from './search-data';
 import CompanyLogo from './CompanyLogo';
-import { RecentPanelTrigger, useRecentPanelOpen } from './recent-panel-trigger';
+import { RecentPanelTrigger, useRecentPanelOpenedFromPreview } from './recent-panel-trigger';
 import styles from './recent-securities-sidebar.module.css';
 
-export function RecentSecuritiesSidebar({ currentSecCode, variant = 'full' }: { currentSecCode?: string; variant?: 'full' | 'preview' | 'rail' }) {
+const previewLimits = {
+    preview: { collapsed: 5, expanded: 10 },
+    ranking: { collapsed: 10, expanded: 15 },
+};
+
+export function RecentSecuritiesSidebar({ currentSecCode, variant = 'full' }: { currentSecCode?: string; variant?: 'full' | keyof typeof previewLimits }) {
     const snapshot = useSyncExternalStore(subscribeRecentSecurities, getRecentSecuritiesSnapshot, () => null);
     const securities = snapshot ?? [];
     const mounted = snapshot !== null;
     const pathname = usePathname();
     const headingId = useId();
     const moreRecordsId = useId();
-    const compactListsRef = useRef<HTMLDivElement>(null);
     const [hovered, setHovered] = useState(false);
     const [keptExpanded, setKeptExpanded] = useState(false);
-    const [railCount, setRailCount] = useState<number | null>(null);
-    const panelOpenedFromPreview = useRecentPanelOpen(true);
+    const panelOpenedFromPreview = useRecentPanelOpenedFromPreview();
     const { data: searchData, status: searchStatus } = useSearchData();
     const searchById = useMemo(() => new Map(searchData.map(item => [item.securityId, item])), [searchData]);
     useEffect(() => { repairRecentlyViewedSecurities(); }, []);
     useEffect(() => {
         if (searchStatus === 'success') migrateRecentSecurityIdentities(searchData);
     }, [pathname, searchData, searchStatus]);
-    const preview = variant === 'preview';
-    const rail = variant === 'rail';
-    const compact = preview || rail;
+    const limits = variant === 'full' ? null : previewLimits[variant];
+    const compact = limits !== null;
     const expanded = hovered || keptExpanded || panelOpenedFromPreview;
-    const displaySecurities = preview ? securities.slice(0, 3) : securities;
+    const showTrigger = limits !== null && securities.length > (expanded ? limits.expanded : limits.collapsed);
 
-    useLayoutEffect(() => {
-        const list = compactListsRef.current;
-        if (!list) return;
-
-        const measure = () => {
-            if (!list.clientWidth) return;
-            const rows = [...list.querySelectorAll('li')];
-            for (const row of rows) {
-                const link = row.querySelector('a');
-                const button = row.querySelector('button');
-                if (!link || !button) continue;
-                // Use each label's content width even when the link has wrapped or clipped it.
-                const textWidth = Array.from(link.querySelectorAll(':scope > span:not([data-logo-state])'), text => Math.max(text.scrollWidth, text.getBoundingClientRect().width))
-                    .reduce((total, width) => total + width, 0);
-                const style = getComputedStyle(link);
-                const gap = parseFloat(style.columnGap) || 0;
-                const logoInset = parseFloat(style.paddingInlineStart) || 0;
-                const deleteRoom = Math.max(0, Math.floor(row.clientWidth - textWidth - gap - logoInset));
-                row.toggleAttribute('data-delete-on-interaction', deleteRoom < button.offsetWidth);
-                row.style.setProperty('--preview-delete-room', `${deleteRoom}px`);
-            }
-
-            if (rail) {
-                const padding = parseFloat(getComputedStyle(list).paddingBlockEnd) || 0;
-                const bottom = list.getBoundingClientRect().bottom - padding;
-                const overflowIndex = rows.findIndex(row => row.getBoundingClientRect().bottom > bottom + 0.5);
-                const visibleCount = overflowIndex < 0 ? rows.length : overflowIndex;
-                const active = document.activeElement;
-                if (rows.slice(visibleCount).some(row => row.contains(active))) {
-                    document.getElementById(headingId)?.focus({ preventScroll: true });
-                }
-                rows.forEach((row, index) => row.toggleAttribute('inert', index >= visibleCount));
-                setRailCount(visibleCount);
-            }
-        };
-
-        measure();
-        if (typeof ResizeObserver === 'undefined') {
-            window.addEventListener('resize', measure);
-            return () => window.removeEventListener('resize', measure);
-        }
-        let frame = 0;
-        const observer = new ResizeObserver(() => {
-            cancelAnimationFrame(frame);
-            frame = requestAnimationFrame(measure);
-        });
-        observer.observe(list);
-        list.querySelectorAll('a > span').forEach(text => observer.observe(text));
-        return () => {
-            observer.disconnect();
-            cancelAnimationFrame(frame);
-        };
-    }, [variant, rail, snapshot, headingId]);
+    function expandPreview() {
+        flushSync(() => setKeptExpanded(true));
+        document.getElementById(moreRecordsId)?.querySelector('a')?.focus();
+    }
 
     const renderList = (records: typeof securities, label?: string) => (
         <ul aria-label={label} className={compact ? styles.previewList : "divide-y divide-border rounded-sm border border-border bg-background"}>
@@ -122,9 +76,7 @@ export function RecentSecuritiesSidebar({ currentSecCode, variant = 'full' }: { 
                     </Link>
                     <button type="button" onClick={event => {
                         const row = event.currentTarget.closest('li');
-                        const nextRow = row?.nextElementSibling;
-                        const nextButton = nextRow?.hasAttribute('inert') ? null : nextRow?.querySelector('button');
-                        const nextFocus = compact && (nextButton
+                        const nextFocus = compact && (row?.nextElementSibling?.querySelector('button')
                             ?? row?.previousElementSibling?.querySelector('button')
                             ?? document.getElementById(headingId));
                         removeRecentlyViewedSecurity(security.secCode);
@@ -138,42 +90,51 @@ export function RecentSecuritiesSidebar({ currentSecCode, variant = 'full' }: { 
         </ul>
     );
 
+    function renderRecords() {
+        if (!mounted) return <p className="py-4 text-sm text-muted-foreground" role="status">최근 본 종목을 불러오는 중…</p>;
+        if (!securities.length) return <p className="py-4 text-sm text-muted-foreground">종목을 둘러보면 이곳에 표시됩니다.</p>;
+        if (!limits) return renderList(securities);
+
+        const extraRecords = securities.slice(limits.collapsed, limits.expanded);
+        return <div className={styles.previewRows}>
+            {renderList(securities.slice(0, limits.collapsed))}
+            {extraRecords.length > 0 && <div id={moreRecordsId} className={styles.extraRecords} inert={!expanded}>
+                <div className={styles.extraRecordsClip}>
+                    {renderList(extraRecords, '추가 최근 본 종목')}
+                </div>
+            </div>}
+        </div>;
+    }
+
     return (
-        <section className={`recent-securities ${rail ? styles.rail : preview ? styles.preview : 'space-y-3'}`} aria-labelledby={headingId}
-            data-recent-preview={preview || undefined} data-recent-expanded={preview ? expanded : undefined}
-            onPointerEnter={preview ? event => { if (event.pointerType === 'mouse') setHovered(true); } : undefined}
-            onPointerLeave={preview ? event => { if (event.pointerType === 'mouse') setHovered(false); } : undefined}
-            onFocus={preview ? event => {
+        <section className={compact ? 'recent-securities' : 'recent-securities space-y-3'} aria-labelledby={headingId}
+            data-recent-preview={compact || undefined} data-recent-expanded={compact ? expanded : undefined}
+            onPointerEnter={compact ? event => { if (event.pointerType === 'mouse') setHovered(true); } : undefined}
+            onPointerLeave={compact ? event => { if (event.pointerType === 'mouse') setHovered(false); } : undefined}
+            onFocus={compact ? event => {
                 if (event.target.matches(':focus-visible') && event.target.getAttribute('aria-controls') !== moreRecordsId) setKeptExpanded(true);
             } : undefined}
-            onBlur={preview ? event => {
+            onBlur={compact ? event => {
                 if (!event.currentTarget.contains(event.relatedTarget)) setKeptExpanded(false);
             } : undefined}>
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-baseline gap-2">
                     <h2 id={headingId} tabIndex={compact ? -1 : undefined} className="text-base font-semibold">최근 본 종목</h2>
-                    {mounted && <span className={styles.count}>
-                        {rail && railCount !== null && railCount < securities.length ? `${railCount} / ` : ''}{securities.length}개
-                    </span>}
+                    {mounted && <span className={styles.count}>{securities.length}개</span>}
                 </div>
                 {!compact && securities.length > 0 && <button type="button" onClick={() => clearRecentlyViewedSecurities()}
                     className="min-h-9 text-xs text-muted-foreground hover:text-foreground">전체 삭제</button>}
             </div>
-            {!mounted ? <p className="py-4 text-sm text-muted-foreground" role="status">최근 본 종목을 불러오는 중…</p>
-                : securities.length === 0 ? <p className="py-4 text-sm text-muted-foreground">종목을 둘러보면 이곳에 표시됩니다.</p>
-                : compact ? <div ref={compactListsRef} className={rail ? styles.railListViewport : undefined}>
-                    {renderList(displaySecurities)}
-                    {preview && <div id={moreRecordsId} className={styles.extraRecords} inert={!expanded}>
-                        <div className={styles.extraRecordsClip}>
-                            {securities.length > 3 && renderList(securities.slice(3, 5), '추가 최근 본 종목')}
-                        </div>
-                    </div>}
-                </div> : renderList(displaySecurities)}
-            {preview && securities.length > 0 && <RecentPanelTrigger className={styles.allRecords}
-                previewDisclosure={expanded ? undefined : { controls: moreRecordsId, expand: () => setKeptExpanded(true) }}>
-                <span className={styles.allRecordsLabel} aria-hidden={!expanded}>전체 기록 보기</span>
-                <ChevronDown size={16} aria-hidden="true" />
-            </RecentPanelTrigger>}
+            {renderRecords()}
+            {showTrigger && (expanded
+                ? <RecentPanelTrigger className={`${styles.recordsButton} ${styles.allRecords}`}>
+                    전체 기록 보기
+                    <ChevronDown size={16} aria-hidden="true" />
+                </RecentPanelTrigger>
+                : <button type="button" className={styles.recordsButton} data-recent-panel-trigger
+                    aria-label="최근 본 종목 더 보기" aria-controls={moreRecordsId} aria-expanded={false} onClick={expandPreview}>
+                    <ChevronDown size={16} aria-hidden="true" />
+                </button>)}
         </section>
     );
 }

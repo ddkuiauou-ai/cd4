@@ -5,10 +5,10 @@ const {createRoot} = require('react-dom/client');
 const {JSDOM} = require('jsdom');
 const {loader,renderToStaticMarkup} = require('./helpers/detail-presentation-loader.cjs');
 
-const { publication, common, preferred, company, empty, chartBoundary, loadFor, documentFor, selectorProps, primaryDetailProps, assertOrder } = require('./helpers/detail-surface.cjs');
+const { publication, common, preferred, company, empty, loadFor, documentFor, selectorProps, primaryDetailProps, assertOrder } = require('./helpers/detail-surface.cjs');
 
 function verifyOutline(doc) {
-  const links = [...doc.querySelectorAll('aside nav[aria-label="본문 목차"] a')];
+  const links = [...doc.querySelectorAll('#detail-metric-navigation [data-detail-side-outline="left"] nav a')];
   assert.ok(links.length);
   for (const link of links) assert.equal(doc.querySelectorAll(link.hash).length, 1, link.hash);
   assertOrder(doc, links.map(link => link.hash));
@@ -82,7 +82,10 @@ test('PER opens its investor records in order and all outlines target the same c
     const order=['#chart-analysis','#metric-analysis','#indicators','#monthly-records','#annual-data','#price-history','#nearby-ranks'];
     assertOrder(doc,['h1','#current-overview',...order]);
     assert.deepEqual(verifyOutline(doc),order);
-    assert.deepEqual([...doc.querySelectorAll('#detail-metric-navigation [data-detail-side-outline="left"] nav a')].map(link=>link.hash),order);
+    const sideOutline = doc.querySelector('#detail-metric-navigation > [data-detail-side-outline="left"]');
+    assert.equal(sideOutline.previousElementSibling.getAttribute('aria-label'), '기업·종목 지표 이동');
+    assert.equal(doc.querySelectorAll('[data-detail-side-outline]').length, 1);
+    assert.equal(doc.querySelector('aside nav[aria-label="본문 목차"]'), null);
     assert.deepEqual([...doc.querySelectorAll('.investor-outline-inline nav a')].map(link=>link.hash),order);
     const inline = doc.querySelector('[data-detail-inline-outline]');
     assert.equal(inline.tagName, 'DETAILS');
@@ -153,7 +156,7 @@ test('financial peer destinations in the body and rail share selected IDs, dates
       ['zero-per', '/security/zero-per/per?start=2026-08-01&end=2026-10-08', null],
     ]);
     assert.match(rail.querySelector('[data-security-id="zero-per"]').textContent, /0배/);
-    assertOrder(doc, ['[data-detail-peer-navigation]', 'aside dl', 'aside nav[aria-label="본문 목차"]']);
+    assertOrder(doc, ['#detail-metric-navigation [data-detail-side-outline]', '[data-detail-peer-navigation]', 'aside dl']);
   } finally {view.close();}
 });
 
@@ -170,7 +173,7 @@ test('peer navigation needs two actionable same-metric destinations',()=>{
   } finally {view.close();}
 });
 
-test('stock marketcap shows prior listing episodes with a matching actual TOC anchor',()=>{
+test('stock marketcap shows listing period choices without the full timeline',()=>{
   const {DetailSurface} = loadFor('/security/KOSPI.005930/marketcap')('components/detail-surface.tsx');
   const periods = [{periodId:'old',securityId:'common',listingDate:'2000-01-01',delistingDate:'2010-01-01'}, {periodId:'new',securityId:'common',listingDate:'2020-01-01',delistingDate:null}];
   const view = documentFor(DetailSurface,{...selectorProps,company:null,companySecs:[],security:{...common,state:'published',price:null,priceState:'no_observation',publication:null,company:null,listingPeriods:periods,selectedPeriod:periods[0],historicalPeriod:true},metric:'marketcap',search:{period:'old',start:'2009-01-01'},ranking:null,neighbors:[],history:[],sourceHistory:[],prices:[]});
@@ -178,11 +181,15 @@ test('stock marketcap shows prior listing episodes with a matching actual TOC an
     const doc = view.document;
     assertOrder(doc,['h1','#current-overview','.investor-outline-inline','#listing-history']);
     verifyOutline(doc);
-    const episodeLinks = [...doc.querySelectorAll('#listing-history nav a')];
+    const periodSelection = doc.querySelector('#listing-history');
+    assert.equal(periodSelection.querySelector('h2').textContent, '상장 기간 선택');
+    assert.equal(periodSelection.querySelector('details, ol'), null);
+    const episodeLinks = [...periodSelection.querySelectorAll('nav a')];
     assert.equal(episodeLinks.length,2);assert.match(episodeLinks[1].getAttribute('href'),/start=2009-01-01&period=new/);
     assert.equal(episodeLinks[0].getAttribute('aria-current'),'page');
     assert.match(doc.querySelector('.investor-content').textContent,/이전 상장기의 자료/);
-    assert.ok(doc.querySelector('aside a[href="#listing-history"]'));
+    assert.equal(doc.querySelector('#detail-metric-navigation a[href="#listing-history"]').textContent, '상장 기간 선택');
+    assert.equal(doc.querySelector('.investor-content > p a[href="#listing-history"]').textContent, '상장 기간 선택');
     assert.equal(doc.querySelectorAll('#listing-history').length,1);
   } finally {view.close();}
 });
@@ -363,7 +370,7 @@ test('financial neighbor links choose the closest official ranks and omit invali
   const peer=(position,value)=>({...preferred,securityId:'sid-'+position,korName:'종목 '+position,currentRank:position,value});
   const higher=peer(9,'0'); const lower=peer(17,'0.014');
   const invalid=[peer(12,'1'),{...peer(13,null),div:'1'},peer('invalid','1'),{...common,currentRank:11,value:'1'}];
-  for (const [valid,expected] of [[[peer(3,'1'),lower,higher,peer(19,'1')],['higher','lower']],[[lower],['lower']],[[],[]]]) {
+  for (const [valid,expected] of [[[peer(3,'1'),lower,higher,peer(19,'1')],['higher','lower']],[[higher],['higher']],[[lower],['lower']],[[],[]]]) {
     const view=documentFor(DetailSurface,{...props,security:{...props.security,div:'0.33',divState:'provided',divDate:'2026-10-08'},
       neighbors:[...invalid,...valid]});
     try {
@@ -372,8 +379,9 @@ test('financial neighbor links choose the closest official ranks and omit invali
       assert.deepEqual(links.map(link=>link.dataset.direction),expected);
       for (const link of links) {
         assert.equal(link.getAttribute('href'),'/security/KOSPI.005935/div?start=2026-01-01');
-        if(link.dataset.direction==='higher') assert.match(link.textContent,/높은 순위9위종목 90%/);
-        else assert.match(link.textContent,/낮은 순위17위종목 170.01%/);
+        const cells = ['.nearbyRankDirection', '.nearbyRankName', '.nearbyRankValue'].map(selector => link.querySelector(selector).textContent);
+        assert.deepEqual(cells, link.dataset.direction === 'higher'
+          ? ['높은 순위 9위', '종목 9', '0%'] : ['낮은 순위 17위', '종목 17', '0.01%']);
       }
       if (!links.length) assert.equal(view.document.querySelector('#nearby-ranks'),null);
     } finally {view.close();}
@@ -429,6 +437,10 @@ test('marketcap neighbor cards keep each ranking scope and show only the nearest
       assert.equal(doc.querySelector('#securities-summary, a[href="#securities-summary"]'), null);
       const outline = verifyOutline(doc);
       assert.equal(outline[outline.indexOf('#indicators') + 1], '#nearby-ranks');
+      for (const nav of doc.querySelectorAll('#detail-metric-navigation [data-detail-side-outline], [data-detail-inline-outline]')) {
+        assert.equal(nav.querySelector('a[href="#price-history"]').textContent, '주가·거래량');
+        assert.equal(nav.querySelector('a[href="#nearby-ranks"]').textContent, '가까운 순위');
+      }
       const links = [...section.querySelectorAll('nav a')];
       assert.deepEqual(links.map(link=>link.dataset.direction), ['higher','lower']);
       assert.equal(section.querySelector('table'), null);
@@ -456,7 +468,7 @@ test('both dividend routes keep selected records and same-date preferred-minus-c
     let trend, annual, chart;
     const {DetailSurface}=loadFor(`/security/${member.routeCode}/${metric}`,{
       '@/components/detail-history-chart':{DetailHistoryChart:props=>{trend=props;return null;}},
-      '@/components/restored-detail-charts':{ChartWhenVisible:chartBoundary,DetailFinancialAnalysis:empty,DetailPriceHistory:empty,
+      '@/components/restored-detail-charts':{DetailFinancialAnalysis:empty,DetailPriceHistory:empty,
         DetailAnnualHistory:props=>{annual=props;return null;},DividendComparisonChart:props=>{chart=props;return null;}},
     })('components/detail-surface.tsx');
     const other = observations.find(stock=>stock!==member);
@@ -466,8 +478,16 @@ test('both dividend routes keep selected records and same-date preferred-minus-c
     try {
       const doc=view.document;
       assert.ok(doc.querySelector('#chart-analysis h2').textContent.startsWith(member.korName+' '));
+      assert.equal(doc.querySelector('#price-history h2').textContent, `${member.korName} 주가`);
+      for (const nav of doc.querySelectorAll('#detail-metric-navigation [data-detail-side-outline], [data-detail-inline-outline]')) {
+        assert.equal(nav.querySelector('a[href="#chart-analysis"]').textContent, metric === 'dps' ? '주당배당금과 변화율' : '배당수익률 추이');
+        assert.equal(nav.querySelector('a[href="#price-history"]').textContent, '주가');
+      }
       assert.equal(doc.querySelector('#annual-data h2').textContent,'연도별 기록');
-      if (metric === 'div') assertOrder(doc, ['#annual-data', '#metric-analysis', '#price-history']);
+      assertOrder(doc, metric === 'dps'
+        ? ['#chart-analysis', '#annual-data', '#dividend-comparison', '#monthly-records', '#indicators', '#metric-analysis', '#price-history']
+        : ['#dividend-comparison', '#chart-analysis', '#annual-data', '#metric-analysis', '#price-history', '#indicators']);
+      assert.equal(Boolean(doc.querySelector('#monthly-records')), metric === 'dps');
       assert.equal(trend.rows.at(-1).value,member.dividendHistory.at(-1)[metric]);
       assert.equal(annual.rows[0].value,member.dividendHistory.at(-1)[metric]);
       assert.deepEqual(annual.dividendComparison.byDate,{
@@ -479,7 +499,7 @@ test('both dividend routes keep selected records and same-date preferred-minus-c
       assert.equal(doc.querySelector('#dividend-summary').tabIndex,-1);
       assert.equal(doc.querySelector('#dividend-summary').hasAttribute('data-divider'),metric === 'dps');
       assert.ok(verifyOutline(doc).includes('#dividend-summary'));
-      assert.equal(doc.querySelector('aside a[href="#dividend-summary"]').textContent,doc.querySelector('#dividend-summary h2').textContent);
+      assert.equal(doc.querySelector('#detail-metric-navigation a[href="#dividend-summary"]').textContent,doc.querySelector('#dividend-summary h2').textContent);
       const railRanks = [...doc.querySelectorAll('[data-detail-peer-navigation] .switchRank')];
       assert.equal(railRanks.length, metric === 'dps' ? 1 : 0);
       if (metric === 'dps') {
@@ -561,7 +581,7 @@ test('a single dividend security keeps its information card without adding a com
   try {
     assert.equal(view.document.querySelector('#dividend-summary h2').textContent,'종목 배당 정보');
     assert.equal(view.document.querySelector('#dividend-comparison'),null);
-    assert.equal(view.document.querySelector('aside a[href="#dividend-summary"]'),null);
+    assert.equal(view.document.querySelector('#detail-metric-navigation a[href="#dividend-summary"]'),null);
   } finally {view.close();}
 });
 
@@ -574,7 +594,7 @@ test('financial secondary analysis separates loading, invalid ranges and missing
   for (const {overrides,expected} of scenarios) {
     let calls=0;
     const {DetailSurface}=loadFor('/security/KOSPI.005930/per',{
-      '@/components/restored-detail-charts':{ChartWhenVisible:chartBoundary,DividendComparisonChart:empty,DetailPriceHistory:empty,DetailAnnualHistory:empty,DetailFinancialAnalysis:()=>{calls++;return React.createElement('p',{role:'status'},'원천 데이터 없음');}},
+      '@/components/restored-detail-charts':{DividendComparisonChart:empty,DetailPriceHistory:empty,DetailAnnualHistory:empty,DetailFinancialAnalysis:()=>{calls++;return React.createElement('p',{role:'status'},'원천 데이터 없음');}},
     })('components/detail-surface.tsx');
     const view=documentFor(DetailSurface,primaryDetailProps({metric:'per',...overrides}));
     try {
@@ -635,15 +655,21 @@ test('company cap keeps the aggregate above its linked constituents and open his
   } finally {view.close();}
 });
 
-test('stock marketcap includes exact trading records and only shows listing history for material events',()=>{
+test('stock marketcap keeps trading records and omits the selector for one listing period even with a name change',()=>{
   const observed=[];
   const {DetailSurface}=loadFor('/security/KOSPI.005930/marketcap',{'@/components/restored-detail-charts':{
-    ChartWhenVisible:chartBoundary,DividendComparisonChart:empty,DetailFinancialAnalysis:empty,DetailAnnualHistory:empty,DetailPriceHistory:props=>{observed.push(props);return React.createElement('div',{'data-testid':'actual-price-history'});},
+    DividendComparisonChart:empty,DetailFinancialAnalysis:empty,DetailAnnualHistory:empty,DetailPriceHistory:props=>{observed.push(props);return React.createElement('div',{'data-testid':'actual-price-history'});},
   }})('components/detail-surface.tsx');
   const prices=[{date:'2026-10-01',close:'0',volume:'9007199254740993'},{date:'2026-10-07',close:'73000'},{date:'2026-10-08',close:'74000',rate:0,open:'73000',volume:'9007199254740994'}];
   const before=JSON.stringify(prices);
   const period={periodId:'current',securityId:'common',listingDate:'2000-01-01',delistingDate:null};
-  const input=primaryDetailProps({prices,search:{start:'2026-10-01',end:'2026-10-08'},security:{...primaryDetailProps().security,listingPeriods:[period],selectedPeriod:period,shares:'9007199254740995',sharesDate:'2026-10-08'}});
+  const input = primaryDetailProps({
+    prices, search: { start: '2026-10-01', end: '2026-10-08', period: period.periodId },
+    security: { ...primaryDetailProps().security, listingPeriods: [period], selectedPeriod: period,
+      lifecycleEvents: [{ eventId: 'rename', eventType: 'security_name_change', effectiveOn: '2021-03-15',
+        datePrecision: 'day', oldName: '이전 종목명', newName: common.korName }],
+      shares: '9007199254740995', sharesDate: '2026-10-08' },
+  });
   const view=documentFor(DetailSurface,input);
   try {
     const doc=view.document;
@@ -661,13 +687,18 @@ test('company overview and marketcap preserve route identity and offer their sco
   const corporation={name:'Samsung Electronics',korName:'삼성전자',industry:'전자 제조업',establishedDate:'1969-01-13',homepage:'https://example.com/company'};
   const detailCompany={...company,company:corporation,companyName:corporation.name};
   const range={start:'2026-09-01',end:'2026-10-08'};
+  const period = { periodId: 'listed', securityId: common.securityId, listingDate: '2020-01-02', delistingDate: null,
+    displayName: common.korName, displayExchange: common.exchange };
+  const security = { ...primaryDetailProps().security, listingPeriods: [period], selectedPeriod: period,
+    lifecycleEvents: [{ eventId: 'rename', eventType: 'company_name_change', effectiveOn: '2021-03-15',
+      datePrecision: 'day', oldName: '이전 법인명', newName: corporation.korName }] };
   for(const basic of [true,false]) {
     const headerProps=[];
     const pathname='/company/KOSPI.005930'+(basic?'':'/marketcap');
     const {DetailSurface}=loadFor(pathname,{
       '@/components/sticky-company-header':{StickyCompanyHeader:props=>{headerProps.push(props);return React.createElement('h1',null,props.displayName,props.titleSuffix);}},
     })('components/detail-surface.tsx');
-    const view=documentFor(DetailSurface,primaryDetailProps({company:detailCompany,companyPage:true,basic,search:range}));
+    const view=documentFor(DetailSurface,primaryDetailProps({company:detailCompany,companyPage:true,basic,security,search:range}));
     try {
       const doc=view.document;
       const nav=doc.querySelector('nav[aria-label="기업·종목 지표 이동"]');
@@ -692,8 +723,19 @@ test('company overview and marketcap preserve route identity and offer their sco
         assert.equal(table.closest('details'),null);
         assert.deepEqual([...table.tHead.rows[0].cells].map(cell=>cell.textContent),['종목','종목코드','시가총액(원)','종가(원)']);
         const profile=doc.querySelector('#company-information');
-        assertOrder(doc,['#current-overview','#securities-summary','#company-information']);
+        assertOrder(doc,['#current-overview','#securities-summary','#company-information','#listing-history']);
         assert.equal(order[0],'#securities-summary');
+        assert.equal(order.at(-1),'#listing-history');
+        assert.ok(doc.querySelector('.investor-outline-inline a[href="#listing-history"]'));
+        const history = doc.querySelector('#listing-history');
+        assert.equal(history.querySelector('details > summary').textContent, '전체 연혁 보기');
+        assert.match(history.textContent, /이전 법인명 → 삼성전자/);
+        const listingDate = history.querySelector(':scope > p time');
+        assert.equal(listingDate.dateTime, period.listingDate);
+        const periodText = listingDate.closest('p').textContent;
+        assert.match(periodText, /2020-01-02 ~ 현재/);
+        assert.match(periodText, /삼성전자 · KOSPI/);
+        assert.equal(history.querySelector('nav, a, button'), null);
         assert.match(profile.textContent,/전자 제조업/);
         assert.match(profile.textContent,/1969-01-13/);
         assert.equal(profile.querySelector('a').href,corporation.homepage);
@@ -713,7 +755,8 @@ test('company overview and marketcap preserve route identity and offer their sco
         assert.equal(hero.querySelector('.headlineRank').getAttribute('aria-label'), '기업 합산 시가총액 순위 1위');
         assert.equal(summary.querySelector('.marketcapHero'), null);
         assert.equal(order[0],'#current-overview');
-        assert.equal(doc.querySelector('#company-information'),null);
+        assert.equal(doc.querySelector('#company-information, #listing-history'),null);
+        assert.equal(doc.querySelector('a[href="#listing-history"]'), null);
         for(const member of [common,preferred]) {
           assert.ok(summary.querySelector('a[href^="/security/'+member.routeCode+'/marketcap?"]'));
         }
@@ -725,11 +768,28 @@ test('company overview and marketcap preserve route identity and offer their sco
   }
 });
 
+test('company overview keeps the name history when there are no listing dates to display', () => {
+  const { DetailSurface } = loadFor('/company/KOSPI.005930')('components/detail-surface.tsx');
+  const security = {
+    ...primaryDetailProps().security,
+    listingPeriods: [],
+    lifecycleEvents: [{ eventId: 'rename', eventType: 'company_name_change', effectiveOn: '2021-03-15',
+      datePrecision: 'day', oldName: '이전 법인명', newName: common.korName }],
+  };
+  const view = documentFor(DetailSurface, primaryDetailProps({ companyPage: true, basic: true, security }));
+  try {
+    const history = view.document.querySelector('#listing-history');
+    assert.equal(history.querySelector(':scope > p, nav'), null);
+    assert.match(history.querySelector('details').textContent, /이전 법인명 → 삼성전자/);
+    assert.ok(verifyOutline(view.document).includes('#listing-history'));
+  } finally { view.close(); }
+});
+
 test('company marketcap presents one combined chart and puts representative trading before annual records',()=>{
   const charts=[],priceCharts=[];
   const {DetailSurface}=loadFor('/company/KOSPI.005930/marketcap',{
     '@/components/interactive-chart-section':{InteractiveChartSection:props=>{charts.push(props);return React.createElement('div',{'data-testid':'company-history'});}},
-    '@/components/restored-detail-charts':{ChartWhenVisible:chartBoundary,DividendComparisonChart:empty,DetailFinancialAnalysis:empty,DetailAnnualHistory:empty,DetailPriceHistory:props=>{priceCharts.push(props);return React.createElement('div',{'data-testid':'representative-history'});}},
+    '@/components/restored-detail-charts':{DividendComparisonChart:empty,DetailFinancialAnalysis:empty,DetailAnnualHistory:empty,DetailPriceHistory:props=>{priceCharts.push(props);return React.createElement('div',{'data-testid':'representative-history'});}},
     '@/components/card-company-marketcap':{__esModule:true,default:()=>React.createElement('div',{'data-testid':'duplicate-composition'})},
   })('components/detail-surface.tsx');
   const prices=[{date:'2026-09-01',close:'0'},{date:'2026-10-08',close:'74000',rate:0}];
@@ -739,7 +799,7 @@ test('company marketcap presents one combined chart and puts representative trad
   const view=documentFor(DetailSurface,input);
   try {
     const doc=view.document;
-    assert.equal(charts.length,1);assert.equal(charts[0].type,'summary');assert.strictEqual(charts[0].companyMarketcapData,company);
+    assert.equal(charts.length,1);assert.equal(charts[0].selectedLabel,'기업 합산');assert.strictEqual(charts[0].companyMarketcapData,company);
     assert.equal(charts[0].start,input.search.start);assert.equal(charts[0].end,input.search.end);
     assert.ok(doc.querySelector('#chart-analysis [data-testid="company-history"]'));
     assert.equal(doc.querySelector('[data-testid="duplicate-composition"]'),null);
@@ -752,7 +812,7 @@ test('company marketcap presents one combined chart and puts representative trad
     assert.equal(priceCharts.length,1);assert.strictEqual(priceCharts[0].rows,prices);
     assert.equal(priceCharts[0].start,input.search.start);assert.equal(priceCharts[0].end,input.search.end);
     assert.equal(JSON.stringify(input),before,'presentational regrouping must not mutate the real histories');
-    const targets=[...doc.querySelectorAll('aside nav[aria-label="본문 목차"] a')].map(link=>{
+    const targets=[...doc.querySelectorAll('#detail-metric-navigation [data-detail-side-outline="left"] nav a')].map(link=>{
       const matches=doc.querySelectorAll(link.getAttribute('href'));assert.equal(matches.length,1,link.textContent);return matches[0];
     });
     assert.ok(doc.querySelector('[data-detail-header-actions] #history-download'));assert.ok(targets.includes(priceHistory));

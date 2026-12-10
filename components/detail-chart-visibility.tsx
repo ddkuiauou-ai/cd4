@@ -3,12 +3,8 @@
 import { Suspense, useCallback, useState, type ReactNode } from 'react';
 import { PendingChart } from './record-loading';
 
-export function DetailChartPlaceholder() {
-  return <div className="flex h-[280px] items-center justify-center border-y border-border text-sm text-muted-foreground sm:h-[320px]">차트 준비 중…</div>;
-}
-
-export function ChartWhenVisible({ children, fallback = <DetailChartPlaceholder />, onApproach, loadingLabel }: {
-  children: ReactNode; fallback?: ReactNode; onApproach?: () => void; loadingLabel?: string;
+export function ChartWhenVisible({ children, fallback, onApproach, loadingLabel }: {
+  children: ReactNode; fallback: ReactNode; onApproach?: () => void; loadingLabel?: string;
 }) {
   const [visible, setVisible] = useState(false);
   const observe = useCallback((element: HTMLDivElement | null) => {

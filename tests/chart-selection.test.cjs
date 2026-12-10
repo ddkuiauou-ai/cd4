@@ -91,7 +91,7 @@ test('selection follows the exact security ID across order changes and never fal
   }
 });
 
-for (const filename of ['chart-company-marketcap.tsx', 'chart-marketcap.tsx', 'chart-pie-marketcap.tsx']) {
+for (const filename of ['chart-marketcap.tsx', 'chart-pie-marketcap.tsx']) {
   test(`${filename}: actual Recharts component preserves the SSR loading boundary without browser globals`, () => {
     assert.equal(typeof window, 'undefined');
     const Chart = createLoader()(path.join(root, 'components', filename)).default;
@@ -159,36 +159,34 @@ async function withSelectionEnvironment(run) {
   }
 }
 
-for (const filename of ['chart-company-marketcap.tsx', 'chart-marketcap.tsx']) {
-  test(`${filename}: mounted selection changes one preferred series, preserves both coded legend/tooltip entries, then selects the total`, async () => {
-    await withSelectionEnvironment(async ({ container, render, load }) => {
-      const Chart = load(path.join(root, 'components', filename)).default;
-      const selectedKeys = () => [...container.querySelectorAll('[data-series-key]')]
-        .filter(node => Number(node.dataset.strokeWidth) > 1.5).map(node => node.dataset.seriesKey);
-      for (const selectedSecurityId of [identities[2].securityId, identities[1].securityId]) {
-        await render(Chart, { ...chartProps, selectedSecurityId, selectedType: '우선주' });
-        assert.deepEqual(selectedKeys(), [series.find(item => item.securityId === selectedSecurityId).key]);
-        const legend = container.querySelector('[data-chart-legend]').textContent;
-        const tooltip = container.querySelector('[data-chart-tooltip]').textContent;
-        for (const ticker of ['005935', '005936']) {
-          assert.ok(legend.includes(ticker), `Legend must distinguish ${ticker}`);
-          assert.ok(tooltip.includes(ticker), `Tooltip must retain ${ticker}`);
-        }
+test('marketcap chart: mounted selection changes one preferred series, preserves both coded legend/tooltip entries, then selects the total', async () => {
+  await withSelectionEnvironment(async ({ container, render, load }) => {
+    const Chart = load(path.join(root, 'components/chart-marketcap.tsx')).default;
+    const selectedKeys = () => [...container.querySelectorAll('[data-series-key]')]
+      .filter(node => Number(node.dataset.strokeWidth) > 1.5).map(node => node.dataset.seriesKey);
+    for (const selectedSecurityId of [identities[2].securityId, identities[1].securityId]) {
+      await render(Chart, { ...chartProps, selectedSecurityId, selectedType: '우선주' });
+      assert.deepEqual(selectedKeys(), [series.find(item => item.securityId === selectedSecurityId).key]);
+      const legend = container.querySelector('[data-chart-legend]').textContent;
+      const tooltip = container.querySelector('[data-chart-tooltip]').textContent;
+      for (const ticker of ['005935', '005936']) {
+        assert.ok(legend.includes(ticker), `Legend must distinguish ${ticker}`);
+        assert.ok(tooltip.includes(ticker), `Tooltip must retain ${ticker}`);
       }
-      const reversed = [...series].reverse();
-      await render(Chart, { ...chartProps, series: reversed,
-        data: helpers.createMarketcapChartData(history, reversed), selectedSecurityId: identities[2].securityId });
-      assert.deepEqual(selectedKeys(), [series[2].key]);
-      await render(Chart, { ...chartProps, selectedType: '시가총액 구성' });
-      assert.deepEqual(selectedKeys(), ['총합계']);
-      await render(Chart, { ...chartProps, data: [] });
-      assert.match(container.textContent, /차트 데이터/);
-      assert.equal(container.querySelector('[data-series-key]'), null);
-      await render(Chart, { ...chartProps, selectedSecurityId: identities[2].securityId });
-      assert.deepEqual(selectedKeys(), [series[2].key]);
-    });
+    }
+    const reversed = [...series].reverse();
+    await render(Chart, { ...chartProps, series: reversed,
+      data: helpers.createMarketcapChartData(history, reversed), selectedSecurityId: identities[2].securityId });
+    assert.deepEqual(selectedKeys(), [series[2].key]);
+    await render(Chart, { ...chartProps, selectedType: '시가총액 구성' });
+    assert.deepEqual(selectedKeys(), ['총합계']);
+    await render(Chart, { ...chartProps, data: [] });
+    assert.match(container.textContent, /차트 데이터/);
+    assert.equal(container.querySelector('[data-series-key]'), null);
+    await render(Chart, { ...chartProps, selectedSecurityId: identities[2].securityId });
+    assert.deepEqual(selectedKeys(), [series[2].key]);
   });
-}
+});
 
 test('pie selection follows security identity across equal names and reordered slices, and leaves company composition neutral', async () => {
   await withSelectionEnvironment(async ({ container, render, load }) => {
