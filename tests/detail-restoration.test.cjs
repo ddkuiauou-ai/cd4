@@ -16,8 +16,9 @@ test('provided financial observations retain real zero and negatives and missing
   ],'eps');
   assert.deepEqual(rows.map(row=>row.value),['0','-100',null]);
   assert.equal(analysis.summarizeBusinessWindow(rows).mean,'-50');
-  const per=load('lib/per-utils.ts').processPERData([{date:'2026-01-01',per:10,eps:null},{date:'2026-01-02',per:0,eps:0}]);
-  assert.deepEqual(per.map(row=>[row.value,row.eps]),[[10,null],[0,0]]);
+  const records = [{date:'2026-01-01', per:'10', eps:null}, {date:'2026-01-02', per:'0', eps:'0'}];
+  assert.deepEqual(helpers.detailObservations(records, 'per').map(row => row.value), ['10', '0']);
+  assert.deepEqual(helpers.detailObservations(records, 'eps').map(row => row.value), [null, '0']);
 });
 
 test('monthly means carry raw observation counts and exact large strings',()=>{
@@ -171,13 +172,25 @@ test('composition requires backend completeness, positive total and same-date su
 const publication={asOf:'2026-10-08'};
 const security={securityId:'security-id',routeCode:null,name:'Test',korName:'테스트',ticker:'000001',exchange:'KOSPI',type:'보통주',state:'published',per:'10',perState:'provided',perDate:'2026-10-08',price:'100',priceState:'provided',priceDate:'2026-10-08',marketcap:'9007199254740993',publication,company:null};
 const common={security,company:null,companySecs:[],ranking:{currentRank:1,rankDate:'2026-10-08'},neighbors:[],priceHistory:[],history:[{date:'2026-10-01',per:'0'},{date:'2026-10-08',per:'10'}]};
+
+test('market cap comparison retains member amounts without sending raw audit columns to the client', async () => {
+  const row = {date: '2026-10-08', securityId: security.securityId, marketcap: security.marketcap};
+  const registeredHistory = [{date: row.date, totalMarketcap: row.marketcap, partial: false}];
+  const company = {companyId: 'issuer', company: null, resultSourceRef: 'internal', registeredHistory,
+    aggregatedHistory: registeredHistory, securities: [{...security, marketcapHistory: [{...row, sourceRef:'internal'}]}]};
+  const page = pageLoader({...common, company, history:[row]});
+  const view = await page.pages.RestoredSecurityDetail({code:'security-id',metric:'marketcap'});
+  assert.deepEqual(view.props.company.securities[0].marketcapHistory,[row]);
+  assert.deepEqual(view.props.company.registeredHistory,registeredHistory);
+  assert.equal(Object.hasOwn(view.props.company,'resultSourceRef'),false);
+});
 test('detail uses one snapshot, preserves rich sections and exports the full exact history despite selected range',async()=>{
   const page=pageLoader(common);
   const html=renderToStaticMarkup(await page.pages.RestoredSecurityDetail({code:'security-id',metric:'per',search:{start:'2026-10-08',end:'2026-10-08'}}));
   assert.equal(page.calls(),1);
   for(const text of ['PER 추이','과거 분포','기간별 평균','월별 기록','연도별 기록','전체 이력 CSV'])assert.ok(html.includes(text),text);
   assert.doesNotMatch(html, /input type="date"|순위 CSV/);
-  assert.equal(page.csv().data.length,2);assert.equal(page.csv().data[0].per,'0');assert.equal(page.csv().data[1].per,'10');
+  assert.equal(page.csv().data.length,2);assert.equal(page.csv().data[0]['PER(배)'],'0');assert.equal(page.csv().data[1]['PER(배)'],'10');
   assert.equal(page.csv().label,'테스트 PER 전체 이력 CSV');assert.equal(page.csv().buttonText,'CSV');
 });
 
@@ -202,16 +215,16 @@ test('unpublished detail never exposes a stale current metric or last provided r
   assert.match(html,/아직 공개된 종목 지표가 없습니다/);
 });
 
-test('company without a common stock retains master metadata and exact registered CSV with coverage',async()=>{
+test('company without a common stock retains master metadata but CSV never labels a partial result as a company total',async()=>{
   const company={companyId:'company-id',routeCode:null,companyName:'Test Corporation',companyKorName:'테스트기업',state:'published',publication,totalMarketcap:'9007199254740993',totalMarketcapDate:'2026-10-08',company:{industry:'제조업',homepage:'https://example.com',establishedDate:'2000-01-01'},securities:[{securityId:'one',ticker:'DUP',korName:'우선주'}]};
-  const history=[{date:'2026-10-08',totalMarketcap:'9007199254740993',securitiesBreakdown:{one:'9007199254740993'},observedCount:1,targetCount:2,observedSecurityIds:['one'],partial:true}];
+  const history=[{date:'2026-10-07',totalMarketcap:'9007199254740995',observedCount:2,targetCount:2,partial:false},
+    {date:'2026-10-08',totalMarketcap:'9007199254740993',securitiesBreakdown:{one:'9007199254740993'},observedCount:1,targetCount:2,observedSecurityIds:['one'],partial:true}];
   const page=pageLoader({...common,security:null,company,history});
   const html=renderToStaticMarkup(await page.pages.RestoredCompanyDetail({code:'company-id',basic:true}));
   assert.match(html,/제조업/);assert.match(html,/example.com/);assert.match(html,/2000-01-01/);
   renderToStaticMarkup(await page.pages.RestoredCompanyDetail({code:'company-id'}));
-  const csv=page.csv().data[0];assert.equal(csv['등록 종목 합계'],'9007199254740993');assert.equal('totalMarketcap' in csv,false);
-  const serialized=load('lib/csv/ranking.ts').serializeCsvRows(page.csv().data);assert.match(serialized.split('\n')[0],/등록 종목 합계/);assert.match(serialized,/9007199254740993/);assert.equal(csv.observedCount,1);assert.equal(csv.targetCount,2);
-  assert.ok(Object.keys(csv).some(header=>header.includes('one')));
+  const serialized=load('lib/csv/ranking.ts').serializeCsvRows(page.csv().data);
+  assert.equal(serialized, '날짜,기업 합산 시가총액(원),대표 보통주 수정종가(원)\n2026-10-07,9007199254740995,\n2026-10-08,,');
 });
 
 

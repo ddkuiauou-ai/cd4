@@ -1,7 +1,7 @@
-import { SiteDocumentLink as Link } from '@/components/site-document-link';
+import { MarketcapRangeLink as Link } from './marketcap-chart-range';
 import type { ReactNode } from 'react';
 import { formatInvestorAmount, formatInvestorNumber, usesInvestorPrecision } from '@/lib/investor-number';
-import { businessPercentageOf, businessRatio, compareBusinessValues, formatBusinessValue, formatCompactBusinessValue, isBusinessDay, roundBusinessValue, subtractBusinessValues, type BusinessValue } from '@/lib/business-analysis';
+import { businessPercentageOf, businessRatio, compareBusinessValues, formatBusinessValue, formatCompactBusinessValue, formatMarketcapAmount, isBusinessDay, roundBusinessValue, subtractBusinessValues, type BusinessValue } from '@/lib/business-analysis';
 import { businessDate } from '@/lib/data/dto';
 import { DETAIL_METRICS, earlierDate, sourceValue, type DetailAnnualRow, type DetailMetric } from '@/lib/detail-presentation';
 import { companyPath, securityPath } from '@/lib/entity-paths';
@@ -212,7 +212,7 @@ export function ConstituentsTable({ members, scope, csvStem, company, showCsv, b
       ...numCell(value, '원', date, metric === 'marketcap'),
       display: value == null ? '—' : <Link prefetch={false} href={detailHref(securityPath(member, metric ?? 'marketcap'), range) + (metric ? '' : '#price-history')}
         title={detailValue(value, '원')} aria-label={name + ' ' + (metric ? '시가총액' : '종가') + ' ' + detailValue(value, '원')}>
-        {detailValue(value, '원', metric === 'marketcap')}
+        {metric === 'marketcap' ? formatMarketcapAmount(value).replace(/\s?원$/, '원') : detailValue(value, '원')}
       </Link>,
     });
     return { key: member.securityId, cells: [
@@ -368,9 +368,17 @@ export function DividendTable({ members, securityId, metric, csvStem, scope, bas
     const price = memberPrice(member);
     const target = key === securityId && metric ? securityPriceHistoryHref(member, scope.periodId)
       : detailHref(securityPath(member, 'marketcap'), { ...scope, periodId: key === securityId ? scope.periodId : undefined }) + '#price-history';
+    function dividendCell(field: 'dps' | 'div', unit: string, observation: typeof dps) {
+      const cell = makeCell(observation.value, unit, observation.date);
+      if (metric || observation.value == null || !metricAvailable(member, field)) return cell;
+      return { ...cell, display: <Link prefetch={false} href={detailHref(securityPath(member, field), scope)}
+        aria-label={name + ' ' + detailMetricLabel(field) + ' ' + detailValue(observation.value, unit)}>
+        {detailValue(observation.value, unit)}
+      </Link> };
+    }
     return { key, selected: key === securityId, cells: [
       { value: name, display: <>{name}{member.ticker && <small>{member.ticker}</small>}</> },
-      makeCell(dps.value, '원', dps.date), makeCell(div.value, '%', div.date),
+      dividendCell('dps', '원', dps), dividendCell('div', '%', div),
       { ...makeCell(price.value, '원', price.date), display: price.value == null ? '—'
         : <Link prefetch={false} href={target} title={detailValue(price.value, '원')} aria-label={name + ' 종가 ' + formatAmount(price.value, '원')}>{formatAmount(price.value, '원')}</Link> },
     ] };
@@ -496,7 +504,7 @@ export function valuationReference({ metric, currentDate, sourceHistory, prices 
     if (!date || date > target || observation && date <= observation.date) continue;
     const value = fieldValue(row, metric);
     const input = fieldValue(row, related);
-    const price = fieldValue(priceByDay.get(date), 'close');
+    const price = fieldValue(priceByDay.get(date), 'officialClose') ?? fieldValue(priceByDay.get(date), 'close');
     if (value == null || metric === 'per' && (input == null || price == null)) continue;
     observation = { date, metric: value, related: input, price };
   }
@@ -638,7 +646,7 @@ export function ValuationSummary({ metric, security, previous, scope, quoteChang
 }
 
 export function companyMetricLinks(members: DetailSecurityRow[], scope: Scope) {
-  return (['per', 'pbr'] as const).flatMap(metric => {
+  return (['per', 'eps', 'pbr', 'bps'] as const).flatMap(metric => {
     const member = members.find(row => metricAvailable(row, metric));
     if (!member) return [];
     return [{ metric, member, value: securityValue(member, metric),

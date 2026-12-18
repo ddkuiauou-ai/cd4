@@ -30,8 +30,14 @@ test('real ranking downloader validates pinned revision and scope before saving,
   const basis = { scope: 'security', metric: 'per', scopeKey: 'kospi', rankDate: '2026-10-06', referenceDate: '2026-10-06',
     generatedAt: '2026-10-06T08:00:00Z', revision: '9007199254740993', calculationId: 'calc-export' };
   const row = { currentRank: 1, priorRank: 3, companyId: 'company-1', securityId: 'security-1', name: '기업',
-    ticker: '005930', exchange: 'KOSPI', type: '보통주', value: '9007199254740993', metricDate: '2026-10-06' };
-  const valid = overrides => csv.serializeRankingCsv({ ...basis, rows: [row], totalCount: 1, ...overrides });
+    ticker: '005930', exchange: 'KOSPI', type: '보통주', value: '9007199254740993', close:'87100', metricDate: '2026-10-06' };
+  const valid = (overrides = {}) => {
+    const meta = { ...basis, totalCount: 1, ...overrides };
+    const headers = { 'X-Ranking-Scope': meta.scope, 'X-Ranking-Metric': meta.metric, 'X-Ranking-Scope-Key': meta.scopeKey,
+      'X-Ranking-Reference-Date': meta.referenceDate, 'X-Ranking-Generated-At': meta.generatedAt,
+      'X-Ranking-Revision': meta.revision, 'X-Ranking-Calculation-Id': meta.calculationId, 'X-Ranking-Row-Count': String(meta.totalCount) };
+    return new Response(csv.serializeRankingCsv({ rows:[row], ...meta }), {headers});
+  };
   let key = 0;
   async function activate(nextResponse) {
     response = nextResponse;
@@ -46,10 +52,10 @@ test('real ranking downloader validates pinned revision and scope before saving,
   try {
     const { createRoot } = require('react-dom/client');
     mounted = createRoot(document.getElementById('root'));
-    await activate(new Response(valid()));
+    await activate(valid());
     assert.deepEqual(requests[0], { url: '/ranking-data/securities-per.csv?revision=9007199254740993&scope=kospi', options: { cache: 'no-store' } });
     assert.equal(files.length, 1); assert.equal(files[0].name, 'per-securities-2026-10-06.csv');
-    assert.match(await blobs[0].text(), /9007199254740993/);
+    assert.match(await blobs[0].text(), /9007199254740993,87100/);
     assert.match(document.body.textContent, /다운로드 시작 · 전체 1행/);
 
     await activate(new Response('changed', { status: 409 }));
@@ -59,17 +65,14 @@ test('real ranking downloader validates pinned revision and scope before saving,
     assert.equal(files.length, 1); assert.match(document.body.textContent, /아직 공개되지 않아/);
     assert.equal(document.querySelector('a[href="/per?scope=kospi"]'), null);
 
-    await activate(new Response(valid({ scopeKey: 'kosdaq' })));
+    await activate(valid({ scopeKey: 'kosdaq' }));
     assert.equal(files.length, 1); assert.match(document.body.textContent, /내려받지 못했어요/);
-    await activate(new Response(valid({ revision: '9007199254740994' })));
+    await activate(valid({ revision: '9007199254740994' }));
     assert.equal(files.length, 1); assert.match(document.body.textContent, /화면과 파일의 자료가 다릅니다/);
     assert.ok(document.querySelector('a[href="/per?scope=kospi"]'));
 
-    const zero = valid({ rows: [], totalCount: 0 });
-    const zeroHeaders = { 'X-Ranking-Scope': 'security', 'X-Ranking-Metric': 'per', 'X-Ranking-Scope-Key': 'kospi',
-      'X-Ranking-Reference-Date': basis.referenceDate, 'X-Ranking-Generated-At': basis.generatedAt,
-      'X-Ranking-Revision': basis.revision, 'X-Ranking-Calculation-Id': basis.calculationId, 'X-Ranking-Row-Count': '0' };
-    await activate(new Response(zero, { headers: zeroHeaders }));
+    const zero = csv.serializeRankingCsv({ ...basis, rows:[], totalCount:0 });
+    await activate(valid({ rows: [], totalCount: 0 }));
     assert.equal(files.length, 2); assert.match(document.body.textContent, /다운로드 시작 · 전체 0행/);
     assert.equal((await blobs[1].text()).split('\n').length, 1);
     await activate(new Response(zero));

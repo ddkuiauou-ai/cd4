@@ -1,9 +1,9 @@
 import { compareBusinessValues, isBusinessDay } from '@/lib/business-analysis';
 import type { DetailObservation } from '@/lib/detail-presentation';
 
-export const marketcapPeriods = [['3M', '최근 3개월'], ['1Y', '1년'], ['5Y', '5년'], ['all', '전체']];
-export const marketcapPeriodMonths: Record<string, number> = { '3M': 3, '1Y': 12, '5Y': 60 };
-export const isMarketcapMonthly = (period: string) => period === '1Y' || period === '5Y';
+export const marketcapPeriods = [['3M', '최근 3개월'], ['1Y', '1년'], ['3Y', '3년'], ['5Y', '5년'], ['10Y', '10년'], ['20Y', '20년'], ['all', '전체']];
+export const marketcapPeriodMonths: Record<string, number> = { '3M': 3, '1Y': 12, '3Y': 36, '5Y': 60, '10Y': 120, '20Y': 240 };
+export const isMarketcapMonthly = (period: string) => period !== '3M' && period !== 'all';
 
 export function getMarketcapPeriod(value: string | null | undefined) {
   return marketcapPeriods.find(([id]) => id === value)?.[0];
@@ -16,6 +16,8 @@ export function withMarketcapChartRanges(source: URL, href?: string) {
     if (value) target.searchParams.set(key, value);
     else target.searchParams.delete(key);
   }
+  const date = source.searchParams.get('observation');
+  if (date && isBusinessDay(date)) target.searchParams.set('observation', date);
   return target;
 }
 

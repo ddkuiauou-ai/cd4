@@ -6,7 +6,7 @@ const os = require('node:os');
 const { createBusinessPageLoader } = require('./helpers/business-page-loader.cjs');
 const { fixture, day, publication } = require('./helpers/business-data.cjs');
 const { createStaticAliases } = require('../scripts/static-aliases.cjs');
-const { projectExpected, firstDifference, routeInventory, normalizeAuditTimestamps } = require('../scripts/verify-static-input.cjs');
+const { assertReusableStaticInput, projectExpected, firstDifference, routeInventory, normalizeAuditTimestamps } = require('../scripts/verify-static-input.cjs');
 const { routeFingerprints, planRender } = require('../scripts/static-render-plan.cjs');
 
 function write(directory, filename, value) {
@@ -23,6 +23,35 @@ function input(t) {
   write(directory, 'manifest.json', manifest);
   return { directory, manifest, server: createBusinessPageLoader().load('lib/static-build/server.ts') };
 }
+
+test('reuse accepts adjusted snapshots and rejects nominal archives and legacy CSV bodies before rendering', t => {
+  const { directory, manifest } = input(t);
+  const check = () => assertReusableStaticInput(directory, manifest);
+  manifest.securityCodes = ['KOSPI.005930'];
+  manifest.securityAliases = { 'KOSPI.005930': 'common' };
+  const columns = ['date', 'close', 'officialClose', 'shares'];
+  write(directory, 'assets/price.json', { columns });
+  write(directory, 'data/security/common.json', { assets: { prices: '/price.json' } });
+  for (const route of ['company-marketcap', 'security-marketcap', 'security-pbr', 'security-bps', 'security-eps', 'security-div', 'security-dps']) {
+    write(directory, 'rankings/' + route + '.json', { scopes: { 'krx-all': { state: 'unpublished' } } });
+  }
+  const metadata = { scope: 'security', metric: 'per', scopeKey: 'krx-all', referenceDate: '2026-10-16', rankDate: '2026-10-16',
+    generatedAt: '2026-10-16T09:00:00Z', revision: '1', calculationId: 'first', totalCount: 0 };
+  write(directory, 'rankings/security-per.json', { scopes: { 'krx-all': { state: 'published', totalCount: 0, csv: { url: '/per.csv', metadata } } } });
+  const csv = path.join(directory, 'assets/per.csv');
+  fs.writeFileSync(csv, '\uFEFF순위,종목코드,시장,종목명,PER(배),기준일 종가(원)');
+  assert.doesNotThrow(check);
+  Object.assign(manifest, { separatedCompanyAssets: true, historyPacks: true });
+  assert.throws(check, /baseline/);
+  manifest.adjustmentCounts = { common: 42 };
+  write(directory, 'data/security/common.json', { assets: { yearly: { prices: { archive: '/past.json', current: '/price.json' } } } });
+  write(directory, 'assets/past.json', { columns: ['date', 'close'] });
+  assert.throws(check, /price columns/);
+  write(directory, 'assets/past.json', { columns });
+  assert.doesNotThrow(check);
+  fs.writeFileSync(csv, '\uFEFF범위,지표,단위,표시 참고 기준일,순위 기준일,파일 산출 시각');
+  assert.throws(check, /CSV 형식/);
+});
 
 test('release fingerprints refresh live routes while retaining stable ended details', t => {
   const { directory } = input(t);
@@ -224,7 +253,7 @@ test('static dividend comparison reads the sibling at the exact anniversary obse
     { date, dps: '1447', div: '0', price: '70000' });
 });
 
-test('a lagging company publication keeps the rolling dividend window while ended detail uses its listing cutoff', t => {
+test('a lagging company publication keeps pre-five-year comparison points within each member listing cutoff', t => {
   const { directory, manifest, server } = input(t);
   const archivedDay = '2026-10-07';
   const publicationDay = '2027-01-04';
@@ -246,7 +275,8 @@ test('a lagging company publication keeps the rolling dividend window while ende
   write(directory, 'data/security/preferred.json', { security: preferred, assets: { historyCutoff: archivedDay }, rankings: {}, metrics: records });
   const detail = server.getStaticSecurityDetail('common', 'dps');
   assert.equal(detail.security.historyCutoff, publicationDay);
-  assert.deepEqual(detail.companySecs.map(member => member.dividendHistory.map(row => row.date)), [[archivedDay], [archivedDay]]);
+  assert.deepEqual(detail.companySecs.map(member => member.dividendHistory.map(row => row.date)),
+    [['2021-10-11', archivedDay], ['2021-10-11', archivedDay]]);
   const final = server.getStaticSecurityDetail('preferred', 'dps');
   assert.equal(final.security.selectedPeriod.periodId, 'final');
   assert.equal(final.security.historicalPeriod, false);

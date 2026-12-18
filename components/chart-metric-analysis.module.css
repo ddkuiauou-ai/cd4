@@ -1,0 +1,37 @@
+.distribution { margin-top: 12px; min-width: 0; font-variant-numeric: tabular-nums; }
+.guides { font-size: 13px; }
+.key, .summary {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.summary { justify-content: center; margin-top: 6px; }
+.key span:last-child { margin-inline-start: auto; }
+.curve { display: inline-flex; align-items: center; gap: 6px; }
+.curve::before { content: ''; width: 15px; border-top: 2px solid var(--chart-2); }
+.tooltip {
+  width: max-content;
+  max-width: min(16rem, calc(100vw - 48px));
+  box-sizing: border-box;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  font-weight: 500;
+  border-radius: 6px;
+  padding: 10px 14px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 14%);
+  outline: 1px solid var(--border);
+  text-align: start;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+  pointer-events: none;
+}
+.tooltip strong { display: block; font-size: 16px; margin-top: 2px; }
+.heatmap { min-width: 0; max-width: 100%; }
+.heatmapTip { position: fixed; z-index: 80; }

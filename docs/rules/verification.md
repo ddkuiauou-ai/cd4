@@ -4,8 +4,11 @@
 
 - [package.json](../../package.json)의 스크립트를 `bun run <스크립트>`로 호출한다. Next.js와 `node --test`는 기존 Node 런타임으로 실행한다. 설치·lockfile·CI 전환은 별도 변경이다.
 - 실행 전 `bun --version`·`node --version`을 확인한다. Node는 [.nvmrc](../../.nvmrc)·[pnpm 설정](../../pnpm-workspace.yaml), 의존성은 [pnpm 잠금파일](../../pnpm-lock.yaml)을 따른다. 전체 정적 빌드·벤치마크의 [내부 검사](../../scripts/static-tools.cjs)는 Node 22.23.3과 pnpm 10.34.6을 요구한다.
+- 개발 서버에서 Node 경고와 PostCSS 패닉이 함께 나오면 실행 중인 Node를 확인하고 서버를 재시작한다. 캐시 영향을 확인할 때는 서버를 중지한 뒤 `.next/dev/cache/turbopack`만 비우고 같은 Node로 재시작해 홈 HTTP 응답과 브라우저의 랭킹·CSS 로딩을 비교한다. 평소에는 `.nvmrc`의 Node로 `bun run dev`를 실행한다. nvm을 쓰는 셸에서는 `nvm use`로 전환하고, 해당 버전이 설치되어 있지 않으면 먼저 `nvm install`을 실행한다.
 - **프로덕션 빌드 전** `NODE_ENV`를 확인한다. 개발 셸에서 `development`가 상속됐다면 해당 실행에서 해제하거나 `production`으로 지정한다. `bun run build`와 `bun run build:static` 모두에 적용한다.
 - 운영 배포와 복구는 [R2 운영 안내](../static-export.md#r2-운영)를 따른다. [Netlify](../../.github/workflows/deploy-netlify.yml)는 별도 보관 중인 수동 경로다.
+- GitHub에 푸시·머지하면서 배포를 보류할 때는 브랜치 끝 커밋과 머지 커밋 제목에 모두 `[skip vercel]`을 넣는다. [Vercel 빌드 제외 조건](../../vercel.json)은 커밋 제목만 검사한다. 각 SHA의 GitHub 상태를 확인하고 R2 게시는 별도로 관리한다.
+- 관리형 Windows에서 Node 테스트 프로세스 실행이 `spawn EPERM`으로 차단되면 `node --experimental-test-isolation=none --test tests/<파일>.test.cjs`로 필요한 회귀를 확인할 수 있다. 프로세스·포트·심볼릭 링크가 필요한 검사와 파일 격리가 필요한 검사는 별도로 확인하고 결과를 구분한다.
 
 ## 명령 선택
 
@@ -25,7 +28,7 @@
 | 변경 | 확인할 결과 |
 | --- | --- |
 | 문서·지침 | 변경 전후 분량·diff·상대 링크와 절·명령·중복 또는 충돌·`git diff --check`를 확인한다. 대표 작업이 진입점에서 최종 기준과 근거까지 이어지는지 읽어 본다. 새 세션의 자동 주입 여부는 별도 확인 사항이다. |
-| 로직·컴포넌트 | 관련 회귀부터 실행하고 필요에 따라 lint·typecheck를 더한다. 영향이 넓으면 전체 테스트·lint·typecheck와 해당 출력 모드 빌드를 실행한다. 새 테스트는 기존 검사가 놓칠 동작·실패 위험을 대상으로 한다. |
+| 로직·컴포넌트 | 관련 회귀부터 실행하고 필요에 따라 lint·typecheck를 더한다. 영향이 넓으면 전체 테스트·lint·typecheck와 해당 출력 모드 빌드를 실행한다. 테스트에서만 로드하는 옛 컴포넌트는 실제 화면과 동적 경로를 대조한다. 교체된 경우 유효한 동작 검사를 현재 경로로 옮기고 사용처가 없는 코드와 모의 구현을 함께 정리한다. |
 | 공개 결과·DTO | 관련 business-results, data-snapshot-contract, ranking-csv, security-lifecycle 회귀를 선택한다. 값·기준일·0/NULL·큰 수·미공개/0건·revision 변경과 화면/CSV 일치를 확인한다. |
 | 스키마·migration | 체인 검사와 필요한 격리 PG18 검사를 수행한다. 지원 환경 부재나 권한 실패를 명시한다. 실제 업무 DB 적용 여부는 [DB 안내](../postgresql.md)에 따라 확인한다. |
 | UI | [UI 규칙](ui.md#구현과-확인)에 따라 변경한 흐름을 실제 브라우저에서 확인한다. |
@@ -40,4 +43,3 @@
 
 - `git status --short`와 관련 diff로 제품 변경, 필요한 회귀 검사, 임시 파일을 확인한다. 해당 작업에서 만든 미사용 스크립트·중간 캡처·검증용 데이터만 정리하고, 유지할 테스트는 검증하는 동작과 fixture의 범위가 드러나게 한다. 브라우저 검증용 기록을 주입했다면 검사 전 상태로 복원한다.
 - 지침은 [문서 안내](../README.md#현재-지침과-기준)가 연결하는 소유 문서에 반영한다. 시안·캡처·생성물에 담긴 당시 수치와 동작은 날짜와 환경이 붙은 증거로 사용한다.
-- 관리형 Windows에서 Node 테스트 프로세스 실행이 `spawn EPERM`으로 차단되면 `node --experimental-test-isolation=none --test tests/<파일>.test.cjs`로 필요한 회귀를 확인할 수 있다. 프로세스·포트·심볼릭 링크가 필요한 검사와 파일 격리가 필요한 검사는 별도로 확인하고 결과를 구분한다.

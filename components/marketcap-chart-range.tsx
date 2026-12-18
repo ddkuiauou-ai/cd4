@@ -1,6 +1,7 @@
 'use client';
 
 import { SiteDocumentLink as Link } from '@/components/site-document-link';
+import { isBusinessDay } from '@/lib/business-analysis';
 import { useSyncExternalStore, type ComponentProps } from 'react';
 import { getMarketcapPeriod, marketcapPeriods, withMarketcapChartRanges } from './detail-chart-observations';
 import styles from './detail-chart.module.css';
@@ -17,6 +18,20 @@ function subscribe(onChange: () => void) {
   };
 }
 
+export function useObservationDate() {
+  const date = useSyncExternalStore(subscribe, () => new URLSearchParams(window.location.search).get('observation') ?? '', () => '');
+  return isBusinessDay(date) ? date : '';
+}
+
+export function selectObservation(date: string, reveal: boolean) {
+  if (!isBusinessDay(date)) return;
+  const url = new URL(window.location.href);
+  if (reveal) url.searchParams.set('capRange', 'all');
+  url.searchParams.set('observation', date);
+  window.history.replaceState(window.history.state, '', url);
+  window.dispatchEvent(new Event(rangeEvent));
+}
+
 export function useMarketcapChartRange(key: RangeKey, initial: string | undefined) {
   const fallback = key === 'capRange' ? '5Y' : '3M';
   const period = useSyncExternalStore(
@@ -24,8 +39,12 @@ export function useMarketcapChartRange(key: RangeKey, initial: string | undefine
     () => getMarketcapPeriod(new URLSearchParams(window.location.search).get(key)) ?? fallback,
     () => getMarketcapPeriod(initial) ?? fallback,
   );
-  function select(value: string) {
+  function select(value: string, keepDate = false) {
     const url = new URL(window.location.href);
+    if (key === 'capRange') {
+      url.searchParams.delete('priceRange');
+      if (!keepDate) url.searchParams.delete('observation');
+    }
     if (value === fallback) url.searchParams.delete(key);
     else url.searchParams.set(key, value);
     window.history.replaceState(window.history.state, '', url);
@@ -34,17 +53,22 @@ export function useMarketcapChartRange(key: RangeKey, initial: string | undefine
   return { period, select };
 }
 
-export function useMarketcapTargetHref(href: string | undefined, enabled: boolean) {
-  return useSyncExternalStore(subscribe, () => {
-    if (!href || !enabled) return href;
-    const target = withMarketcapChartRanges(new URL(window.location.href), href);
+/** The destination owns its listing period, explicit date bounds and fragment.
+ * Only the chart range follows the reader across metrics and share classes. */
+export function useDetailChartHref() {
+  const source = useSyncExternalStore<string | null>(subscribe, () => window.location.href, () => null);
+  return (href: string) => {
+    if (!source || !/^https?:/.test(source)) return href;
+    const current = new URL(source);
+    const target = withMarketcapChartRanges(current, href);
+    if (target.origin !== current.origin || !/^\/(company|security)\//.test(target.pathname)) return href;
     return target.pathname + target.search + target.hash;
-  }, () => href);
+  };
 }
 
 export function MarketcapRangeLink({ href, ...props }: Omit<ComponentProps<typeof Link>, 'href'> & { href: string }) {
-  const destination = useMarketcapTargetHref(href, true);
-  return <Link {...props} href={destination ?? href} />;
+  const chartHref = useDetailChartHref();
+  return <Link {...props} href={chartHref(href)} />;
 }
 
 export function MarketcapRangeControls({ label, period, select }: { label: string; period: string; select: (value: string) => void }) {

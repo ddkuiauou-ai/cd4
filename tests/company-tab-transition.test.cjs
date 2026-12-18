@@ -133,11 +133,11 @@ test('static company tab changes keep pending or loaded shared assets and never 
   } finally {await harness.close();}
 });
 
-test('first-entry company loading represents two company tabs',()=>{
+test('first-entry company loading reserves the actual member table and navigation',()=>{
   const {CompanyDetailLoading}=loader()('components/company-detail-loading.tsx');
   const dom=new JSDOM(renderToStaticMarkup(React.createElement(CompanyDetailLoading)));
   try {
-    assert.equal(dom.window.document.querySelectorAll('.detail-company-nav > span').length,2);
+    assert.equal(dom.window.document.querySelectorAll('[data-company-record="securities"] [data-row]:not([data-row="header"])').length,2);
     assert.match(dom.window.document.querySelector('[role="status"]').textContent,/기업 정보를/);
   } finally {dom.window.close();}
 });

@@ -120,9 +120,13 @@ test('batched histories equal live providers for current/stale masters and older
   }
 });
 
-test('a mixed daily batch reads only new listing histories and matches the full batch', async () => {
+test('a daily batch refreshes new and retrospectively adjusted histories and matches the full batch', async () => {
   const { state, load } = fixture();
-  const securities = [state.securities[0], { ...state.securities[0], securityId: 'first-listing', ticker: '000002' }];
+  const securities = [
+    state.securities[0],
+    { ...state.securities[0], securityId: 'first-listing', ticker: '000002' },
+    { ...state.securities[0], securityId: 'revised', ticker: '000003' },
+  ];
   const byTable = Object.fromEntries(['price', 'marketcap', 'bppedd'].map(name => [name, securities.map(({ securityId, ticker, exchange }) => ({
     securityId, ticker, exchange, date: '2026-10-15', close: '101', marketcap: '123', per: '2',
   }))]));
@@ -141,7 +145,22 @@ test('a mixed daily batch reads only new listing histories and matches the full 
   reads.length = 0;
   const merged = await readSecurityBatch(...args, async () => ({
     prices: byTable.price.slice(0, 1), marketcaps: byTable.marketcap.slice(0, 1), metrics: byTable.bppedd.slice(0, 1),
-  }), { lifecycle, officialOnly: true, newListingIds: ['first-listing'] });
-  assert.deepEqual(reads, ['price', 'marketcap', 'bppedd'].map(name => ({ name, ids: ['first-listing'] })));
+  }), { lifecycle, officialOnly: true, refreshHistoryIds: ['first-listing', 'revised'] });
+  assert.deepEqual(reads, ['price', 'marketcap', 'bppedd'].map(name => ({ name, ids: ['first-listing', 'revised'] })));
   assert.deepEqual(merged, reference);
+});
+
+test('a split revising old adjusted bars invalidates only affected archives, separate from new trading days', async () => {
+  const { readAdjustmentRevisions } = fixture().load('lib/static-build/read-security-batch.ts');
+  const tx = { execute(query) {
+    const { sql, params } = new PgDialect().sqlToQuery(query);
+    assert.match(sql, /FROM price_adjustment_history/);
+    assert.deepEqual(params, [day('2026-10-15').toISOString(), day('2026-10-16').toISOString()]);
+    return [{ id: 'unchanged', prior: 10, count: 11 }, { id: 'split', prior: 24, count: 25 }, { id: 'new', prior: 0, count: 1 }];
+  } };
+  const { counts, changed } = await readAdjustmentRevisions(tx, '2026-10-16', {
+    through: '2026-10-15', counts: { unchanged: 10, split: 12, moved: 5 },
+  });
+  assert.deepEqual({ ...counts }, { unchanged: 11, split: 25, new: 1 });
+  assert.deepEqual([...changed], ['split', 'moved']);
 });

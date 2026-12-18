@@ -76,4 +76,24 @@
 }
 @media (min-width: 768px) {
   .footer { display: block; }
+  .footer[data-detail-footer] {
+    padding-block: 16px 20px;
+  }
+  .footer[data-detail-footer] > div {
+    display: grid;
+  }
+  .footer[data-detail-footer] .heading,
+  .footer[data-detail-footer] .directory {
+    grid-column: 2;
+  }
+  .footer[data-detail-footer] .heading { padding-block: 0; }
+  .footer[data-detail-footer] .directory {
+    column-gap: clamp(16px, 2.5vw, 28px);
+    padding-top: 16px;
+  }
+  .footer[data-detail-footer] h2 {
+    margin-bottom: 0;
+    font-size: 18px;
+  }
+  .footer[data-detail-footer] .directory a { min-width: 44px; }
 }

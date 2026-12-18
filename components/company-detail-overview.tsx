@@ -1,5 +1,8 @@
-import { compareBusinessValues, formatBusinessValue, formatCompactBusinessValue, isBusinessDay, type BusinessValue } from '@/lib/business-analysis';
+import { compareBusinessValues, formatBusinessValue, formatMarketcapAmount, isBusinessDay, type BusinessValue } from '@/lib/business-analysis';
 import { prepareDetailComparison } from '@/lib/detail-comparison';
+import summary from './detail-investor-summary.module.css';
+import { MarketcapRangeLink } from './marketcap-chart-range';
+import { companyPath } from '@/lib/entity-paths';
 import type { DetailCompanyView, DetailSecurityRow } from './detail-types';
 
 type CompanyOverviewProps = { company: DetailCompanyView | null; members: DetailSecurityRow[] };
@@ -11,8 +14,7 @@ const dayOf = (value: Date | string | null | undefined) => value instanceof Date
   : typeof value === 'string' && isBusinessDay(value) ? value : null;
 const nonnegative = (value: BusinessValue | undefined): BusinessValue =>
   value != null && (compareBusinessValues(value, 0) ?? -1) >= 0 ? value : null;
-const amount = (value: BusinessValue, compact = false) => value == null ? '—'
-  : `${compact ? formatCompactBusinessValue(value).replace(/^(-?\d+(?:\.\d+)?)/, value => formatBusinessValue(value)) : formatBusinessValue(value)}원`;
+const amount = (value: BusinessValue) => value == null ? '—' : formatBusinessValue(value) + '원';
 
 /** Preserve concrete identities and enrich the official snapshot with the separately supplied quotes. */
 function companyMembers(company: DetailCompanyView | null, members: DetailSecurityRow[]): DetailSecurityRow[] {
@@ -67,8 +69,8 @@ function CompanyCompositionTrack({ composition }: { composition: CompanyComposit
   </div>;
 }
 
-export function CompanyMarketcapOverview({ company, members, ranking, basis }: CompanyOverviewProps & {
-  ranking: CompanyRanking; basis?: string | null;
+export function CompanyMarketcapOverview({ company, members, ranking, basis, marketcapHref }: CompanyOverviewProps & {
+  ranking: CompanyRanking; basis?: string | null; marketcapHref?: string;
 }) {
   const officialIds = new Set(company?.securities.map(member => member.securityId));
   const composition = prepareDetailComparison(company,
@@ -80,22 +82,33 @@ export function CompanyMarketcapOverview({ company, members, ranking, basis }: C
   const dates = currentDate && rankDate === currentDate
     ? currentDate === basis ? [] : [`시가총액 · 순위 기준 ${currentDate}`]
     : [currentDate !== basis ? `시가총액 기준 ${currentDate || '—'}` : null, rankDate !== basis ? `순위 기준 ${rankDate || '—'}` : null].filter(Boolean);
-  const compact = amount(current, true).match(/^([\d,.-]+)(.*)$/);
+  const compact = current == null ? '—' : formatMarketcapAmount(current).replace(/\s?원$/, '');
   const stateLabels: Record<string, string> = { provided: '제공됨', source_missing: '원천 미제공', unsupported: '미지원', row_missing: '원천 행 미제공', unexplained_missing: '자료 확인 필요', no_observation: '관측 없음', missing_input: '합산 자료가 부족합니다.' };
   const exclusion = ranking?.exclusionReason;
   const exclusionLabel = exclusion ? stateLabels[exclusion] || (/^[a-z][a-z0-9_]*$/.test(exclusion) ? '순위 산정 기준을 충족하지 않습니다.' : exclusion) : null;
   const currentStatus = current != null ? null : company?.state === 'unpublished' ? '아직 공개된 기업 합산값이 없습니다.'
     : company?.marketcapCompleteness === 'missing_input' ? '합산 자료가 부족합니다.' : '합산 근거를 확인 중입니다.';
-  return <section id="current-overview" className="detail-company-cap">
-    <header className="detail-company-section-heading"><h2>기업 합산 시가총액</h2></header>
-    <div className="detail-company-cap-values">
-      <div className="detail-company-cap-value" title={amount(current)}>{compact
-        ? <>{compact[1]}<span>{compact[2]}</span></> : '—'}</div>
-      <div className="detail-company-cap-rank"><strong>{rank == null ? '—' : `${rank}위`}</strong><small>기업 시가총액 순위</small></div>
-    </div>
+  return <section id="current-overview" className={`detail-company-cap ${summary.marketcapComposition}`}>
+    <div className={summary.summaryHero}>
+      <div className={summary.headlineRow} data-ranked data-compact-summary>
+        <div className={summary.headlineColumn}>
+          <span className={summary.compositionLabel}>기업 합산 시가총액</span>
+          <div className="detail-company-cap-value" title={amount(current)}>
+            {current != null && company
+              ? <MarketcapRangeLink prefetch={false} href={marketcapHref ?? companyPath(company, 'marketcap')}>{compact}<span>원</span></MarketcapRangeLink>
+              : '—'}
+          </div>
+        </div>
+        <div className={`detail-company-cap-rank ${summary.headlineColumn} ${summary.rankColumn}`}>
+          <span className={summary.compositionLabel}>기업 시총 순위</span>
+          {rank == null ? <strong>—</strong> : <MarketcapRangeLink className={summary.headlineRank}
+            href="/marketcaps" aria-label={`기업 시가총액 순위 ${rank.toLocaleString("ko-KR")}위`} prefetch={false} data-rank={rank}><strong>{rank.toLocaleString('ko-KR')}</strong><span className={summary.rankUnit}>위</span></MarketcapRangeLink>}
+        </div>
+      </div>
     {dates.length > 0 && <p className="detail-company-note detail-company-cap-basis">{dates.join(' · ')}</p>}
     {currentStatus && <p role="status" className="detail-company-note">{currentStatus}</p>}
     {exclusionLabel && exclusionLabel !== currentStatus && <p className="detail-company-note">{exclusionLabel}</p>}
+    </div>
     <div className="detail-company-composition">
       <div className="detail-company-composition-head"><h3>합산 구성 비중</h3><span className="detail-company-note">{composition.rows.length}개 종목</span></div>
       <CompanyCompositionTrack composition={composition} />

@@ -17,16 +17,6 @@ export function readChartColors() {
   };
 }
 
-export function chartColorWithAlpha(color: string, alpha: number) {
-  const hex = color.match(/^#([\da-f]{6})$/i);
-  if (hex) {
-    const value = Number.parseInt(hex[1], 16);
-    return `rgba(${value >> 16}, ${(value >> 8) & 255}, ${value & 255}, ${alpha})`;
-  }
-  const rgb = color.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
-  return rgb ? `rgba(${rgb[1]}, ${rgb[2]}, ${rgb[3]}, ${alpha})` : color;
-}
-
 export const heatmapTheme = {
   text: { fill: "var(--muted-foreground)" },
   axis: {

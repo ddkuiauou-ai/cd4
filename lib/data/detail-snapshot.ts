@@ -1,3 +1,4 @@
+import { adjustedDetailPrices } from '../adjusted-price';
 import { isStaticBuild, getStaticSecurityDetail, getStaticCompanyDetail } from '../static-build/server';
 import * as schema from "@/db/schema-postgres";
 import { and, asc, desc, eq, gt, inArray, lt } from "drizzle-orm";
@@ -67,17 +68,18 @@ function getLiveSecurityDetailSnapshot(code: string, metric: DetailMetric = "mar
   return readSnapshot(async tx => {
     const security = await readSecurityByCode(tx, code, periodId);
     if (!security) return null;
-    const company = !security.historicalPeriod && security.companyId ? await readCompanyAggregatedMarketcap(tx, security.companyId) : null;
+    const company = !security.historicalPeriod && security.companyId ? await readCompanyAggregatedMarketcap(tx, security.companyId, metric === 'marketcap') : null;
     const detail = await readDetailAvailability(tx, security, company, metric);
     const candidateRanking = security.historicalPeriod || metric === "price" || metric === "shares" ? null
       : await readSecurityMetricDetailRanking(tx, security.securityId, metric);
     const ranking=candidateRanking && listingContains(security.selectedPeriod,candidateRanking.rankDate) && (candidateRanking.valueObservedAt == null || listingContains(security.selectedPeriod,candidateRanking.valueObservedAt)) ? candidateRanking : null;
     const neighbors = ranking?.currentRank != null && metric !== "price" && metric !== "shares"
       ? await readSecurityMetricNeighbors(tx, ranking.currentRank, metric, ranking.rankDate, ranking.publication?.revision) : [];
-    const priceHistory = security.prices.toReversed();
+    const rawPrices = security.prices.toReversed();
+    const priceHistory = metric === 'price' ? rawPrices : adjustedDetailPrices(rawPrices, security.marketcaps);
     const cutoff = detail.security?.historyCutoff;
     const historyEnd = cutoff && (!end || end > cutoff) ? cutoff : end;
-    const history = metric === "price" ? inWindow(priceHistory, start, end)
+    const history = metric === "price" ? inWindow(rawPrices, start, end)
       : metric === "marketcap" || metric === "shares" ? inWindow(security.marketcaps, start, end)
       : start && historyEnd && start > historyEnd ? []
       : await readMetricsHistory(tx, security.securityId, start, historyEnd, security.selectedPeriod ?? undefined);
@@ -116,12 +118,12 @@ function getLiveCompanyDetailSnapshot(code: string, start?: string, end?: string
     const aliasSecurity = identity ? null : await readSecurityByCode(tx, code);
     const companyId = identity?.companyId ?? aliasSecurity?.companyId;
     if (!companyId) return null;
-    const company = await readCompanyAggregatedMarketcap(tx, companyId);
+    const company = await readCompanyAggregatedMarketcap(tx, companyId, true);
     if (!company) return null;
     const representative = company.securities.find(member => member.type === "보통주") ?? null;
     const security = representative ? await readSecurityByCode(tx, representative.securityId) : null;
     const detail = await readDetailAvailability(tx, security, company, 'marketcap');
-    const priceHistory = security?.prices.toReversed() ?? [];
+    const priceHistory = security ? adjustedDetailPrices(security.prices.toReversed(), security.marketcaps) : [];
     const history = inWindow(company.registeredHistory, start, end);
     const ranking = { currentRank: company.marketcapRank, priorRank: company.marketcapPriorRank,
       rankingState: company.rankingState, exclusionReason: company.exclusionReason, publication: company.publication,

@@ -5,7 +5,7 @@ import { Download, FileDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/use-toast";
 import { cn } from "@/lib/utils";
-import { hasCompanyRankingCsvChanges, readRankingCsvMetadata, readRankingCsvResponseMetadata, serializeCsvRows, type RankingCsvExpectedRow } from "@/lib/csv/ranking";
+import { readRankingCsvMetadata, readRankingCsvResponseMetadata, serializeCsvRows } from "@/lib/csv/ranking";
 import type { StaticCsvSource } from "@/lib/static-build/types";
 import {
   getRankingDownloadFilename,
@@ -13,6 +13,18 @@ import {
   type RankingDownloadMetric,
   type RankingDownloadScope,
 } from "@/lib/ranking-download";
+
+// The file now contains only investor columns. Verify its immutable URL before trusting the manifest's revision.
+async function readRankingBody(response: Response, staticSource?: StaticCsvSource) {
+  const hash = staticSource?.url.match(/\/([a-f0-9]{16,64})\.csv$/)?.[1];
+  if (!hash) return response.text();
+  const bytes = await response.arrayBuffer();
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  if (!Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("").startsWith(hash)) {
+    throw new Error("정적 순위 파일과 공개된 자료가 일치하지 않습니다.");
+  }
+  return new TextDecoder().decode(bytes);
+}
 
 function downloadCSV(csvString: string, filename: string) {
   const blob = new Blob(["\uFEFF" + csvString.replace(/^\uFEFF/, "")], { type: "text/csv;charset=utf-8;" });
@@ -37,9 +49,7 @@ export interface CsvDownloadButtonProps {
   historyFeedback?: "inline" | "toast";
   scope?: RankingDownloadScope;
   metric?: RankingDownloadMetric;
-  // A page's reference date is not a guarantee that all company rows share it.
   expectedDate?: string | null;
-  expectedCompanyRows?: RankingCsvExpectedRow[];
   expectedTotalCount?: number;
   revision?: string | null;
   scopeKey?: string;
@@ -49,7 +59,7 @@ export interface CsvDownloadButtonProps {
 
 export function CsvDownloadButton({
   data, loadData, filename = "data.csv", className, label = "CSV 다운로드", buttonText, compact = false, historyFeedback = "inline",
-  scope, metric, expectedDate, expectedCompanyRows, expectedTotalCount,
+  scope, metric, expectedDate, expectedTotalCount,
   revision, scopeKey = "krx-all", refreshHref, staticSource,
 }: CsvDownloadButtonProps) {
   const [isDownloading, setIsDownloading] = useState(false);
@@ -76,7 +86,7 @@ export function CsvDownloadButton({
         setHasError(true); setMessage("이 순위는 아직 공개되지 않아 내려받을 수 없습니다."); return;
       }
       if (!response.ok) throw new Error("CSV 요청에 실패했습니다.");
-      const csv = await response.text();
+      const csv = await readRankingBody(response, staticSource);
       const metadata = staticSource ? readRankingCsvMetadata(csv, staticSource.metadata) : readRankingCsvResponseMetadata(csv, response.headers);
       if (staticSource && (Object.keys(staticSource.metadata) as (keyof typeof metadata)[])
         .some(key => metadata[key] !== staticSource.metadata[key])) {
@@ -88,17 +98,12 @@ export function CsvDownloadButton({
       if (revision && metadata.revision !== revision) {
         setHasError(true); setHasNewBasis(true); setMessage("화면과 파일의 자료가 다릅니다. 최신 자료에서 다시 내려받아 주세요."); return;
       }
-      const changed = scope === "company"
-        ? Boolean((expectedTotalCount != null && expectedTotalCount !== metadata.totalCount)
-          || (expectedCompanyRows && hasCompanyRankingCsvChanges(csv, expectedCompanyRows)))
-        : Boolean(expectedDate && expectedDate !== metadata.referenceDate);
+      const changed = (expectedTotalCount != null && expectedTotalCount !== metadata.totalCount)
+        || Boolean(expectedDate && expectedDate !== metadata.referenceDate);
       setHasNewBasis(changed);
       downloadCSV(csv, metadata.filename);
-      setMessage(changed
-        ? scope === "company"
-          ? "다운로드 시작 · 파일의 기업 순위·값 또는 기준일이 화면과 달라요. 기업별 기준일은 파일에서 확인하세요."
-          : `다운로드 시작 · 파일 참고 기준일 ${metadata.referenceDate ?? "미확인"}. 화면의 기준일과 달라요.`
-        : `다운로드 시작 · 전체 ${metadata.totalCount.toLocaleString("ko-KR")}행${scope === "company" ? " · 기업별 기준일은 파일에서 확인하세요." : ""}`);
+      setMessage(`다운로드 시작 · 전체 ${metadata.totalCount.toLocaleString("ko-KR")}행 · 기준일 ${metadata.referenceDate}`
+        + (changed ? " · 화면의 기준일이나 행 수가 달라요." : ""));
     } catch {
       setHasError(true);
       setMessage("CSV를 내려받지 못했어요. 다시 눌러 시도해 주세요.");

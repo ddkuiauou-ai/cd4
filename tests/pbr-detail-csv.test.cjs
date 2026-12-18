@@ -75,7 +75,7 @@ test("actual PBR detail keeps a supplied PBR independent from missing BPS and it
   assert.match(previous.textContent, /비교할 관측값이 없습니다/);
   assert.deepEqual(calls, [["historical-security", "pbr"]]);
   assert.deepEqual(state.transactions, [{ isolationLevel: "repeatable read", accessMode: "read only" }]);
-  assert.match(csv, /^date,pbr,bps,state\r?\n2026-10-02,2,,provided/);
+  assert.match(csv, /^날짜,PBR\(배\),수정종가\(원\)\r?\n2026-10-02,2,$/);
   const download = document.querySelector("#history-download button");
   assert.equal(download.textContent, "CSV");
   assert.equal(download.getAttribute("aria-label"), "예시종목 PBR 전체 이력 CSV");
@@ -98,12 +98,12 @@ test("selected PBR history preserves zero and negative observations, skips missi
   assert.match(document.querySelector("#indicators").textContent, /최저\s*−2배.*최고\s*0배/);
   assert.match(text, /분석 범위 2026-09-30 ~ 2026-10-01 · 실제 관측 2개/);
   assert.deepEqual(snapshot.history.map(row => row.pbr), ["999", "-2", "0", null]);
-  assert.deepEqual(downloads[0].data.map(row => [row.date, row.pbr, row.state]), [
-    ["2026-09-29", "999", "provided"], ["2026-09-30", "-2", "provided"],
-    ["2026-10-01", "0", "provided"], ["2026-10-02", null, "unsupported"],
+  assert.deepEqual(downloads[0].data.map(row => [row.날짜, row["PBR(배)"], row["수정종가(원)"]]), [
+    ["2026-09-29", "999", null], ["2026-09-30", "-2", null],
+    ["2026-10-01", "0", null], ["2026-10-02", null, null],
   ]);
-  assert.match(csv, /2026-10-01,0,,provided/);
-  assert.match(csv, /2026-10-02,,,unsupported/);
+  assert.match(csv, /2026-10-01,0,$/m);
+  assert.match(csv, /2026-10-02,,$/m);
   assert.doesNotMatch(csv, /2026-10-03/);
   assert.doesNotMatch(document.querySelector("#indicators").textContent, /999/);
   dom.window.close();
@@ -116,8 +116,9 @@ test("the PBR detail preserves a missing December closing BPS instead of reusing
     { date: "2026-10-02", pbr: "2", pbrState: "provided", bps: null, bpsState: "source_missing" },
   ]);
   assert.match(document.querySelector("#book-value").textContent, /이 기간에 표시할 연말 BPS 제공값이 없습니다/);
-  assert.match(csv, /2025-12-01,1,70000,provided/);
-  assert.match(csv, /2025-12-30,2,,provided/);
+  assert.doesNotMatch(csv, /70000/);
+  assert.match(csv, /2025-12-01,1,$/m);
+  assert.match(csv, /2025-12-30,2,$/m);
   dom.window.close();
 });
 
@@ -148,6 +149,6 @@ test("unpublished PBR values are hidden while available raw history and zero-val
   assert.equal(snapshot.security.pbrLastProvided, null);
   assert.doesNotMatch(text, /987654/);
   assert.match(text, /실제 관측 1개/);
-  assert.match(csv, /2026-10-02,0,,provided/);
+  assert.match(csv, /2026-10-02,0,$/m);
   dom.window.close();
 });

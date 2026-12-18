@@ -135,9 +135,9 @@
 .detail :global(.detail-company-composition-head h3) { font-family: inherit; font-size: 13px; font-weight: 600; letter-spacing: normal; }
 .detail :global(.detail-company-composition-track) { display: flex; height: 18px; gap: 2px; overflow: hidden; }
 .detail :global(.detail-company-composition-segment),
-.detail :global(.detail-company-composition-legend i) { background: var(--market-down); }
+.detail :global(.detail-company-composition-legend i) { background: var(--composition-common, var(--market-down)); }
 .detail :global(.detail-company-composition-segment[data-series="preferred"]),
-.detail :global(.detail-company-composition-legend i[data-series="preferred"]) { background: color-mix(in srgb, var(--market-down) 55%, var(--background)); }
+.detail :global(.detail-company-composition-legend i[data-series="preferred"]) { background: var(--composition-preferred, var(--market-down)); }
 .detail :global(.detail-company-composition-segment[data-series="other"]),
 .detail :global(.detail-company-composition-legend i[data-series="other"]) { background: var(--chart-3); }
 .detail :global(.detail-company-composition-legend) { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 16px; margin-top: 10px; font-size: 12px; }
@@ -192,8 +192,7 @@
 
 .detail :global(.investor-stock-selection a:hover) { background: var(--muted); color: var(--foreground); }
 
-.detail :global(.investor-stock-selection small),
-.detail :global(.investor-investment-links small) { color: var(--muted-foreground); font-size: 11px; font-weight: 400; }
+.detail :global(.investor-stock-selection small) { color: var(--muted-foreground); font-size: 11px; font-weight: 400; }
 
 .detail :global(.investor-breadcrumb) {
   display: flex;
@@ -297,19 +296,50 @@
 .detail :global(.investor-table + .investor-muted),
 .detail :global(.detail-table-scroll + .investor-muted) { margin-top: 8px; }
 
-.detail :global(.investor-investment-links) { display: flex; flex-wrap: wrap; gap: 10px 18px; }
-.detail :global(.investor-investment-links a) {
+.companyOverview { container-type: inline-size; }
+.companyOverview :global(.detail-company-cap-value) {
+  min-inline-size: 0;
+  word-break: keep-all;
+}
+.companyOverview :global(.detail-company-cap-rank a) { justify-self: end; }
+.companyOverview :global(.detail-company-cap-value a:hover) {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+.companyOverview :global(.investor-table :is(th, td)) { vertical-align: middle; }
+.companyOverview :global(.investor-table tbody td) { word-break: keep-all; white-space: normal; }
+.companyOverview :global(.investor-table td a) { display: inline-block; }
+.companyOverview :global(.investor-table a) { text-underline-offset: 3px; }
+.companyOverview :global(.investor-record) { padding-block: 18px 12px; }
+.companyOverview :global(.detail-company-profile) { margin-top: 16px; }
+.companyValuations { display: grid; gap: 0 26px; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.companyValuations a {
   display: grid;
-  grid-template-columns: 1fr auto;
+  grid-template-columns: minmax(0,1fr) auto;
   align-items: baseline;
-  flex: 1 1 190px;
-  padding-block: 10px;
-  gap: 4px 14px;
+  padding-block: 12px;
+  gap: 2px 10px;
   border-bottom: 1px solid var(--border);
   font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+  font-size: 13px;
 }
-.detail :global(.investor-investment-links a strong) { color: var(--brand-ink); }
-.detail :global(.investor-investment-links a:hover strong) { text-decoration: underline; text-underline-offset: 3px; }
+.companyValuations small { grid-column: 1/-1; font-size: 12px; }
+.companyValuations b { margin-inline-end: 4px; color: var(--foreground); font-size: 15px; }
+.companyValuations strong { color: var(--brand-ink); font-size: 17px; }
+.companyValuations a:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+@container (max-width: 36rem) {
+  .companyValuations { column-gap: 16px; }
+  .companyValuations a { grid-template-columns: minmax(0,1fr); }
+  .companyValuations strong { font-size: 20px; }
+  .companyOverview :global(.investor-table :is(th,td)) { padding-inline: 3px; font-size: 12px; }
+  .companyOverview :global(.investor-table thead th) { font-size: 11px; }
+  .detail .companyOverview :global(.detail-company-cap-value) { font-size: clamp(23px,7.3cqi,36px); }
+  .detail .companyOverview :global(.detail-company-cap-value span) { font-size: 0.6em; }
+  .detail .companyOverview :global(.detail-company-cap-rank strong) { font-size: clamp(21px, 7cqi, 32px); }
+  .detail .companyOverview :global(.detail-company-cap-rank a span) { font-size: 16px; }
+}
 
 .detail :global(.investor-disclosure) { margin-top: 12px; border-block-start: 1px solid var(--border); font-size: 13px; }
 .detail :global(.investor-disclosure summary) { min-height: 44px; cursor: pointer; align-content: center; }
@@ -330,10 +360,18 @@
 .detail :global(.investor-content #company-information.detail-company-profile) { border-top: 1px solid var(--border); margin-top: 16px; padding-top: 24px; }
 
 @media (min-width: 768px) {
-  .detail :global(.investor-detail) { grid-template-columns: minmax(108px, 145px) minmax(0, 1fr); align-items: start; column-gap: clamp(16px, 2.5vw, 28px); }
+  .detail :global(.investor-detail),
+  .detail + :global([data-detail-footer] > .app-container) {
+    grid-template-columns: minmax(108px, 145px) minmax(0, 1fr);
+    align-items: start;
+    column-gap: clamp(16px, 2.5vw, 28px);
+  }
   .detail :global(.investor-detail .investor-content) { padding-block: 18px 44px; }
 }
 
 @media (min-width: 1280px) {
-  .detail :global(.investor-detail) { grid-template-columns: minmax(128px, 154px) minmax(0, 1fr) minmax(200px, 248px); }
+  .detail :global(.investor-detail),
+  .detail + :global([data-detail-footer] > .app-container) {
+    grid-template-columns: minmax(128px, 154px) minmax(0, 1fr) minmax(200px, 248px);
+  }
 }

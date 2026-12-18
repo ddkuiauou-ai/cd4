@@ -142,35 +142,35 @@ export async function readDetailFinancialAvailability(tx: ReadDatabase, selectio
   return bySecurity;
 }
 
-/** Limit each member/metric to the actual final supplied row of each recent month. */
+/** Emit the last actually supplied value per month. Multi-class comparisons span the full listing. */
 export async function readDetailDividendHistory(tx: ReadDatabase, selections: readonly DetailHistorySelection[]) {
   const bySecurity = new Map<string, DividendObservation[]>();
   if (!selections.length) return bySecurity;
+  const allYears = selections.length > 1;
   const rows = await tx.execute<{ securityId: string; date: Date | string; metric: 'div' | 'dps'; value: string }>(sql`
     WITH wanted(security_id, listing_date, delisting_date, cutoff) AS (VALUES ${detailHistorySelections(selections)}),
     observed AS (
-      SELECT w.security_id, (b.date AT TIME ZONE 'Asia/Seoul')::date AS date, w.cutoff,
+      SELECT w.security_id, (b.date AT TIME ZONE 'Asia/Seoul')::date AS date,
         metric.name, metric.value
       FROM wanted w JOIN bppedd b ON b.security_id = w.security_id
-        AND b.date >= coalesce(greatest(w.listing_date::timestamp, w.cutoff - interval '5 years') AT TIME ZONE 'Asia/Seoul', '-infinity'::timestamptz)
+        AND b.date >= coalesce(w.listing_date::timestamp AT TIME ZONE 'Asia/Seoul', '-infinity'::timestamptz)
+        ${allYears ? sql`` : sql`AND (w.cutoff IS NULL OR b.date >= ((w.cutoff - interval '5 years') AT TIME ZONE 'Asia/Seoul'))`}
         AND b.date < coalesce(w.delisting_date::timestamp AT TIME ZONE 'Asia/Seoul', 'infinity'::timestamptz)
         AND b.date <= coalesce(w.cutoff::timestamp AT TIME ZONE 'Asia/Seoul', 'infinity'::timestamptz)
       CROSS JOIN LATERAL (VALUES ('div', b.div, b.div_state), ('dps', b.dps, b.dps_state)) AS metric(name, value, state)
       WHERE metric.state = 'provided' AND metric.value IS NOT NULL
-    ), bounded AS (
-      SELECT *, coalesce(cutoff, max(date) OVER (PARTITION BY security_id)) AS anchor FROM observed
     )
     SELECT DISTINCT ON (security_id, date_trunc('month', date::timestamp), name)
       security_id AS "securityId", to_char(date, 'YYYY-MM-DD') AS date, name AS metric, value::text AS value
-    FROM bounded WHERE date >= anchor - interval '5 years'
-    ORDER BY security_id, date_trunc('month', date::timestamp), name, bounded.date DESC`);
+    FROM observed
+    ORDER BY security_id, date_trunc('month', date::timestamp), name, observed.date DESC`);
   const samples = new Map<string, Record<string, unknown>[]>();
   for (const row of rows) {
     const values = samples.get(row.securityId) ?? [];
     values.push({ date: businessDate(row.date), [row.metric]: row.value });
     samples.set(row.securityId, values);
   }
-  for (const {securityId, cutoff} of selections) bySecurity.set(securityId, monthlyDividendHistory(samples.get(securityId) ?? [], cutoff));
+  for (const {securityId, cutoff} of selections) bySecurity.set(securityId, monthlyDividendHistory(samples.get(securityId) ?? [], cutoff, allYears));
   return bySecurity;
 }
 

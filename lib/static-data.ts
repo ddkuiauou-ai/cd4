@@ -1,5 +1,6 @@
+import { monthlyDividendHistory } from './detail-metric-availability';
 import type { DetailMetric } from './detail-presentation';
-import type { StaticDetailAssets, YearlyHistory } from './static-detail-contract';
+import { pairedMetric, type StaticDetailAssets, type YearlyHistory } from './static-detail-contract';
 
 export type StaticDataRow = Record<string, unknown>;
 const inFlight = new Map<string, Promise<StaticDataRow[]>>();
@@ -59,8 +60,8 @@ export function loadStaticRows(url: string): Promise<StaticDataRow[]> {
   return request;
 }
 
-/** Preserve primary row membership and states while attaching PER/PBR dependencies. */
-export function combineStaticMetricRows(primary: StaticDataRow[], dependency: StaticDataRow[], field: 'eps' | 'bps') {
+/** Keep the primary metric's dates and preserve both publication states. */
+export function combineStaticMetricRows(primary: StaticDataRow[], dependency: StaticDataRow[], field: keyof typeof pairedMetric) {
   const byDate = new Map(dependency.map(row => [row.date, row]));
   const stateField = `${field}State`;
   return primary.map(row => {
@@ -87,7 +88,10 @@ export function loadStaticHistory(url?: string, packs?: YearlyHistory, window?: 
 }
 
 export async function loadStaticDetailData(assets: StaticDetailAssets, metric: DetailMetric, companyPage = false,
-  includePrices = true, window?: HistoryWindow, { includeCompany = true, includeDependency = true } = {}) {
+  includePrices = true, window?: HistoryWindow, { includeCompany = true, includeDependency = true } = {}): Promise<{
+    sourceHistory: StaticDataRow[]; prices: StaticDataRow[]; companyHistory: StaticDataRow[];
+    memberDividends?: Record<string, ReturnType<typeof monthlyDividendHistory>>;
+  }> {
   if (assets.perHistory && metric === 'per' && !companyPage) {
     const [sourceHistory, prices] = await Promise.all([loadYearlyHistory(assets.perHistory.metric, window), includePrices ? loadYearlyHistory(assets.perHistory.prices, window) : []]);
     return { sourceHistory, prices, companyHistory: [] as StaticDataRow[] };
@@ -96,14 +100,24 @@ export async function loadStaticDetailData(assets: StaticDetailAssets, metric: D
   const yearly = assets.yearly;
   const sourcePacks = companyPage ? yearly?.companyHistory : metric === 'marketcap' ? yearly?.marketcap : yearly?.metrics?.[metric];
   if (!sourceUrl && !sourcePacks) throw new Error('이 페이지의 이력 자료가 없습니다.');
-  const dependency = includeDependency && !sourcePacks?.pair ? metric === 'per' ? 'eps' : metric === 'pbr' ? 'bps' : null : null;
-  const [source, prices, companyHistory, dependencyRows] = await Promise.all([
+  const pair = metric !== 'marketcap' ? pairedMetric[metric] : undefined;
+  const dependency = includeDependency && !sourcePacks?.pair && pair
+    && (assets.metrics?.[pair] || yearly?.metrics?.[pair]) ? pair : undefined;
+  const members = includeCompany && (metric === 'div' || metric === 'dps') && assets.memberDividends;
+  const [source, prices, companyHistory, dependencyRows, memberDividends] = await Promise.all([
     loadStaticHistory(sourceUrl, sourcePacks, window),
     includePrices ? loadStaticHistory(assets.prices, yearly?.prices, window) : [],
     includeCompany && metric === 'marketcap' ? loadStaticHistory(assets.companyHistory, yearly?.companyHistory, window) : [],
     dependency ? loadStaticHistory(assets.metrics?.[dependency], yearly?.metrics?.[dependency], window) : [],
+    members ? Promise.all(Object.entries(members).map(async ([id, {pack, listingDate, delistingDate}]) => {
+      const rows = await loadYearlyHistory(pack, window);
+      const inPeriod = rows.filter(({date}) => typeof date === 'string' && (!listingDate || date >= listingDate)
+        && (!delistingDate || date < delistingDate) && (!window?.start || date >= window.start)
+        && (!window?.end || date <= window.end));
+      return [id, monthlyDividendHistory(inPeriod, assets.historyCutoff, true)] as const;
+    })).then(rows => Object.fromEntries(rows)) : undefined,
   ]);
   const sourceHistory = sourcePacks?.pair ? source.filter(row => row[metric + 'Present'] === true)
     : dependency ? combineStaticMetricRows(source, dependencyRows, dependency) : source;
-  return { sourceHistory, prices, companyHistory };
+  return { sourceHistory, prices, companyHistory, ...(memberDividends && { memberDividends }) };
 }

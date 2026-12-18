@@ -2,6 +2,7 @@
   "regions": ["icn1"],
   "trailingSlash": true,
   "framework": "nextjs",
+  "ignoreCommand": "git log -1 --format=%s | grep -Fq '[skip vercel]'",
   "installCommand": "pnpm install --frozen-lockfile --prefer-offline",
   "github": {
     "silent": true

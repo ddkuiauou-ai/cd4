@@ -71,15 +71,15 @@ test('official value and its date stay together and later raw history never beco
 
 test('period statistics include real zero and negatives and absent records remain missing', async () => {
   const mixed = await render({...base,history:rows([['2026-10-01','0'],['2026-10-02','-20'],['2026-10-03',null],['2026-10-04','20']])});
-  assert.equal(mixed.periods['12개월 평균'][0],'0원');
+  assert.equal(mixed.periods['전체 평균'][0],'0원');
   assert.match(mixed.statistics,/최저\s*−20원/);
   assert.match(mixed.statistics,/2026-10-01 ~ 2026-10-04 · 실제 관측 3개/);
 
   const zeros = await render({...base,history:rows([['2026-10-01','0'],['2026-10-02','0']])});
-  assert.deepEqual(zeros.periods['12개월 평균'],['0원','2026-10-01 ~ 2026-10-02 · 2개']);
+  assert.deepEqual(zeros.periods['전체 평균'],['0원','2026-10-01 ~ 2026-10-02 · 2개']);
 
   const empty = await render({...base,history:[]});
-  assert.deepEqual(empty.periods['12개월 평균'],['—','제공 관측 없음']);
+  assert.deepEqual(empty.periods['전체 평균'],['—','제공 관측 없음']);
   assert.match(empty.statistics,/이 범위에 제공된 관측이 없습니다/);
   assert.doesNotMatch(empty.statistics,/최저\s*0원/);
 });
@@ -89,7 +89,8 @@ test('period means use the public asOf cutoff and retain zero in comparisons', a
     ...base, security:{...security,publication:{asOf:'2024-10-08'}},
     history:rows([['2024-10-01','0'],['2024-10-08','100'],['2024-10-09','999']]),
   });
-  assert.deepEqual(periods['12개월 평균'],['50원','2024-10-01 ~ 2024-10-08 · 2개']);
+  assert.deepEqual(Object.keys(periods), ['전체 평균']);
+  assert.deepEqual(periods['전체 평균'],['50원','2024-10-01 ~ 2024-10-08 · 2개']);
   assert.match(html,/공개 기준일 2024-10-08/);
 });
 

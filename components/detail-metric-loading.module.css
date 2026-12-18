@@ -132,3 +132,26 @@
     to { opacity: 0.6; }
   }
 }
+
+.companyMix {
+  display: grid;
+  gap: 12px;
+  margin-block: 16px 0;
+}
+.companyMix .split {
+  min-block-size: 18px;
+  margin-block-end: 0;
+}
+.companyMix > .bar { block-size: 8px; }
+.loading [data-company-record="securities"] :global(.investor-record-actions) { min-block-size: 40px; align-items: center; }
+.member {
+  display: grid;
+  grid-template-columns: 1fr 0.8fr 1.5fr 1fr;
+  gap: 8px;
+  justify-items: end;
+  align-items: center;
+  min-height: 54px;
+  border-block-end: 1px solid var(--border);
+}
+.member[data-row="header"] { min-height: 34px; }
+.member > :first-child { justify-self: start; }

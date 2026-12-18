@@ -11,6 +11,7 @@ import { earlierDate, type DetailObservation } from '@/lib/detail-presentation';
 import { projectBusinessChartRows, businessChartAxisValue, formatBusinessValue, formatCompactBusinessValue, formatMarketcapAmount, type BusinessValue } from '@/lib/business-analysis';
 import { isMarketcapMonthly, lastMonthlyObservations, marketcapPeriodMonths } from './detail-chart-observations';
 import styles from './detail-chart.module.css';
+import { useReading, DateMarks } from './detail-reading';
 import { MarketcapRangeControls, useMarketcapChartRange } from './marketcap-chart-range';
 
 const ChartMarketcap = dynamic(() => import('./chart-marketcap'));
@@ -39,8 +40,9 @@ export function InteractiveChartSection({ companyMarketcapData, rows, selectedLa
   staticPreview?: boolean;
 }) {
   const { period, select } = useMarketcapChartRange('capRange', initialRange);
+  const reading = useReading();
   const customRange = Boolean(start || end);
-  const monthly = !customRange && isMarketcapMonthly(period);
+  const monthly = !customRange && !reading?.shortHistory && (isMarketcapMonthly(period) || Boolean(reading && period === 'all'));
   const memberSeries = useMemo(() => createMarketcapSeries(companyMarketcapData?.securities ?? []), [companyMarketcapData]);
   const single = memberSeries.length < 2 || Boolean(selectedSecurityId && !memberSeries.some(item => item.securityId === selectedSecurityId));
   const series = single ? [] : memberSeries;
@@ -51,13 +53,13 @@ export function InteractiveChartSection({ companyMarketcapData, rows, selectedLa
     securitiesBreakdown: {} as Record<string, BusinessValue>, observedCount: undefined, targetCount: undefined,
   })) : companyMarketcapData?.aggregatedHistory ?? [];
   const all = [...input].sort((a,b) => a.date.localeCompare(b.date));
-  const last = end || all.at(-1)?.date || '';
-  const cutoff = start || (!customRange && marketcapPeriodMonths[period] ? earlierDate(last, marketcapPeriodMonths[period]) : '');
-  const selected = all.filter(row => (!cutoff || row.date >= cutoff) && (!end || row.date <= end));
+  const last = reading?.end || end || all.at(-1)?.date || '';
+  const cutoff = reading?.start || start || (!customRange && marketcapPeriodMonths[period] ? earlierDate(last, marketcapPeriodMonths[period]) : '');
+  const selected = all.filter(row => (!cutoff || row.date >= cutoff) && (!last || row.date <= last));
   const monthlyDates = monthly ? new Set([...lastMonthlyObservations(selected.map(row => ({ date: row.date, value: row.totalMarketcap }))).values()]
     .map(row => row.date)) : null;
   const history = monthlyDates ? selected.filter(row => monthlyDates.has(row.date)) : selected;
-  const controls = all.length > 0 && !customRange && <MarketcapRangeControls label="시가총액 차트 범위" period={period} select={select} />;
+  const controls = !reading && all.length > 0 && !customRange && <MarketcapRangeControls label="시가총액 차트 범위" period={period} select={select} />;
   if (!history.length) return <div>{controls}<p className={styles.empty} role="status">표시할 시가총액 관측이 없습니다.</p></div>;
   if (history.length === 1 && companyMarketcapData && !single) return <div>{controls}
     <DetailCompanyHistoryObservation data={companyMarketcapData} observation={history[0] as typeof companyMarketcapData.aggregatedHistory[number]} count={1} selectedSecurityId={selectedSecurityId} />
@@ -117,6 +119,7 @@ export function InteractiveChartSection({ companyMarketcapData, rows, selectedLa
             axisFormat={value => formatCompactBusinessValue(businessChartAxisValue(domain.min, domain.max, value))} />
         </ChartWhenVisible>
       </div>
+      {reading && <DateMarks rows={rows} metric="marketcap" />}
       {activeObservation && <p className={styles.marketcapReadout}><time dateTime={activeObservation.date}>{activeObservation.date}</time>
         <span>{selectedLabel}</span><strong>{formatMarketcapAmount(activeObservation.value)}</strong></p>}
       <figcaption className={styles.caption}>{firstDate} ~ {lastDate} · {(history.length - missing).toLocaleString('ko-KR')}일 관측

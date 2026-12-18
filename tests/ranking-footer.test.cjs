@@ -40,6 +40,7 @@ test("dashboard, ranking and detail layouts share the visible directory and mobi
       assert.equal(footers.length, 1, pathname);
       const footer = footers[0];
       assert.equal(footer.getAttribute("aria-label"), "사이트 푸터");
+      assert.equal(footer.hasAttribute("data-detail-footer"), layout === "company" || layout === "security");
       assert.equal(footer.previousElementSibling.textContent, "본문");
       const directory = footer.querySelector('nav[aria-label="전체 순위 목차"]');
       assert.equal(footer.querySelector("details"), null);

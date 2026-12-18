@@ -7,7 +7,8 @@ import { DetailHistoryChart } from './detail-history-chart';
 import { ChartWhenVisible } from './detail-chart-visibility';
 import { StaticTrendLine } from './static-detail-trend';
 import { DetailChartSkeleton } from './detail-record-skeleton';
-import { chartMonths, lastMonthlyObservations, marketcapPeriodMonths } from './detail-chart-observations';
+import { chartMonths, lastMonthlyObservations, marketcapPeriodMonths, monthlyDetailPoints } from './detail-chart-observations';
+import { useReading } from './detail-reading';
 import { MarketcapRangeControls, useMarketcapChartRange } from './marketcap-chart-range';
 import type { DividendComparisonDifference, DividendComparisonSeries } from './detail-trend-plot';
 import type { DetailSecurityRow } from './detail-types';
@@ -19,36 +20,20 @@ function PriceChartPlaceholder() {
   return <div className={`${styles.pricePlot} flex items-center justify-center border-y border-border text-sm text-muted-foreground`}>차트 준비 중…</div>;
 }
 const Candles = dynamic(() => import('./chart-candlestick').then(module => module.CandlestickChart));
-const PERHeatmap = dynamic(() => import('./chart-per-heatmap'));
-const BPSHeatmap = dynamic(() => import('./chart-bps-heatmap'));
-const DPSHeatmap = dynamic(() => import('./chart-dps-heatmap'));
-const PERDistribution = dynamic(() => import('./chart-per-distribution'));
-const BPSDistribution = dynamic(() => import('./chart-bps-distribution'));
-const DPSDistribution = dynamic(() => import('./chart-dps-distribution'));
+const MetricHeatmap = dynamic(() => import('./chart-metric-heatmap'));
+const Distribution = dynamic(() => import('./chart-metric-distribution'));
 const DividendComparisonPlot = dynamic(() => import('./detail-trend-plot').then(module => module.DividendComparisonPlot));
 
 type AnalysisKind = 'monthly' | 'distribution';
 type AnalysisMetric = 'per' | 'bps' | 'dps';
 
 export function DetailFinancialAnalysis({ rows, metric, name, kind, currentValue = null }: {
-  rows: DetailObservation[]; metric: DetailMetric; name: string; kind?: AnalysisKind; currentValue?: BusinessValue;
+  rows: DetailObservation[]; metric: DetailMetric; name: string; kind: AnalysisKind; currentValue?: BusinessValue;
 }) {
   if (metric === 'div') return kind === 'monthly' ? null : <DividendYieldDistribution rows={rows} />;
   if (metric !== 'per' && metric !== 'bps' && metric !== 'dps') return null;
   if (kind === 'monthly') return <MonthlyRecord rows={rows} metric={metric} name={name} />;
-  if (kind === 'distribution') return <DistributionRecord rows={rows} metric={metric} currentValue={currentValue} />;
-
-  const label = DETAIL_METRICS[metric].label;
-  return <div className="space-y-6">
-    <div className="space-y-3">
-      <h3>월별 {label} 기록</h3>
-      <MonthlyRecord rows={rows} metric={metric} name={name} />
-    </div>
-    <div className="space-y-3">
-      <h3>{label} 관측값 분포</h3>
-      <DistributionRecord rows={rows} metric={metric} currentValue={currentValue} />
-    </div>
-  </div>;
+  return <DistributionRecord rows={rows} metric={metric} currentValue={currentValue} />;
 }
 
 function DividendYieldDistribution({ rows }: { rows: DetailObservation[] }) {
@@ -77,23 +62,40 @@ function DividendYieldDistribution({ rows }: { rows: DetailObservation[] }) {
 
 function MonthlyRecord({ rows, metric, name }: { rows: DetailObservation[]; metric: AnalysisMetric; name: string }) {
   const info = DETAIL_METRICS[metric];
-  const monthly = [...lastMonthlyObservations(rows).values()].filter(row => row.value != null).sort((a, b) => a.date.localeCompare(b.date));
+  const reading = useReading();
+  const calendar = monthlyDetailPoints(rows);
+  const monthly = calendar.filter(row => row.value != null);
   if (!monthly.length) return <p className="border-y border-border py-8 text-sm text-muted-foreground" role="status">표시할 {name}의 월별 {info.label} 기록이 없습니다.</p>;
 
-  const projection = projectBusinessChartRows(monthly);
-  const heatmap = monthlyHeatmap(projection.rows.map(row => ({ date: row.date, value: row.plot })));
-  const sourceValues = Object.fromEntries(monthly.map(row => [`${Number(row.date.slice(5, 7))}월/${row.date.slice(0, 4)}`, row.value]));
+  const projection = projectBusinessChartRows(calendar);
+  const heatmap = monthlyHeatmap(projection.rows);
+  const constant = projection.min === projection.max;
+  const chartHeight = Math.max(56, heatmap.length * 28) + (constant ? 56 : 104);
+  const first = calendar[0], last = calendar.at(-1)!;
+  const yearCount = Number(last.date.slice(0, 4)) - Number(first.date.slice(0, 4)) + 1;
+  const period = first.value == null || last.value == null
+    ? `${first.date.slice(0, 7)} ~ ${last.date.slice(0, 7)}`
+    : first === last ? first.date : `${first.date} ~ ${last.date}`;
+  const observations = new Map(monthly.map(row => [Number(row.date.slice(5, 7)) + '월/' + row.date.slice(0, 4), row]));
   const valueFormatter = (value: number) => metric === 'bps'
     ? formatCompactBusinessValue(businessChartAxisValue(projection.min, projection.max, value))
     : formatInvestorNumber(businessChartAxisValue(projection.min, projection.max, value), info.unit);
-  const Heatmap = metric === 'bps' ? BPSHeatmap : metric === 'dps' ? DPSHeatmap : PERHeatmap;
 
   return <div className="space-y-3">
     <p className="text-xs text-muted-foreground tabular-nums">
-      {monthly[0].date} ~ {monthly.at(-1)!.date} · {monthly.length.toLocaleString('ko-KR')}개월 · 각 월의 마지막 제공값 · 빈 칸 미제공
+      {period} · {calendar.length}개월
+      {calendar.length > monthly.length && <> 중 {monthly.length}개월 제공 · 미제공 {calendar.length - monthly.length}개월(—)</>}
+      {' · 각 월의 마지막 제공값'}
+      {constant && <> · {formatBusinessValue(projection.min)}{info.unit}</>}
+      {yearCount * heatmap.length > calendar.length && <> · 빈칸은 기간 밖</>}
     </p>
-    <ChartWhenVisible fallback={<DetailChartSkeleton variant="monthly" height={Math.max(240, heatmap.length * 28 + 104)} label="월별 기록 차트" plotOnly />}>
-      <Heatmap data={heatmap} minValue={0} maxValue={1} sourceValues={sourceValues} valueFormatter={valueFormatter} />
+    <ChartWhenVisible fallback={<DetailChartSkeleton variant="monthly" height={chartHeight} label="월별 기록 차트" plotOnly />}>
+      <MetricHeatmap metric={metric} chartHeight={chartHeight} showLegend={!constant}
+        data={heatmap} observations={observations} formatValue={valueFormatter}
+        onPick={(month, year) => {
+          const row = observations.get(month + '/' + year);
+          if (row) reading?.selectDay(row.date);
+        }} />
     </ChartWhenVisible>
   </div>;
 }
@@ -105,28 +107,37 @@ function DistributionRecord({ rows, metric, currentValue }: { rows: DetailObserv
   if (!summary.count) return <p className="border-y border-border py-8 text-sm text-muted-foreground" role="status">선택 기간에 제공된 {info.label} 관측값이 없습니다.</p>;
 
   const projection = projectBusinessChartRows(valid);
-  const distribution = projection.rows.flatMap(row => row.plot == null ? [] : [{ date: row.date, value: row.plot }]);
+  const distribution = projection.rows.flatMap(row => row.plot == null ? [] : [row.plot]);
   const coordinate = (value: number) => businessChartAxisValue(projection.min, projection.max, value);
-  const formatTooltip = (value: number) => metric === 'bps' ? formatBusinessValue(coordinate(value)) : formatInvestorNumber(coordinate(value), info.unit);
-  const formatAxis = (value: number) => metric === 'bps' ? formatCompactBusinessValue(coordinate(value)) : formatTooltip(value);
-  const formatStatistic = (value: BusinessValue) => metric === 'bps' ? `${formatBusinessValue(value)}${info.unit}` : formatInvestorAmount(value, info.unit);
+  const formatAxis = (value: number) => formatInvestorNumber(coordinate(value), info.unit);
+  const formatTooltip = (value: number) => formatBusinessValue(coordinate(value));
+  const formatStatistic = (value: BusinessValue) => formatInvestorAmount(value, info.unit);
   const median = medianBusinessValues(valid.map(row => row.value));
   const sourceSummary = `평균 ${formatStatistic(summary.mean)} · 중앙값 ${formatStatistic(median)}`;
-  const Distribution = metric === 'bps' ? BPSDistribution : metric === 'dps' ? DPSDistribution : PERDistribution;
-  const currentAvailable = compareBusinessValues(currentValue, 0) != null;
-  const belowCurrent = metric === 'per' && currentAvailable
+  const currentAvailable = metric === 'per' ? compareBusinessValues(currentValue, 0) === 1 : compareBusinessValues(currentValue, 0) != null;
+  const belowCurrent = currentAvailable
     ? valid.filter(row => (compareBusinessValues(row.value, currentValue) ?? 1) <= 0).length : null;
+  // Keep reference coordinates in the sample domain even for custom date ranges.
+  const refs = [summary.mean, median, currentAvailable ? currentValue : null];
+  const markers = projectBusinessChartRows(refs.map(value => ({ date: summary.end!, value })), valid).rows.map(({ value, plot }, i) => ({
+    label: ['평균', '중앙값', '현재'][i], value: formatStatistic(value), plot,
+    outside: compareBusinessValues(value, summary.min) === -1 ? '최저 미만'
+      : compareBusinessValues(value, summary.max) === 1 ? '최고 초과' : '',
+  }));
 
   return <figure className={styles.figure}>
-    {metric === 'per' && <p className="text-sm tabular-nums">
-      {belowCurrent == null ? '현재 PER 미제공으로 관측일 비율을 계산할 수 없습니다.' : <>
-        현재 PER <span title={`${formatBusinessValue(currentValue)}배`}>{formatInvestorAmount(currentValue, '배')}</span> 이하{' '}
+    <p className="text-sm tabular-nums">
+      {belowCurrent == null ? (metric === 'per' && compareBusinessValues(currentValue, 0) === 0
+        ? '현재 PER 0배는 양수 배수 분포에서 제외됩니다.'
+        : '현재 ' + info.label + ' 미제공으로 관측일 비율을 계산할 수 없습니다.') : <>
+        현재 {info.label} <span title={formatBusinessValue(currentValue) + info.unit}>{formatStatistic(currentValue)}</span> 이하{' '}
         <strong>{formatInvestorAmount(belowCurrent / summary.count * 100, '%')}</strong>
         <span className="text-muted-foreground"> ({belowCurrent.toLocaleString('ko-KR')}/{summary.count.toLocaleString('ko-KR')} 관측일)</span>
       </>}
-    </p>}
+    </p>
     <ChartWhenVisible fallback={<DetailChartSkeleton variant="distribution" label="과거 분포 차트" plotOnly />}>
-      <Distribution data={distribution} formatCoordinate={formatAxis} formatDetailCoordinate={formatTooltip} sourceSummary={sourceSummary} />
+      <Distribution data={distribution} unit={info.unit} markers={markers} formatCoordinate={formatAxis}
+        formatDetailCoordinate={formatTooltip} sourceSummary={sourceSummary} />
     </ChartWhenVisible>
     <figcaption className={styles.caption}>{summary.start} ~ {summary.end} · 실제 제공 {summary.count.toLocaleString('ko-KR')}개</figcaption>
   </figure>;
@@ -136,6 +147,13 @@ export function DetailPriceHistory({ rows, start, end, usePlotSkeleton = false, 
   rows: Record<string, unknown>[]; start?: string; end?: string; usePlotSkeleton?: boolean; marketcapRange?: { initial?: string }; staticPreview?: boolean;
 }) {
   const range = useMarketcapChartRange('priceRange', marketcapRange?.initial);
+  const reading = useReading();
+  if (reading) return <div className="min-h-[540px] min-w-0">
+    <ChartWhenVisible fallback={<DetailChartSkeleton variant="price" label="주가 차트" plotOnly />}>
+      <Candles history={{ rows, start: reading.start, end: reading.end, selectedDate: reading.day || undefined,
+        onSelectDate: reading.selectDay, metricAt: reading.metricAt, periodLabel: reading.label }} />
+    </ChartWhenVisible>
+  </div>;
   const latest = end || String(rows.at(-1)?.date || '');
   const months = marketcapRange ? marketcapPeriodMonths[range.period] : 3;
   const visibleStart = start || (end || !months ? '' : earlierDate(latest, months));

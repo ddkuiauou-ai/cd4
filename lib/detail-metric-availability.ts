@@ -48,12 +48,12 @@ export function readDividendReference(
 }
 
 /** A month can supply distinct dates for DPS and DIV. Keep each original date. */
-export function monthlyDividendHistory(rows: readonly Record<string, unknown>[], cutoff?: string): DividendObservation[] {
+export function monthlyDividendHistory(rows: readonly Record<string, unknown>[], cutoff?: string, allYears = false): DividendObservation[] {
   const provided = rows.filter(row => typeof row.date === 'string' && (!cutoff || row.date <= cutoff)
     && (financialMetricProvided(row, 'div') || financialMetricProvided(row, 'dps')));
   const last = cutoff ?? provided.reduce((latest, row) => String(row.date) > latest ? String(row.date) : latest, '');
   if (!last) return [];
-  const start = earlierDate(last, 60);
+  const start = allYears ? '' : earlierDate(last, 60);
   const months = new Map<string, { date: string; metric: 'div' | 'dps'; value: string }>();
   for (const row of provided) {
     const date = String(row.date);

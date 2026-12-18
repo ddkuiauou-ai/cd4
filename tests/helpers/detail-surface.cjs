@@ -56,7 +56,6 @@ function loadFor(pathname, extra = {}) {
       DividendComparisonChart: empty, DetailFinancialAnalysis: empty,
       DetailPriceHistory: empty, DetailAnnualHistory: empty,
     },
-    '@/components/card-company-marketcap': { __esModule: true, default: empty },
     '@/components/share-button': { __esModule: true, default: empty },
     '@/components/CsvDownloadButton': { CsvDownloadButton: ({ label }) => React.createElement('button', null, label) },
     ...extra,

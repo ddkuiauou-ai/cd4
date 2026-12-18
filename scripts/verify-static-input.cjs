@@ -4,6 +4,51 @@ const crypto = require('node:crypto');
 
 const metrics = ['marketcap', 'per', 'pbr', 'eps', 'bps', 'div', 'dps'];
 const json = value => JSON.parse(JSON.stringify(value));
+
+function hasAdjustmentBaseline(manifest) {
+  const counts = manifest?.adjustmentCounts;
+  return Boolean(counts && typeof counts === 'object' && !Array.isArray(counts)
+    && Object.values(counts).every(count => Number.isSafeInteger(count) && count >= 0));
+}
+
+// Both nominal and adjusted snapshots use manifest v1. Inspect the frozen data
+// before --reuse: old price tables also called their unadjusted price "close".
+function assertReusableStaticInput(directory, manifest) {
+  require('./register-typescript.cjs');
+  const { readPrivateJsonText } = require('../lib/static-build/read-private-json.ts');
+  const { readRankingCsvMetadata } = require('../lib/csv/ranking.ts');
+  const read = file => JSON.parse(readPrivateJsonText(path.join(directory, file)));
+  if (manifest.separatedCompanyAssets && manifest.historyPacks && !hasAdjustmentBaseline(manifest)) {
+    throw new Error('Missing adjusted price baseline');
+  }
+  // Extraction writes one price schema across all securities. Skip listings
+  // without price files and check both parts of the first available series.
+  for (const code of manifest.securityCodes) {
+    const id = manifest.securityAliases[code] ?? code;
+    const { assets } = read(`data/security/${id}.json`);
+    const prices = assets.yearly?.prices;
+    const files = [assets.prices, prices?.archive, prices?.current].filter(Boolean);
+    if (!files.length) continue;
+    for (const file of files) {
+      const { columns } = read(path.join('assets', file));
+      if (!['close', 'officialClose', 'shares'].every(column => columns.includes(column))) {
+        throw new Error('Incompatible adjusted price columns');
+      }
+    }
+    break;
+  }
+  for (const scope of ['security', 'company']) for (const metric of scope === 'company' ? ['marketcap'] : metrics) {
+    const { scopes } = read(`rankings/${scope}-${metric}.json`);
+    for (const [scopeKey, entry] of Object.entries(scopes)) {
+      if (entry.state !== 'published') continue;
+      const { csv, totalCount } = entry;
+      if (csv?.metadata?.scope !== scope || csv.metadata.metric !== metric
+        || csv.metadata.scopeKey !== scopeKey || csv.metadata.totalCount !== totalCount) throw new Error('Invalid ranking CSV metadata');
+      readRankingCsvMetadata(fs.readFileSync(path.join(directory, 'assets', csv.url), 'utf8'), csv.metadata);
+    }
+  }
+}
+
 function normalizeAuditTimestamps(value, key) {
   if (typeof value === 'string' && (key === 'createdAt' || key === 'updatedAt')) {
     const date = new Date(value);
@@ -125,7 +170,6 @@ async function verifyStaticInput() {
         if (entry.csv) {
           queryCounter.phase('live-csv');
           const expected = await getWholeRankingExport(scope, metric, undefined, scopeKey);
-          expected.generatedAt = manifest.generatedAt;
           queryCounter.phase('file-render');
           const actual = fs.readFileSync(path.join(prepared.staticInputDirectory(), 'assets', entry.csv.url), 'utf8');
           const digest = value => crypto.createHash('sha256').update(value).digest('hex');
@@ -157,4 +201,4 @@ async function verifyStaticInput() {
 }
 
 if (require.main === module) verifyStaticInput().catch(error => { console.error(error.message); process.exitCode = 1; });
-module.exports = { verifyStaticInput, projectExpected, firstDifference, routeInventory, normalizeAuditTimestamps };
+module.exports = { verifyStaticInput, assertReusableStaticInput, hasAdjustmentBaseline, projectExpected, firstDifference, routeInventory, normalizeAuditTimestamps };
