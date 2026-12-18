@@ -6,8 +6,8 @@
 - 실행 전 `bun --version`·`node --version`을 확인한다. Node는 [.nvmrc](../../.nvmrc)·[pnpm 설정](../../pnpm-workspace.yaml), 의존성은 [pnpm 잠금파일](../../pnpm-lock.yaml)을 따른다. 전체 정적 빌드·벤치마크의 [내부 검사](../../scripts/static-tools.cjs)는 Node 22.23.3과 pnpm 10.34.6을 요구한다.
 - 개발 서버에서 Node 경고와 PostCSS 패닉이 함께 나오면 실행 중인 Node를 확인하고 서버를 재시작한다. 캐시 영향을 확인할 때는 서버를 중지한 뒤 `.next/dev/cache/turbopack`만 비우고 같은 Node로 재시작해 홈 HTTP 응답과 브라우저의 랭킹·CSS 로딩을 비교한다. 평소에는 `.nvmrc`의 Node로 `bun run dev`를 실행한다. nvm을 쓰는 셸에서는 `nvm use`로 전환하고, 해당 버전이 설치되어 있지 않으면 먼저 `nvm install`을 실행한다.
 - **프로덕션 빌드 전** `NODE_ENV`를 확인한다. 개발 셸에서 `development`가 상속됐다면 해당 실행에서 해제하거나 `production`으로 지정한다. `bun run build`와 `bun run build:static` 모두에 적용한다.
-- 운영 배포와 복구는 [R2 운영 안내](../static-export.md#r2-운영)를 따른다. [Netlify](../../.github/workflows/deploy-netlify.yml)는 별도 보관 중인 수동 경로다.
-- GitHub에 푸시·머지하면서 배포를 보류할 때는 브랜치 끝 커밋과 머지 커밋 제목에 모두 `[skip vercel]`을 넣는다. [Vercel 빌드 제외 조건](../../vercel.json)은 커밋 제목만 검사한다. 각 SHA의 GitHub 상태를 확인하고 R2 게시는 별도로 관리한다.
+- 운영 배포와 복구는 [R2 운영 안내](../static-export.md#r2-운영)를 따른다. [Netlify 워크플로](../../.github/workflows/deploy-netlify.yml)는 수동이지만 GitHub 연동 앱도 푸시·PR·머지에 반응할 수 있다.
+- 배포를 보류할 때는 브랜치 끝 커밋과 머지 커밋 제목에 `[skip vercel] [skip netlify]`를 넣고 PR을 처음 열 때 제목에 `[skip netlify]`를 넣는다. [Vercel 빌드 제외 조건](../../vercel.json)과 [Netlify의 PR·커밋 구분](https://docs.netlify.com/deploy/manage-deploys/manage-deploys-overview/#skip-a-deploy)을 참고한다. 서비스별 건너뛰기 표시를 넣은 뒤에도 각 SHA의 실제 상태를 확인한다.
 - 관리형 Windows에서 Node 테스트 프로세스 실행이 `spawn EPERM`으로 차단되면 `node --experimental-test-isolation=none --test tests/<파일>.test.cjs`로 필요한 회귀를 확인할 수 있다. 프로세스·포트·심볼릭 링크가 필요한 검사와 파일 격리가 필요한 검사는 별도로 확인하고 결과를 구분한다.
 
 ## 명령 선택
