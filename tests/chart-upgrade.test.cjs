@@ -234,22 +234,6 @@ test('registered cap charts show exact registered values, coverage and missing o
   });
 });
 
-test("DPS growth chart keeps horizontal grid lines and dividend-first legend with named axes", async () => {
-  await withChartEnvironment(async ({ container, render, load }) => {
-    const Chart = load(path.join(root, "components/chart-dps-growth.tsx")).default;
-    await render(Chart, [
-      { date: "2024-12-31", value: 1_000, growthRate: null },
-      { date: "2025-12-31", value: 1_200, growthRate: 20 },
-      { date: "2026-12-31", value: 1_500, growthRate: 25 },
-    ]);
-    assert.ok(container.querySelectorAll(".recharts-cartesian-grid-horizontal line").length > 0);
-    assert.deepEqual(
-      Array.from(container.querySelectorAll(".recharts-legend-item-text"), (element) => element.textContent),
-      ["주당배당금 (DPS)", "직전 제공 기록 대비 (%)"],
-    );
-  });
-});
-
 for (const metric of ["bps", "dps"]) test(`${metric} distribution displays the median and mean of the same provided observations`, async () => {
   await withChartEnvironment(async ({ container, render, load }) => {
     const { DetailFinancialAnalysis } = load(path.join(root, "components/restored-detail-charts.tsx"));
@@ -270,9 +254,10 @@ for (const metric of ["bps", "dps"]) test(`${metric} distribution displays the m
 for (const metric of ["per", "bps", "dps"]) {
   test(`${metric} heatmap keeps missing cells renderable with themed axes and legible cell text`, async () => {
     await withChartEnvironment(async ({ container, render, load }) => {
-      const Heatmap = load(path.join(root, `components/chart-${metric}-heatmap.tsx`)).default;
-      const Chart = ({ data }) => React.createElement(Heatmap, { data, minValue: 1, maxValue: 100 });
-      await render(Chart, [{ id: "1", data: [{ x: "2025", y: null }, { x: "2026", y: 10 }] }]);
+      const { DetailFinancialAnalysis } = load(path.join(root, "components/restored-detail-charts.tsx"));
+      const Chart = ({ data }) => React.createElement(DetailFinancialAnalysis, { rows: data, metric, name: "종목", kind: "monthly" });
+      await render(Chart, [{ date: "2025-12-30", value: null }, { date: "2026-01-30", value: "10" }]);
+      assert.ok(container.querySelector('[role="region"][aria-label="' + metric.toUpperCase() + ' 월별 기록 전체 연도"]'));
       assert.ok(container.querySelector("svg"));
       const axis = [...container.querySelectorAll("svg text")].find((node) => node.textContent === "2026");
       assert.ok(axis);
@@ -412,7 +397,7 @@ test('EPS bars distinguish a profit, loss, zero and a gap while keeping exact to
     await React.act(async()=>yearly.click());
     await flushFrames();
     for(let index=0;index<3;index++) await move('ArrowRight');
-    assert.match(tooltip().textContent,/2026년EPS 10,200원흑자평균에 포함된 제공 관측 2개/);
+    assert.match(tooltip().textContent,/2026년EPS 평균 10,200원흑자평균에 포함된 제공 관측 2개/);
     assert.equal(tooltip().querySelector('strong').title,'10,200.31원');
     await render(EPS,[{date:'2026-10-08',value:'0'}]);
     assert.ok(container.querySelector('.epsBar.epsZero'));
@@ -474,6 +459,7 @@ test('DPS keyboard tooltips preserve real zero percent and explain exact nonposi
       const second=await move('ArrowRight');assert.match(second,/직전 제공 기록 대비 차이 9,007,199,254,740,994원/);assert.ok(second.includes(`이전 값이 ${reason}라 증감률 계산 불가`));assert.doesNotMatch(second,/—%|Infinity|NaN/);
     }
     await render(Chart,[{date:'2026-10-01',value:'100'},{date:'2026-10-08',value:'100'}]);
+    assert.ok(container.querySelectorAll('.recharts-cartesian-grid-horizontal line').length > 0);
     assert.match(container.querySelector('[aria-label="금액과 변화율의 축"]').textContent,/주당배당금 \(원\).*변화율 \(%\)/);
     await move('ArrowLeft');const zero=await move('ArrowRight');assert.match(zero,/직전 제공 기록 대비 0%/);assert.doesNotMatch(zero,/계산 불가|차이/);
     await render(Chart,[{date:'2026-10-01',value:'0',observedSecurityIds:['a']},{date:'2026-10-08',value:'100',observedSecurityIds:['a','b']}]);

@@ -7,7 +7,11 @@ import { detailObservations, earlierDate, selectDetailRange, sourceValue, type D
 import { lastMonthlyObservations, monthlyDetailPoints, type DetailTrendPreview } from './detail-chart-observations';
 import { detailMetricOrder } from '@/lib/detail-metric-availability';
 import { getStaticCompanyLogoKeys, isStaticBuild } from '@/lib/static-build/server';
-import { DetailSurface, prepareDetailAnalysis, type DetailSurfaceProps, type DetailSearch } from './detail-surface';
+import { prepareDetailAnalysis } from './detail-analysis';
+import { pairedMetric } from '@/lib/static-detail-contract';
+import { comparisonHistory } from '@/lib/detail-reading';
+import { shareUnits } from '@/config/share-units';
+import { DetailSurface, type DetailSurfaceProps, type DetailSearch } from './detail-surface';
 import { StaticDetailClient } from './static-detail-client';
 import { CompanyDetailClient } from './company-detail-client';
 import type { DetailCorporation, DetailPublication } from './detail-types';
@@ -27,10 +31,10 @@ const compactValues = (row: object) => Object.fromEntries(detailValueFields.flat
 export function compactDetailProps(props: DetailSurfaceProps): DetailSurfaceProps {
   const { security, company, metric } = props;
   const price = security?.state === 'published' && security.priceState === 'provided' ? security.price : null;
-  const quote = props.prices.find(row => row.date === security?.priceDate && compareBusinessValues(sourceValue(row.close), price ?? null) === 0);
+  const quote = props.prices.find(row => row.date === security?.priceDate && compareBusinessValues(sourceValue(row.officialClose ?? row.close), price ?? null) === 0);
   return {
     ...props, history: [], sourceHistory: [], prices: quote ? [Object.fromEntries(
-      ['date', 'open', 'high', 'low', 'close', 'volume', 'rate'].flatMap(field => Object.hasOwn(quote, field) ? [[field, quote[field]]] : []))] : [],
+      ['date', 'open', 'high', 'low', 'close', 'officialClose', 'volume', 'rate'].flatMap(field => Object.hasOwn(quote, field) ? [[field, quote[field]]] : []))] : [],
     security: security ? {
       securityId: security.securityId, routeCode: security.routeCode, name: security.name, korName: security.korName,
       listingPeriods:security.listingPeriods,lifecycleEvents:security.lifecycleEvents,selectedPeriod:security.selectedPeriod,historicalPeriod:security.historicalPeriod,
@@ -45,7 +49,7 @@ export function compactDetailProps(props: DetailSurfaceProps): DetailSurfaceProp
       marketcapRank: company.marketcapRank, exclusionReason: company.exclusionReason,
       state: company.state, compositionComplete: company.compositionComplete, compositionReason: company.compositionReason,
       compositionObservedCount: company.compositionObservedCount, compositionTargetCount: company.compositionTargetCount,
-      company: corporationView(company.company), publication: publicationView(company.publication),
+      company: company.company && corporationView(company.company), publication: publicationView(company.publication),
       aggregatedHistory: [], registeredHistory: [], securities: company.securities.map(member => ({
         securityId: member.securityId, routeCode: member.routeCode, name: member.name, korName: member.korName,
         ticker: member.ticker, exchange: member.exchange, type: member.type, marketcap: member.marketcap,
@@ -99,8 +103,8 @@ function seedMarketcapDetail(initial: DetailSurfaceProps, original: DetailSurfac
     ...initial.company,
     aggregatedHistory: aggregates.filter(row => row.date <= end && (row.date >= recent || monthlyDates.has(row.date))),
   };
-  const priceRows = original.prices.flatMap(({ date, open, high, low, close, volume, rate }) =>
-    typeof date === 'string' ? [{ date, open, high, low, close, volume, rate }] : []);
+  const priceRows = original.prices.flatMap(({ date, open, high, low, close, officialClose, volume, rate }) =>
+    typeof date === 'string' ? [{ date, open, high, low, close, officialClose, volume, rate }] : []);
   const latestPrice = priceRows.at(-1)?.date ?? end;
   const prices = recentSlice(priceRows, earlierDate(latestPrice, 3), 9);
   return { ...initial, history, prices, company };
@@ -108,20 +112,44 @@ function seedMarketcapDetail(initial: DetailSurfaceProps, original: DetailSurfac
 
 function prepareTrendPreview(props: DetailSurfaceProps, analysis: ReturnType<typeof prepareDetailAnalysis>): DetailTrendPreview {
   const end = analysis.analysisEnd;
-  const range = selectDetailRange(props.history, earlierDate(end, props.metric === 'dps' ? 12 : 60), end);
+  const rows = comparisonHistory(props.metric, props.history, [], props.shareEvents).rows;
+  const range = selectDetailRange(rows, earlierDate(end, 60), end);
   const points = props.metric === 'bps' ? analysis.annualRows.slice(0, 5).toReversed()
-    : props.metric === 'dps' ? range : monthlyDetailPoints(range);
+    : monthlyDetailPoints(range);
   return { points: points.map(point => [point.date, point.value]), sourceCount: summarizeBusinessWindow(range).count };
 }
 
 async function renderDetail(props: DetailSurfaceProps, kind: 'security' | 'company', id: string) {
-  if (process.env.NEXT_OUTPUT_MODE?.toLowerCase() !== 'export') return kind === 'company' ? <CompanyDetailClient {...props} /> : <DetailSurface {...props} />;
+  const { security } = props;
+  if (security?.ticker) {
+    const units = Object.assign({}, ...(security.listingPeriods ?? [security.selectedPeriod])
+      .map(listing => shareUnits[security.ticker + '@' + listing?.listingDate]));
+    props = { ...props, shareEvents: units };
+  }
+  if (process.env.NEXT_OUTPUT_MODE?.toLowerCase() !== 'export') {
+    // Do not serialize the issuer's raw source records or the histories of unrelated metrics.
+    const slim = compactDetailProps(props);
+    const live = { ...slim, history: props.history, sourceHistory: props.sourceHistory, prices: props.prices };
+    if (props.metric === 'marketcap' && props.company && slim.company) {
+      const { aggregatedHistory, registeredHistory, securities } = props.company;
+      // Keep the same member order as compactDetailProps, without sending
+      // the source references and audit columns of every market-cap row.
+      live.company = { ...slim.company, aggregatedHistory, registeredHistory,
+        securities: slim.company.securities.map((member, index) => ({
+          ...member, marketcapHistory: (securities[index].marketcapHistory ?? []).map(({ date, marketcap, securityId }) =>
+            ({ date, marketcap, securityId })),
+        })),
+      };
+    }
+    return kind === 'company' ? <CompanyDetailClient {...live} /> : <DetailSurface {...live} />;
+  }
   const clientKey = `${kind}:${id}:${props.metric}`;
   if (process.env.STATIC_DETAIL_INLINE === '1') return kind === 'company' && props.basic
     ? <CompanyDetailClient {...props} />
     : <StaticDetailClient key={clientKey} initial={props} />;
   const compact = compactDetailProps(props);
-  const initial = {...compact, initialAnalysis: prepareDetailAnalysis(props)};
+  const analysis = prepareDetailAnalysis(props);
+  const initial = {...compact, initialAnalysis: analysis};
   const { getStaticDetailAssets } = await import('@/lib/static-build/server');
   const assets = getStaticDetailAssets(kind, id, props.metric);
   if (!assets) throw new Error(`Static detail assets missing: ${kind}/${id}`);
@@ -141,9 +169,12 @@ export async function RestoredSecurityDetail({ code, metric = 'marketcap', searc
   if (!data) notFound();
   const companyId = data.security.historicalPeriod ? null : data.security.companyId ?? data.company?.companyId ?? null;
   const logos = await detailLogos(companyId, data.company?.company?.logo ?? data.security.company?.logo, asRows(data.neighbors));
+  const pair = metric === 'marketcap' ? 'marketcap' : pairedMetric[metric];
+  const fields = ['date', ...new Set([metric, pair, metric + 'State', pair + 'State', metric + 'Present', pair + 'Present'])];
+  const sourceHistory = asRows(data.history).map(row => Object.fromEntries(fields.filter(key => key in row).map(key => [key,row[key]])));
   return renderDetail({security: data.security, company: data.company, companySecs: data.companySecs, ranking: data.ranking,
-    ...logos, history: detailObservations(asRows(data.history), metric),
-    sourceHistory: asRows(data.history), prices: asRows(data.priceHistory), metric, basic: false, search}, 'security', data.security.securityId);
+    ...logos, history: detailObservations(sourceHistory, metric),
+    sourceHistory, prices: asRows(data.priceHistory), metric, basic: false, search}, 'security', data.security.securityId);
 }
 
 export async function RestoredCompanyDetail({ code, basic = false, search = {} }: { code: string; basic?: boolean; search?: DetailSearch }) {

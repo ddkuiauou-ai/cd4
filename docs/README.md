@@ -7,7 +7,7 @@
 - 개발 절차는 [작업 안내](development-guidelines.md), 실행 환경과 명령은 [검증 규칙](rules/verification.md)을 따른다.
 - 제품 범위는 [PRODUCT](../PRODUCT.md), 승인된 화면은 [DESIGN](../DESIGN.md), 화면별 적용 범위는 [brief 색인](../.impeccable/implementation-brief.md)에서 확인한다.
 - 대회장은 [장면별 데이터와 검수 기준](../.impeccable/surfaces/app-dashboard-page-tsx.md)에서 현행 전광판과 랭킹으로 이어지는 범위를 확인한다.
-- 기업·종목 상세는 [화면별 순서·다운로드 범위](../.impeccable/surfaces/components-detail-surface-tsx.md#화면별-기본-펼침)를 먼저 보고, 작업할 영역의 [시가총액](../DESIGN.md#시가총액-상세)·[재무와 배당](../DESIGN.md#재무배당-지표-상세)·[연도별 기록](../DESIGN.md#연도별-기록) 표현을 확인한다.
+- 기업·종목 상세는 [화면별 순서·다운로드 범위](../.impeccable/surfaces/components-detail-surface-tsx.md#화면별-기본-펼침)를 먼저 보고, 작업할 영역의 [시가총액](../DESIGN.md#시가총액-상세)·[재무와 배당](../DESIGN.md#재무배당-지표-상세)·[연도별 기록](../DESIGN.md#연도별-기록) 표현을 확인한다. 공개값과 비교값의 차이는 [상세 가격과 주당 단위](rules/data-temporal.md#상세-가격과-주당-단위)를 따른다.
 - 실패 사례와 최종 기준은 [Learnings](learnings.md)에서 찾는다. 결정이 바뀌면 해당 기준 문서와 이를 가리키는 링크를 맞추고, 이전 결정·검증 결과는 날짜별 기록에 보존한다.
 - `.impeccable/design.json`은 DESIGN의 토큰을 보완하는 도구용 예시다. 화면 동작은 DESIGN·화면별 brief와 실제 구현에서 확인한다. `.impeccable/preview/`의 시안, `.impeccable/mocks/`와 검토 폴더의 이전 결과, `.next/`의 로컬 캡처는 검토 당시의 자료다. `out/`과 `.static-build/`는 생성 당시의 소스와 동결 자료를 보여준다.
 
@@ -35,6 +35,9 @@ tem은 별도 프로젝트에서 수집·정정·공식 계산·검증·공개�
 
 | 기록 | 확인 범위 |
 | --- | --- |
+| [2026-12-16 수정주가 전 종목 정적 검증](detail-full-static-2026-12-16.md) | 전체 빌드 실측, 하루 변경량 재현, 일곱 지표 차트·다운로드와 기업 개요 확인 |
+| [2026-12-12 일별 지표 대조](metric-data-audit-2026-12-12.md) · [주식 단위](share-unit-review-2026-12-12.md) · [공시 대조](opendart-action-audit-2026-12-12.md) | 0·미제공·반복 관측, 분할·권리락 반영 시차, 당시 조사에만 사용한 OpenDART 대조 결과 |
+| [2026-12-10 상세 변경 전 대조 자료](detail-block-impact-2026-12-10.md) | 연말 BPS·배당 관측 표본과 구현 전 정적 빌드·변경량 실측 |
 | [2026-11-30 대회장 작업 정리](archive/dashboard-session-2026-11-30.md) | 기록실 제거, 전광판 재생·데이터 기준, 검증 범위 |
 | [2026-11-28 R2 전체 배포와 독립 검증](archive/r2-release-2026-11-28.md) | Mac 운영 배포·공개 삼성전자 PER와 전체 CSV, GitHub Ubuntu의 7일 전체 + 8일 데일리 대조 |
 | [2026-11-24 대회장·랭킹·상세 작업 정리](archive/ui-session-2026-11-24.md) | 적용 화면의 소스와 기준, 대체된 시안과 로컬 보관 위치 |

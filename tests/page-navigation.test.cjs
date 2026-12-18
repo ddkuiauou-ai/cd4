@@ -45,7 +45,7 @@ async function withOutline(url, verify) {
   }
   const { PageNavigation } = loader()('components/page-navigation.tsx');
   const root = createRoot(doc.getElementById('root'));
-  const render = () => React.act(async () => { root.render(React.createElement(PageNavigation, { sections })); });
+  const render = (node = React.createElement(PageNavigation, { sections })) => React.act(async () => { root.render(node); });
   const move = ({ top, positions: next, event = 'scroll', hash }) => React.act(async () => {
     scrollY = top;
     for (const [id, value] of Object.entries(next)) positions.set(id, value);
@@ -99,5 +99,34 @@ test('the outline uses the reached fragment margin even when the first section u
     await render();
     await move({ top: 247, positions: { constituents: -107, dividends: 188, profile: 453 } });
     assert.deepEqual(active(), ['#dividends']);
+  });
+});
+
+test('short desktop rails reveal only the active icon and preserve keyboard focus while reading', async () => {
+  await withOutline('http://localhost/company/samsung/', async ({ render, move, doc }) => {
+    const win = doc.defaultView;
+    win.matchMedia = () => Object.assign(new win.EventTarget(), { matches: true });
+    const { DetailInvestorNavigation } = loader()('components/detail-investor-navigation.tsx');
+    const groups = [{ items: [{ selected: true, href: '/company/samsung/', label: '기업 개요' }] }];
+    await render(React.createElement(DetailInvestorNavigation, { name: '삼성전자', groups, sections }));
+    const rail = doc.querySelector('#detail-metric-navigation');
+    Object.defineProperties(rail, { scrollHeight: { value: 700 }, clientHeight: { value: 480 } });
+    rail.getBoundingClientRect = () => ({ top: 60, bottom: 540 });
+    const last = rail.querySelector('a[href="#profile"]');
+    last.getBoundingClientRect = () => ({ top: 588, bottom: 632 });
+    const enterLast = () => move({ top: 500, positions: { constituents: -190, dividends: 150, profile: 420 } });
+    await enterLast();
+    assert.ok(rail.scrollTop >= 92);
+    assert.equal(rail.querySelectorAll('[data-detail-side-outline] a svg').length, 1);
+    assert.ok(last.querySelector('svg[aria-hidden="true"]'));
+    assert.equal(last.getAttribute('aria-current'), 'location');
+    const first = rail.querySelector('a[aria-current="page"]');
+    await move({ top: 0, positions: { constituents: 220, dividends: 650, profile: 1050 } });
+    assert.equal(rail.scrollTop, 0);
+    assert.equal(last.querySelector('svg'), null);
+    first.focus();
+    await enterLast();
+    assert.equal(doc.activeElement, first);
+    assert.equal(rail.scrollTop, 0);
   });
 });

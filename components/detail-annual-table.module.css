@@ -56,6 +56,37 @@
 .annualRecordsToggle { display: none; }
 .annualStatisticsBasis { display: none; }
 
+.sample {
+  margin-block-end: 8px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  text-wrap: pretty;
+  word-break: keep-all;
+}
+.annualTable .selectDate {
+  display: block;
+  inline-size: 100%;
+  min-block-size: 44px;
+  text-align: inherit;
+  cursor: pointer;
+}
+.annualTable .selectDate time {
+  color: var(--brand-ink);
+  font-weight: 550;
+  text-decoration: underline;
+  text-underline-offset: .2em;
+}
+.annualTable .selectDate:hover time { text-decoration-thickness: 2px; }
+.annualTable .selectDate:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.annualTable tr[aria-current='date'] { background: var(--selected); }
+.annualTable tr[aria-current='date'] time { font-weight: 700; }
+.annualTable tr:has(.selectDate) .annualHighlight {
+  color: var(--brand-ink);
+  font-size: 12px;
+  font-weight: 650;
+  word-break: keep-all;
+}
+
 @media (width < 768px) {
   .annualTable .collapsedAnnualRows { display: none; }
   .annualRecordsToggle {
@@ -98,6 +129,16 @@
 .wonAnnualTable tbody td:has(details, button) { padding-block: 0; }
 .wonAnnualTable td button { min-block-size: 44px; }
 
+@container annual-records (max-width: 599px) {
+  .annualTable tbody th:has(.selectDate) { padding-block: 8px 0; }
+  .annualTable tbody th .selectDate { margin-block-start: -5px; }
+  .annualTable tbody th .selectDate time { font-size: 12px; }
+}
+
+@container annual-records (max-width: 375px) {
+  .annualTable .yearPrefix { display: none; }
+}
+
 .exactMarketcap summary {
   cursor: pointer;
   align-content: center;
@@ -114,6 +155,12 @@
 .exactMarketcap summary::-webkit-details-marker { display: none; }
 .exactMarketcap summary:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
 .exactMarketcap > small { display: block; padding-block-end: 7px; color: var(--muted-foreground); font-size: 11px; font-weight: 400; }
+.exactMarketcap strong { display: inline-block; max-inline-size: 100%; word-break: keep-all; text-wrap: balance; }
+@container annual-records (max-width: 599px) {
+  .wonAnnualTable th:first-child { width: 24%; }
+  .wonAnnualTable th:nth-child(3) { width: 22%; }
+  .exactMarketcap strong { display: block; }
+}
 
 .dividendDifferences { display: grid; gap: 3px; }
 .preferredName { color: var(--muted-foreground); font-size: 11px; }

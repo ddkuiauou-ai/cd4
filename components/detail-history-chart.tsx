@@ -2,6 +2,7 @@
 
 import { formatInvestorAmount, usesInvestorPrecision } from '@/lib/investor-number';
 import dynamic from 'next/dynamic';
+import { useReading, DateMarks, ReadingRange } from './detail-reading';
 import { useMemo, useState } from 'react';
 import { businessChangePercent, compareBusinessValues, projectBusinessChartRows, formatBusinessValue, formatMarketcapAmount, subtractBusinessValues, summarizeBusinessWindow } from '@/lib/business-analysis';
 import { aggregateDetailRows, detailAnnualRows, earlierDate, selectDetailRange, type DetailMetric, type DetailObservation } from '@/lib/detail-presentation';
@@ -69,6 +70,7 @@ function fillMissingYears(rows: DetailObservation[]) {
 }
 
 function HistoryChart({ rows, label, unit, metric, selectedStart, selectedEnd, annual = false, movingAverages, customRange = Boolean(selectedStart), withStatistics = false, usePlotSkeleton = false, trendPreview, awaitingHistory, requestHistory, historyError, retry }: HistoryChartProps) {
+  const reading = useReading();
   const bpsAnnual = metric === 'bps' && annual;
   const simpleSelection = usesInvestorPrecision(metric);
   const capitalization = metric === 'marketcap' && !movingAverages;
@@ -80,9 +82,10 @@ function HistoryChart({ rows, label, unit, metric, selectedStart, selectedEnd, a
   const previewPeriod = metric === 'dps' ? '12M' : '5Y';
   const period = showingPreview ? previewPeriod : chosenPeriod;
   const aggregateUnit = showingPreview ? 'month' : chosenUnit;
+  const annualMean = aggregate && aggregateUnit === 'year';
   const selectionPending = showingPreview && (chosenPeriod !== period || chosenUnit !== aggregateUnit);
   const periods = bpsAnnual ? annualPeriods : metric === 'dps' ? dividendPeriods : capitalization ? marketcapPeriods : aggregate ? trendPeriods : [];
-  const fixedRange = customRange && periods.length > 0;
+  const fixedRange = Boolean(reading) || customRange && periods.length > 0;
   const end = selectedEnd || rows.at(-1)?.date || '';
   const selected = useMemo(() => selectDetailRange(rows, selectedStart, selectedEnd), [rows, selectedStart, selectedEnd]);
   const yearEnds = useMemo(() => bpsAnnual ? detailAnnualRows(selected, 'bps') : [], [bpsAnnual, selected]);
@@ -188,8 +191,9 @@ function HistoryChart({ rows, label, unit, metric, selectedStart, selectedEnd, a
   ].filter(Boolean).join(' ');
 
   return <div className={historyClass}>
-    {(periods.length > 0 || aggregate) && <div className={styles.controls}>
-      {fixedRange
+    {(periods.length > 0 || aggregate) && <div className={`${styles.controls} ${reading ? styles.linkedControls : ''}`}>
+      {reading && !customRange ? <ReadingRange id={bpsAnnual && reading.metric === 'pbr' ? 'book-value' : 'chart-analysis'}
+        title={bpsAnnual ? '연말 BPS' : label + ' 추이'} /> : fixedRange
         ? <p className={styles.range}>직접 지정 기간 <span>{selectedStart || '처음'} ~ {end || '마지막'}</span></p>
         : periods.length > 0 && <ChartChoices items={periods} title={`${label} 표시 기간`} caption={labeledControls ? '기간' : undefined} active={period} select={value => {
           setPeriod(value);
@@ -198,7 +202,7 @@ function HistoryChart({ rows, label, unit, metric, selectedStart, selectedEnd, a
       {aggregate && <ChartChoices
         items={aggregatePeriods}
         title={`${label} 집계 단위`}
-        caption={labeledControls ? '집계' : undefined}
+        caption={!reading && labeledControls ? '집계' : undefined}
         active={aggregateUnit}
         select={value => {
           setAggregateUnit(value === 'year' ? 'year' : 'month');
@@ -232,7 +236,7 @@ function HistoryChart({ rows, label, unit, metric, selectedStart, selectedEnd, a
         <ChartWhenVisible loadingLabel={trendPreview && !selectionPending ? '대화형 차트 준비 중' : undefined}
           fallback={trendPreview ? <StaticTrendLine points={projection.rows} label={label} /> : capitalization || simpleSelection || usePlotSkeleton ? <DetailChartSkeleton variant={capitalization ? 'marketcap' : 'plot'} label={label + ' 차트'} plotOnly />
           : <div className={styles.placeholder}>차트 준비 중…</div>}>
-          <DetailTrendPlot data={data} label={label} unit={unit} metric={metric} axisUnit={axisUnit} minimum={projection.min} maximum={projection.max} singlePoint={chartSummary.count === 1} showMovingAverages={Boolean(movingAverages)} showDividendGrowth={hasDividendGrowth} />
+          <DetailTrendPlot data={data} label={annualMean ? label + ' 평균' : label} unit={unit} metric={metric} axisUnit={axisUnit} minimum={projection.min} maximum={projection.max} singlePoint={chartSummary.count === 1} showMovingAverages={Boolean(movingAverages)} showDividendGrowth={hasDividendGrowth} />
         </ChartWhenVisible>
         {selectionPending && !historyError && <RecordLoading label="선택한 기간의 관측을 불러오는 중…" overChart />}
       </div>
@@ -241,8 +245,9 @@ function HistoryChart({ rows, label, unit, metric, selectedStart, selectedEnd, a
           <time dateTime={lastPlotted.date}>{lastPlotted.date}</time> <strong>{formatMarketcapAmount(lastPlotted.value)}</strong>
         </span>}
         {caption}
+        {reading && annualMean && <span className="block">연평균을 선택하면 해당 연도의 마지막 제공일로 이동합니다.</span>}
         {chartSummary.count === 1 && lastPlotted && <span className="block">
-          {lastPlotted !== lastYearEnd && <>{lastPlotted.date} · {simpleSelection ? formatInvestorAmount(lastPlotted.value, unit) : formatBusinessValue(lastPlotted.value) + unit} · </>}
+          {lastPlotted !== lastYearEnd && <>{annualMean ? lastPlotted.date.slice(0, 4) + '년 평균' : lastPlotted.date} · {simpleSelection ? formatInvestorAmount(lastPlotted.value, unit) : formatBusinessValue(lastPlotted.value) + unit} · </>}
           {metric === 'eps' ? '비교할 관측값이 하나뿐입니다.' : '추이를 그릴 이력이 부족해 점으로 표시합니다.'}
         </span>}
       </figcaption>
@@ -250,7 +255,11 @@ function HistoryChart({ rows, label, unit, metric, selectedStart, selectedEnd, a
       <p>{bpsAnnual ? '이 기간에 표시할 연말 BPS 제공값이 없습니다.' : '선택 기간에 제공된 관측값이 없습니다.'}</p>
       {(bpsAnnual ? chartRows.length > 0 : Boolean(summary?.count)) && <p className={styles.caption}>{caption}</p>}
     </div>}
-    {withStatistics && hasPlot && <dl className={capitalization ? `${styles.statistics} ${styles.marketcapStatistics}` : styles.statistics} aria-label="표시 관측 통계" aria-live="polite">
+    {reading && metric && hasPlot && <>
+      <DateMarks rows={chartRows} metric={metric} annualMean={annualMean} />
+      {withStatistics && <p className={styles.caption}>표시 관측 평균 {formatInvestorAmount(chartSummary.mean, unit)}</p>}
+    </>}
+    {!reading && withStatistics && hasPlot && <dl className={capitalization ? `${styles.statistics} ${styles.marketcapStatistics}` : styles.statistics} aria-label="표시 관측 통계" aria-live="polite">
       {([
         ['최저', chartSummary.min],
         ['평균', chartSummary.mean],

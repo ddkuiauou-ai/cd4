@@ -29,7 +29,7 @@ const groups = [
 
 export function SiteFooter({ context = "main" }: { context?: SiteFooterContext }) {
   return (
-    <footer className={styles.footer} aria-label="사이트 푸터">
+    <footer className={styles.footer} data-detail-footer={context === "detail" || undefined} aria-label="사이트 푸터">
       <div className="app-container">
         <div className={styles.heading}>
           <span className={styles.brand} role="img" aria-label="천하제일 단타대회">

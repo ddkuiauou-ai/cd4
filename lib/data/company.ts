@@ -1,10 +1,11 @@
+import { adjustedDetailPrices, withMemberCloses } from '../adjusted-price';
 import { isStaticBuild, getStaticRankingPage, getStaticRankingManifest } from '../static-build/server';
 import * as schema from "@/db/schema-postgres";
 import { and, asc, desc, eq, inArray, isNull } from "drizzle-orm";
 import { businessDate, toDataDTO, type DataDTO } from "./dto";
 import { computeMixedPagination, computeTotalPagesMixed } from "./pagination";
 import { COMPANY_PUBLICATION_KEY, SECURITY_PUBLICATION_KEY, isCurrentResult, publicationState, readPublication, readSnapshot, type PublicationRow, type PublicationDTO, type ReadDatabase } from "./publication";
-import { readCompanyRouteCodes, readMarketcapHistory, readRecentPrices, readRouteCodes, type MarketcapDTO } from "./history";
+import { readCompanyRouteCodes, readMarketcapHistory, readPriceHistory, readRecentPrices, readRouteCodes, type MarketcapDTO } from "./history";
 import { listedSecurityPeriods } from "./listed-security-periods";
 import { listingContains } from "../security-lifecycle";
 import { aggregateRegisteredCompanyHistory, exactPercentage, type RegisteredCompanyObservation } from "./registered-company-history";
@@ -100,7 +101,7 @@ async function getLiveCompanyRankingPage(page: number, expectedRevision?: string
 }
 export const getCompanyMarketcapsPage = getCompanyRankingPage;
 
-export async function readCompanyAggregatedMarketcap(tx: ReadDatabase, companyId: string): Promise<CompanyMarketcapAggregated | null> {
+export async function readCompanyAggregatedMarketcap(tx: ReadDatabase, companyId: string, includeQuotes = false): Promise<CompanyMarketcapAggregated | null> {
     if (!companyId) return null;
     const row = await tx.query.company.findFirst({ where: eq(schema.company.companyId, companyId) });
     if (!row) return null;
@@ -125,7 +126,15 @@ export async function readCompanyAggregatedMarketcap(tx: ReadDatabase, companyId
       history.push(observation); grouped.set(observation.securityId, history);
     }
     const asOf = current ? dto.marketcapDate : null;
-    const registeredHistory = aggregateRegisteredCompanyHistory(ids, [...grouped.values()].flat(), asOf ? [asOf] : []);
+    const quotes = includeQuotes && ids.length > 1
+      ? Map.groupBy(await readPriceHistory(tx, ids, undefined, membershipDate ?? undefined, null), row => row.securityId)
+      : null;
+    const observations = [...grouped.entries()].flatMap(([id, caps]) => {
+      if (!quotes) return caps;
+      const bars = (quotes.get(id) ?? []).filter(row => listingContains(membership.get(id), row.date));
+      return withMemberCloses(caps, adjustedDetailPrices(bars, caps));
+    });
+    const registeredHistory = aggregateRegisteredCompanyHistory(ids, observations, asOf ? [asOf] : []);
     const composition = asOf ? registeredHistory.find(observation => observation.date === asOf) : undefined;
     const complete = current && dto.marketcap != null && row.marketcapCompleteness === "complete" && composition != null
       && !composition.partial && composition.totalMarketcap === dto.marketcap;

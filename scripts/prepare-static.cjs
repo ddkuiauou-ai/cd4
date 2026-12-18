@@ -24,6 +24,7 @@ const privateDigests = {
 };
 const historySources = Object.create(null);
 const metrics = ['marketcap', 'per', 'pbr', 'bps', 'eps', 'div', 'dps'];
+const { adjustedDetailPrices, withMemberCloses } = require('../lib/adjusted-price.ts');
 const { db, closeDatabase } = require('../db/index.ts');
 const { installQueryCounter } = require('./static-query-counter.cjs');
 const queryCounter = installQueryCounter(db.$client);
@@ -38,7 +39,7 @@ const { readPrivateHistory, encodePrivateHistory, normalizeLegacyHistory } = req
 const { readPrivateJsonText } = require('../lib/static-build/read-private-json.ts');
 const { currentSecurity } = require('../lib/data/security.ts');
 const { currentCompany } = require('../lib/data/company.ts');
-const { readBatchLifecycles, readSecurityBatch, readDailyHistorySources, readObservedMarketDays } = require('../lib/static-build/read-security-batch.ts');
+const { readAdjustmentRevisions, readBatchLifecycles, readSecurityBatch, readDailyHistorySources, readObservedMarketDays } = require('../lib/static-build/read-security-batch.ts');
 const { aggregateRegisteredCompanyHistory, exactPercentage } = require('../lib/data/registered-company-history.ts');
 const { securityRouteCodes, companyRouteCodes } = require('../lib/entity-paths.ts');
 const { readWholeRankingExport } = require('../lib/data/ranking-export.ts');
@@ -54,6 +55,7 @@ const { planDailyPublication, publicationHeads, readPreviousManifest, mergeBusin
 const { createFrozenArenaAccumulator } = require('../lib/static-build/frozen-arena.ts');
 const { FILE: SOURCE_INDEX, buildSourceIndex, rankNeighborsByValue } = require('./static-source-index.cjs');
 const { checkStaticDatabaseAccess } = require('./check-static-db-access.cjs');
+const { assertReusableStaticInput, hasAdjustmentBaseline } = require('./verify-static-input.cjs');
 
 function writeJson(relative, value, renderSource) {
   const compact = compactPrivate && /^data\/(security|company)\//.test(relative);
@@ -83,6 +85,11 @@ async function prepare() {
   if ((process.argv.includes('--reuse') || process.env.STATIC_BUILD_REUSE === '1')
     && fs.existsSync(path.join(work, 'manifest.json'))
     && fs.existsSync(path.join(work, STATIC_SEARCH_SECURITY_IDS_FILE))) {
+    try {
+      assertReusableStaticInput(work, readPreviousManifest(work));
+    } catch (cause) {
+      throw new Error('정적 입력의 수정주가 또는 순위 CSV 형식을 확인할 수 없습니다. --reuse와 STATIC_BUILD_REUSE 없이 새로 추출해 주세요.', { cause });
+    }
     console.log('Reusing immutable static input'); return;
   }
   if (process.env.STATIC_RELEASE_POSTGRES_TLS === 'verify-full') {
@@ -139,6 +146,9 @@ async function extract(tx, started, generatedAt) {
   const oldManifest = readPreviousManifest(previous);
   const dayPlan = daily ? await readDailyPlan(tx, headlines, oldManifest) : null;
   if (dayPlan?.requiresFull || dayPlan?.unchanged) return dayPlan;
+  // Portable preflight carries only publication headers. Check the price
+  // baseline after restoring the private source manifest, never on that head.
+  if (dayPlan && !hasAdjustmentBaseline(oldManifest)) return { requiresFull: true, reason: 'adjusted-price-history-upgrade' };
   if (!daily && expectedDay && publicationHeads(headlines)[SECURITY_PUBLICATION_KEY]?.asOf !== expectedDay) {
     return { requiresFull: true, reason: 'requested-full-day-not-current', expectedDay };
   }
@@ -307,18 +317,27 @@ async function extract(tx, started, generatedAt) {
   let completed = 0;
   const ids = [...neededSecurities];
   const lifecycle = await readBatchLifecycles(tx, ids);
-  const newListings = inventoryChange?.added;
-  const existingIds = newListings?.size ? ids.filter(id => !newListings.has(id)) : ids;
+  // New listings and retrospectively adjusted securities both need a fresh
+  // history. All other securities keep their existing immutable archives.
+  const historyRefresh = new Set(inventoryChange?.added);
+  let adjustmentCounts;
+  if (indexed && publicationDay) {
+    const revisions = await readAdjustmentRevisions(tx, publicationDay,
+      dayPlan ? { through: dayPlan.from, counts: oldManifest.adjustmentCounts } : undefined);
+    adjustmentCounts = revisions.counts;
+    for (const id of revisions.changed) historyRefresh.add(id);
+  }
+  const existingIds = historyRefresh.size ? ids.filter(id => !historyRefresh.has(id)) : ids;
   const dailyRows = dayPlan ? await readDailyHistorySources(tx, existingIds, dayPlan.day) : undefined;
   for (let offset = 0; offset < ids.length; offset += batchMemory.batchSize) {
     const batchIds = ids.slice(offset, offset + batchMemory.batchSize);
-    const newListingIds = newListings?.size ? batchIds.filter(id => newListings.has(id)) : [];
+    const refreshHistoryIds = batchIds.filter(id => historyRefresh.has(id));
     const oldFiles = new Map();
     const batch = await readSecurityBatch(tx, batchIds.map(id => secById.get(id)), coById, secPub, coPub, secRoutes,
       dayPlan ? async () => {
         const output = { prices: [], marketcaps: [], metrics: [] };
         for (const id of batchIds) {
-          if (newListings.has(id)) continue;
+          if (historyRefresh.has(id)) continue;
           const old = JSON.parse(readPrivateJsonText(path.join(previous, `data/security/${id}.json`)));
           const history = old.historyParts ? readPrivateHistory(previous, old.historyParts) : old.archive && normalizeLegacyHistory({
             ...old.archive, companyMarketcaps: old.rawCompanyMarketcaps ?? [],
@@ -332,7 +351,7 @@ async function extract(tx, started, generatedAt) {
           }
         }
         return output;
-      } : undefined, { lifecycle, newListingIds, officialOnly: indexed, pricesThrough: indexed ? rankCutoffs.at(-1) : undefined });
+      } : undefined, { lifecycle, refreshHistoryIds, officialOnly: indexed, pricesThrough: indexed ? rankCutoffs.at(-1) : undefined });
     batchMemory.batches++; batchMemory.maxHistoryRows = Math.max(batchMemory.maxHistoryRows, batch.historyRows);
     recordBatchMemory();
     for (const { securityId: id, security, metrics: history, companyMember, allMarketcaps, rawCompanyMarketcaps, rankingPriceSources, archive } of batch.items) {
@@ -361,7 +380,8 @@ async function extract(tx, started, generatedAt) {
       arena?.observe(member, archive.metrics, rawCompanyMarketcaps ?? archive.marketcaps);
 
       const oldYearly = oldFiles.get(id)?.assets.yearly;
-      const priceColumns = ['date','open','high','low','close','volume','fvolume','transaction','rate'];
+      const detailPrices = adjustedDetailPrices(archive.prices, archive.marketcaps);
+      const priceColumns = ['date','open','high','low','close','volume','fvolume','transaction','rate','officialClose','shares'];
       const capColumns = ['date','marketcap','shares'];
       const through = packs && !listed.has(id) ? archivedSecurityThrough(security, publicationDay,
         Object.values(archive).map(rows => rows.at(-1)?.date)) : undefined;
@@ -374,12 +394,12 @@ async function extract(tx, started, generatedAt) {
           const pack = nextPack(id + '/' + first, archive.metrics, columns, oldYearly?.metrics?.[first], { pair: [first, second], through });
           paired[first] = pack; paired[second] = pack;
         }
-        refs = { yearly: { prices: nextPack(id + '/price', archive.prices, priceColumns, oldYearly?.prices, { through }),
+        refs = { yearly: { prices: nextPack(id + '/price', detailPrices, priceColumns, oldYearly?.prices, { through }),
           marketcap: nextPack(id + '/marketcap', archive.marketcaps, capColumns, oldYearly?.marketcap, { through }), metrics: paired },
           historyCutoff: through };
       } else {
         refs = {
-          prices: asset(`security/${id}/prices`, table(archive.prices, priceColumns)),
+          prices: asset(`security/${id}/prices`, table(detailPrices, priceColumns)),
           marketcap: asset(`security/${id}/marketcap`, table(archive.marketcaps, capColumns)), metrics: {},
         };
         for (const metric of metrics.filter(metric => metric !== 'marketcap')) refs.metrics[metric] = asset(`security/${id}/${metric}`,
@@ -399,8 +419,13 @@ async function extract(tx, started, generatedAt) {
           rankDate }, neighbors: [previousRow,next].filter(Boolean).map(neighbor) };
       }
       if (indexed && member.companyId && neededCompanies.has(member.companyId)) {
-        companyInputs.set(id, { companyMember, assets: refs, prices: security.prices.slice(0, 1) });
-        if (companyMember) fs.writeFileSync(compactMemberHistory(id), JSON.stringify(allMarketcaps.map(row => [row.date, row.marketcap])));
+        companyInputs.set(id, { companyMember, assets: refs, prices: security.prices.slice(0, 1), period: security.selectedPeriod });
+        if (companyMember) {
+          const rows = members.get(member.companyId).length > 1
+            ? withMemberCloses(allMarketcaps, detailPrices).map(row => [row.date, row.marketcap, row.shares, row.adjustedClose])
+            : allMarketcaps.map(row => [row.date, row.marketcap]);
+          fs.writeFileSync(compactMemberHistory(id), JSON.stringify(rows));
+        }
       }
       writeJson(`data/security/${id}.json`, packs
         ? { security: { ...security, prices: [], marketcaps: [] }, metrics: [],
@@ -426,9 +451,15 @@ async function extract(tx, started, generatedAt) {
     const sources = indexed ? companyInputs : new Map(allMembers.map(member => [member.securityId, readSecurity(member.securityId)]));
     const active = allMembers.filter(member => sources.get(member.securityId).companyMember);
     if (indexed) privateDigests.companyMembers[id] = active.map(member => member.securityId);
-    const historiesById = new Map(active.map(member => [member.securityId, indexed
-      ? JSON.parse(fs.readFileSync(compactMemberHistory(member.securityId), 'utf8')).map(([date, marketcap]) => ({ securityId: member.securityId, date, marketcap }))
-      : sources.get(member.securityId).allMarketcaps]));
+    const historiesById = new Map(active.map(({securityId}) => {
+      if (indexed) {
+        const rows = JSON.parse(fs.readFileSync(compactMemberHistory(securityId), 'utf8'));
+        return [securityId, rows.map(([date, marketcap, shares, adjustedClose]) => ({ securityId, date, marketcap, shares, adjustedClose }))];
+      }
+      const { allMarketcaps, archive } = sources.get(securityId);
+      return [securityId, active.length > 1
+        ? withMemberCloses(allMarketcaps, adjustedDetailPrices(archive.prices, archive.marketcaps)) : allMarketcaps];
+    }));
     const histories = [...historiesById.values()].flat();
     const current = isCurrentResult(row, coPub), dto = toDataDTO(row), asOf = current ? dto.marketcapDate : null;
     const registeredHistory = aggregateRegisteredCompanyHistory(active.map(member => member.securityId), histories, asOf ? [asOf] : []);
@@ -462,13 +493,19 @@ async function extract(tx, started, generatedAt) {
     });
     const detailRepresentative = companySecs.find(member => member.type === '보통주');
     const companyColumns = ['date','totalMarketcap','securitiesBreakdown','observedCount','targetCount','observedSecurityIds','partial'];
+    if (active.length > 1) companyColumns.push('securityCloses','securityShares');
     const representativeAssets = detailRepresentative ? sources.get(detailRepresentative.securityId).assets : undefined;
     let refs;
     if (packs) {
-      const priorCompanyIndex = dayPlan && oldManifest.separatedCompanyAssets ? priorCompanyAssets[id] : undefined;
+      const refreshCompany = active.some(member => historyRefresh.has(member.securityId));
+      const priorCompanyIndex = dayPlan && oldManifest.separatedCompanyAssets && !refreshCompany ? priorCompanyAssets[id] : undefined;
       refs = { yearly: { companyHistory: active.length || registeredHistory.length ? nextPack(id + '/company', registeredHistory,
         companyColumns, priorCompanyIndex?.yearly?.companyHistory, { splitYear: companyYear }) : {},
         prices: representativeAssets?.yearly?.prices } };
+      if (active.length > 1) refs.memberDividends = Object.fromEntries(active.map(({securityId}) => {
+        const { period, assets } = sources.get(securityId);
+        return [securityId, { pack: assets.yearly.metrics.div, listingDate: period?.listingDate, delistingDate: period?.delistingDate }];
+      }));
     } else {
       refs = { companyHistory: asset(`company/${id}/history`, table(registeredHistory, companyColumns)),
         prices: representativeAssets?.prices, memberMarketcaps: {}, memberPrices: {} };
@@ -509,17 +546,15 @@ async function extract(tx, started, generatedAt) {
       }
       if(first.state==='published'){
         const exported=await readWholeRankingExport(tx,scope,metric,undefined,scopeKey);
-        if (indexed) exported.timestampSource = 'publication';
+        // Timestamps live in the metadata. Hash the exact CSV bytes that will be served.
+        const body = serializeRankingCsv(exported);
         const contentDigest = digest(JSON.stringify({
           publicationKey: exported.publicationKey, revision: exported.revision, calculationId: exported.calculationId,
-          referenceDate: exported.referenceDate, rankDate: exported.rankDate,
-          body: serializeRankingCsv({ ...exported, generatedAt: '' }),
+          referenceDate: exported.referenceDate, rankDate: exported.rankDate, body,
         }));
         const priorCsv = previousScopes[scopeKey]?.csv;
         // Reuse the actual time when the identical CSV was first generated.
         const csvGeneratedAt = indexed ? exported.publication.publishedAt : priorCsv?.contentDigest === contentDigest ? priorCsv.metadata.generatedAt : generatedAt;
-        exported.generatedAt = csvGeneratedAt;
-        const body=serializeRankingCsv(exported);
         const basis={scope,metric,scopeKey,referenceDate:exported.referenceDate,rankDate:exported.rankDate,generatedAt:csvGeneratedAt,totalCount:exported.totalCount,
           revision:exported.revision,calculationId:exported.calculationId};
         const metadata=readRankingCsvMetadata(body,basis);
@@ -571,7 +606,7 @@ async function extract(tx, started, generatedAt) {
     writeJson(SOURCE_INDEX, sourceIndex);
     writeJson('entity-digests.json', privateDigests);
   }
-  return {version:1,snapshotId,generatedAt,sample:{enabled:Boolean(sampleSize),selection:sampleSize?`stratified-${sampleSize}`:'full',securities:selected.size,companies:selectedCompanies.size},
+  return {version:1,snapshotId,generatedAt,adjustmentCounts,sample:{enabled:Boolean(sampleSize),selection:sampleSize?`stratified-${sampleSize}`:'full',securities:selected.size,companies:selectedCompanies.size},
     routes,aliases:[],securityCodes,companyCodes,assets: [...new Map([...inheritedAssets.values(), ...assets].map(entry => [entry.path, entry])).values()],requiredFiles,securityAliases,companyAliases,companyRoutes:Object.fromEntries(coRoutes),sourceRevisions,
     sourcePublications,referenceDate:secPub?businessDate(secPub.asOf):null,marketCsv:marketCsv?.metadata,
     sourceIndexDigest:sourceIndex?.digest, separatedCompanyAssets: indexed, historyPacks: Boolean(packs),

@@ -2,7 +2,10 @@
 
 import { SiteDocumentLink as Link, siteDocumentHref, usesStaticDocuments } from '@/components/site-document-link';
 import { useRouter } from 'next/navigation';
-import { Check, ChevronDown, Info, List, X } from 'lucide-react';
+import {
+  Building2, CalendarDays, ChartCandlestick, ChartColumn, ChartLine, ChartPie, Check, ChevronDown,
+  Coins, History, Info, LayoutGrid, List, ListOrdered, Table2, TrendingUp, X, type LucideIcon,
+} from 'lucide-react';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { getMarketcapScopeColor } from '@/lib/chart-selection';
@@ -11,7 +14,7 @@ import { MarketcapComposition, type MarketcapCompositionModel } from './detail-m
 import { DetailRecordInfo } from './detail-record-info';
 import { getReadingTarget, PageNavigation, type PageSection } from './page-navigation';
 import { RecentSecuritiesSidebar } from './recent-securities-sidebar';
-import { useMarketcapTargetHref } from './marketcap-chart-range';
+import { useDetailChartHref } from './marketcap-chart-range';
 import type { DetailSecurityRow } from './detail-types';
 import styles from './detail-investor-navigation.module.css';
 
@@ -74,6 +77,7 @@ function closeDisclosureOnBlur(event: FocusEvent<HTMLDetailsElement>) {
 
 function MetricLinks({ groups, onNavigate }: { groups: DetailNavGroup[]; onNavigate?: () => void }) {
   const navigateCompanyTab = useCompanyTabNavigation();
+  const chartHref = useDetailChartHref();
 
   return <nav aria-label="기업·종목 지표 이동">{groups.map(({ items, heading }) => items.length > 0 && (
     <div key={items[0].label} className={styles.metricGroup}>
@@ -86,16 +90,32 @@ function MetricLinks({ groups, onNavigate }: { groups: DetailNavGroup[]; onNavig
             {label}<Info className={styles.metricHelpIcon} size={14} strokeWidth={1.5} aria-hidden="true" />
           </span>
         </DetailRecordInfo>;
-        return <Link key={label} className={styles.metricItem} href={href} prefetch={false} aria-current={current}
+        const destination = chartHref(href);
+        return <Link key={label} className={styles.metricItem} href={destination} prefetch={false} aria-current={current}
           aria-label={accessibleLabel} onNavigate={event => {
             onNavigate?.();
-            if (!navigateCompanyTab?.(href)) return;
+            if (!navigateCompanyTab?.(destination)) return;
             event.preventDefault();
             if (!selected) window.scrollTo({ top: 0, behavior: 'instant' });
           }}>{label}</Link>;
       })}
     </div>
   ))}</nav>;
+}
+
+const outlineIcons: Record<string, LucideIcon> = {
+  'current-overview': LayoutGrid, 'securities-summary': ChartPie, 'marketcap-breakdown': ChartPie,
+  'investment-metrics': ChartColumn, 'company-information': Building2, 'listing-history': History,
+  'period-comparison': CalendarDays, 'chart-analysis': ChartLine, 'adjusted-close': ChartLine,
+  'metric-insights': TrendingUp, 'book-value': ChartColumn, 'metric-analysis': ChartColumn,
+  'dividend-summary': Coins, 'dividend-comparison': Coins, 'price-history': ChartCandlestick,
+  'price-information': Table2, 'annual-prices': Table2, 'annual-data': Table2,
+  'monthly-records': LayoutGrid, indicators: CalendarDays, 'nearby-ranks': ListOrdered,
+};
+
+function outlineIndicator({ id }: PageSection) {
+  const Icon = outlineIcons[id] ?? List;
+  return <Icon size={16} strokeWidth={1.9} aria-hidden="true" />;
 }
 
 export function DetailInvestorNavigation({ groups, name, sections = [] }: {
@@ -106,7 +126,8 @@ export function DetailInvestorNavigation({ groups, name, sections = [] }: {
     <MetricLinks groups={groups} />
     {sections.length > 0 && <section className={styles.leftOutline} data-detail-side-outline="left">
       <h2>이 페이지에서</h2>
-      <PageNavigation sections={sections} label="본문 목차" className={styles.outlineLinks} readingMedia={desktopMetricMedia} />
+      <PageNavigation sections={sections} label="본문 목차" className={styles.outlineLinks} readingMedia={desktopMetricMedia}
+        currentIndicator={outlineIndicator} />
     </section>}
   </div>;
 }
@@ -221,7 +242,7 @@ export function DetailHeaderOutline({ sections }: { sections: PageSection[] }) {
     {menuState !== 'initial' && <div className={styles.headerOutlinePanel} inert={!open}>
       <p>이 페이지에서</p>
       <PageNavigation sections={sections} label="본문 목차" className={styles.outlineLinks} trackReading={open}
-        currentIndicator={<Check size={14} className={styles.outlineCheck} aria-hidden="true" />} onNavigate={() => {
+        currentIndicator={() => <Check size={14} className={styles.outlineCheck} aria-hidden="true" />} onNavigate={() => {
         if (disclosure.current) disclosure.current.open = false;
       }} />
     </div>}
@@ -238,7 +259,8 @@ export function DetailSwitchLink({ candidate, children, className, sections, ari
 }) {
   const { selected, securityId } = candidate;
   const marketcap = Boolean(candidate.href && /\/marketcap\/?(?:[?#]|$)/.test(candidate.href) && sections);
-  const href = useMarketcapTargetHref(candidate.href, marketcap);
+  const chartHref = useDetailChartHref();
+  const href = candidate.href && chartHref(candidate.href);
   const router = useRouter();
   if (!href) return <span className={className} data-security-id={securityId}>{children}</span>;
   const current = selected ? 'page' : undefined;
@@ -447,6 +469,7 @@ export function DetailInvestorRail({ candidates, facts, sections, secCode, name,
   selectedSeriesType?: string | null;
 }) {
   const switchHeading = useId();
+  const chartHref = useDetailChartHref();
   const destinations = candidates.filter(candidate => candidate.href);
   useEffect(() => {
     if (!preserveSections) return;
@@ -532,7 +555,7 @@ export function DetailInvestorRail({ candidates, facts, sections, secCode, name,
     {switchModel && <DetailMarketcapRailSwitch model={switchModel} sections={sections} seriesType={selectedSeriesType} />}
     {facts.length > 0 && <dl>{facts.map(({ label, value, date, href, direction }) => <div key={label}>
       <dt>{label}</dt><dd data-direction={direction}>
-        {href ? <Link href={href} prefetch={false}>{value}</Link> : value}
+        {href ? <Link href={chartHref(href)} prefetch={false}>{value}</Link> : value}
         {date && <time dateTime={date}>{date}</time>}
       </dd>
     </div>)}</dl>}

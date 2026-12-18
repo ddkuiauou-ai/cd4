@@ -12,7 +12,7 @@ CD는 업무 DB를 조회해 화면을 제공하고, 별도 `tem`은 수집·정
 | 작업 대상 | 먼저 읽을 문서 |
 | --- | --- |
 | `app/**`, Next.js 설정, 서버 조회·캐시·SEO·Route Handler·정적 export | [앱·서버 규칙](docs/rules/app-server.md) |
-| 화면·CSS·`components/**`·`hooks/**`의 설계·구현·검토 | [UI 규칙](docs/rules/ui.md) · `impeccable:impeccable` |
+| 화면·CSS·`components/**`·`hooks/**`의 설계·구현·검토 | [UI 규칙과 Impeccable](docs/rules/ui.md) |
 | `db/**`, `drizzle/**`, `lib/data/**`, `lib/static-build/**`, 금융값·CSV·종목 식별·tem 연동 | [데이터 규칙](docs/rules/data-temporal.md) · Temporal 작업은 `temporal:temporal-developer` |
 | `tests/**`, `scripts/**`, 빌드·CI·검사 선택·완료 보고 | [검증 규칙](docs/rules/verification.md) |
 | 운영 R2 배포·데일리·월간 대조·복구·방문자 주소 확인 | [R2 운영](docs/static-export.md#r2-운영) · [실제 배포 워크플로](.github/workflows/deploy-r2.yml) |

@@ -51,6 +51,28 @@
 .labeledHistory .choices button { padding-inline: 8px; font-size: 14px; }
 :is(.labeledHistory, .yearEndHistory):not(.simpleSelection) .choices button[aria-pressed="true"] { box-shadow: inset 0 -2px var(--selected-border); }
 .labeledHistory .range { min-width: 0; }
+
+.history .linkedControls {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+.linkedControls .choices { gap: 14px; border: none; }
+.linkedControls .choices button {
+  padding-inline: 2px;
+  border: none;
+  min-height: 40px;
+  font-size: 14px;
+  color: var(--muted-foreground);
+}
+.linkedControls .choices button[aria-pressed=true] {
+  background: transparent;
+  box-shadow: inset 0 -2px var(--selected-border);
+  color: var(--foreground);
+}
+.linkedControls .choices button:hover { color: var(--brand-ink); }
 :is(.labeledHistory,.yearEndHistory) .axisUnit { color: var(--foreground); font-weight: 600; }
 
 .range,

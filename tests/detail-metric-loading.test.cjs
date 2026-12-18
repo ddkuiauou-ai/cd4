@@ -72,7 +72,12 @@ test('company overview loads in its own route segment', () => {
   const { window } = new JSDOM(renderToStaticMarkup(createElement(Loading)));
   try {
     assert.match(window.document.querySelector('[role="status"]').textContent, /불러오는 중…$/);
-    assert.equal(window.document.querySelector('.investor-detail'), null);
+    const layout = window.document.querySelector('.investor-detail');
+    assert.ok(layout.querySelector('.metrics + .investor-content + .rail'));
+    assert.ok(layout.querySelector('.summaryHero .headlineRow[data-ranked]'));
+    assert.deepEqual([...layout.querySelectorAll('[data-company-record]')].map(node => node.dataset.companyRecord),
+      ['composition','securities','metrics']);
+    assert.equal(layout.querySelector('[data-variant],.detail-entity-grid,.detail-company-nav'),null);
   } finally { window.close(); }
 });
 

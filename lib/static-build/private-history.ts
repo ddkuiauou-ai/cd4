@@ -10,7 +10,7 @@ export type PrivateHistory = Record<'prices' | 'marketcaps' | 'metrics' | 'compa
 const baseColumns = ['securityId', 'date', 'exchange', 'ticker'];
 const capColumns = [...baseColumns, 'name', 'korName', 'marketcap', 'shares'];
 const privateColumns: Record<keyof PrivateHistory, string[]> = {
-  prices: [...baseColumns, 'open', 'high', 'low', 'close', 'volume', 'fvolume', 'transaction', 'rate'],
+  prices: [...baseColumns, 'open', 'high', 'low', 'close', 'volume', 'fvolume', 'transaction', 'rate', 'advOpen', 'advHigh', 'advLow', 'advClose', 'advSource'],
   marketcaps: capColumns,
   metrics: [...baseColumns, 'name', 'korName', 'bps', 'per', 'pbr', 'eps', 'div', 'dps',
     'bpsState', 'perState', 'pbrState', 'epsState', 'divState', 'dpsState'],

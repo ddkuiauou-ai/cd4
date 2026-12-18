@@ -315,10 +315,12 @@ test('BPS distribution and monthly records reserve plot space and describe only 
     { date: '2024-02-28', value: '-5' },
     { date: '2024-02-29', value: null, state: 'source_missing' },
   ];
-  const fragment = JSDOM.fragment(renderToStaticMarkup(React.createElement(DetailFinancialAnalysis, { rows, metric: 'bps', name: '회사' })));
-  for (const variant of ['monthly', 'distribution']) {
-    assert.ok(fragment.querySelector('[data-chart="' + variant + '"] [data-variant="' + variant + '"]'));
+  for (const [kind, expected] of [
+    ['monthly', /2024-01-31 ~ 2024-02-28 · 2개월/],
+    ['distribution', /2024-01-01 ~ 2024-02-28 · 실제 제공 3개/],
+  ]) {
+    const fragment = JSDOM.fragment(renderToStaticMarkup(React.createElement(DetailFinancialAnalysis, { rows, metric: 'bps', name: '회사', kind })));
+    assert.ok(fragment.querySelector('[data-chart="' + kind + '"] [data-variant="' + kind + '"]'));
+    assert.match(fragment.textContent, expected);
   }
-  assert.match(fragment.textContent, /2024-01-31 ~ 2024-02-28 · 2개월/);
-  assert.match(fragment.textContent, /2024-01-01 ~ 2024-02-28 · 실제 제공 3개/);
 });

@@ -68,14 +68,16 @@ export function periodMeans(rows: readonly DetailObservation[], end: string) {
     ...summarizeBusinessWindow(selectDetailRange(rows, earlierDate(end, months), end)),
   }));
 }
-export function monthlyHeatmap(rows: readonly DetailObservation[]) {
-  const months = new Map<string, DetailObservation>();
-  for (const row of rows) if (row.value != null) months.set(row.date.slice(0, 7), row);
-  return Array.from({ length: 12 }, (_, index) => ({
+/** One projected point per calendar month. A null coordinate is an in-range gap. */
+export function monthlyHeatmap(calendar: readonly { date: string; plot: number | null }[]) {
+  const months = Array.from({ length: 12 }, (_, index) => ({
     id: `${index + 1}월`,
-    data: [...months.values()].filter(row => Number(row.date.slice(5, 7)) === index + 1 && row.value != null)
-      .map(row => ({ x: row.date.slice(0, 4), y: Number(row.value) })).filter(row => Number.isFinite(row.y)),
-  })).filter(month => month.data.length);
+    data: [] as { x: string; y: number | null }[],
+  }));
+  for (const { date, plot } of calendar) {
+    months[Number(date.slice(5, 7)) - 1].data.push({ x: date.slice(0, 4), y: plot });
+  }
+  return months.filter(month => month.data.length);
 }
 export function aggregateDetailRows(rows: readonly DetailObservation[], period: 'month' | 'year') {
   const groups = new Map<string, DetailObservation[]>();
@@ -83,12 +85,15 @@ export function aggregateDetailRows(rows: readonly DetailObservation[], period: 
     const key = row.date.slice(0, period === 'year' ? 4 : 7);
     const group = groups.get(key) ?? []; group.push(row); groups.set(key, group);
   }
-  return [...groups.entries()].map(([key, group]) => ({
-    date: group.at(-1)!.date,
-    periodLabel: key,
-    value: summarizeBusinessWindow(group).mean,
-    providedCount: summarizeBusinessWindow(group).count,
-  }));
+  return [...groups.entries()].map(([key, group]) => {
+    const summary = summarizeBusinessWindow(period === 'year' ? group.filter(row => !row.partial) : group);
+    return {
+      date: period === 'year' && summary.end ? summary.end : group.at(-1)!.date,
+      periodLabel: key,
+      value: summary.mean,
+      providedCount: summary.count,
+    };
+  });
 }
 export type DetailCandle = { time: string; open: number; high: number; low: number; close: number; volume: BusinessValue; source?: {open: BusinessValue; high: BusinessValue; low: BusinessValue; close: BusinessValue; volume: BusinessValue}; warmupOnly?: boolean };
 export function actualCandlesticks(rows: readonly Record<string, unknown>[], start?: string, end?: string): DetailCandle[] {

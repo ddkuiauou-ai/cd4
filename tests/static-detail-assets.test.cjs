@@ -27,7 +27,6 @@ function presentationLoader(extra = {}) {
       ...named('DetailFinancialAnalysis','DetailPriceHistory','DividendComparisonChart'),
       DetailAnnualHistory:({rows})=>React.createElement('div',{'data-testid':'annual'},JSON.stringify(rows)),
     },
-    '@/components/card-company-marketcap':{__esModule:true,default:empty},
     '@/components/CsvDownloadButton':{CsvDownloadButton:value=>{downloaded=value;return React.createElement('button',{disabled:!value.data?.length},value.label);}},
     '@/components/share-button':{__esModule:true,default:empty},
     '@/components/header-rank':{__esModule:true,default:empty},
@@ -192,7 +191,8 @@ test('financial static pending keeps prepared annual records and renders skeleto
     assert.match(page.querySelector('#current-overview').textContent,/현재 PER2배/);
     assert.ok(page.querySelector('#chart-analysis [data-variant="per"]'));
     assert.ok(page.querySelector('#annual-data [data-testid="annual"]'));
-    assert.match(page.querySelector('#indicators').textContent,/실제 관측 3개/);
+    assert.match(page.querySelector('#indicators').textContent,/실제 관측 2개/, 'PER 0은 양수 배수 평균에서 제외');
+    assert.match(page.querySelector('#indicators').textContent,/500.5배/);
     assert.equal(page.querySelector('#history-download button').disabled,true);
     assert.equal([...page.querySelectorAll('[role="status"]')].filter(node=>node.textContent.includes('이력 자료를 불러오는 중')).length,1);
   } finally { pending.close(); }
@@ -336,9 +336,12 @@ test('static browser queries update filters and navigation without changing full
 
     assert.match(average(),/실제 관측 2개/);
     assert.doesNotMatch(document.querySelector('#indicators').textContent,/999/);
-    assert.deepEqual(context.csv().data.map(row=>[row.date,row.pbr,row.bps]),comparisonRows.map(row=>[row.date,row.pbr,row.bps]));
+    assert.match(document.querySelector('#history-preview').textContent,/999/);
+    assert.equal(document.querySelector('#history-preview').open,false);
+    assert.deepEqual(context.csv().data.map(row=>[row.날짜,row['PBR(배)'],row['수정종가(원)']]),
+      comparisonRows.map(row=>[row.date,row.pbr,comparisonPrices.find(price=>price.date===row.date)?.close ?? null]));
     const serialized=context.load('lib/csv/ranking.ts').serializeCsvRows(context.csv().data);
-    assert.match(serialized,/9007199254740993/);assert.match(serialized,/2026-10-01,0,,provided/);
+    assert.doesNotMatch(serialized,/9007199254740993/);assert.match(serialized,/2026-10-01,0,/);
     await React.act(async()=>{window.history.pushState({},'', '?start=2026-02-30&end=2026-10-08');window.dispatchEvent(new window.PopStateEvent('popstate'));});
     assert.match(document.querySelector('[role="alert"]').textContent,/시작일과 종료일/);
     assert.equal(context.csv().data.length,4);
@@ -415,6 +418,44 @@ test('compact static props retain current metric fields, comparison summaries an
   }
 });
 
+test('direct annual links request the full history without scrolling through the first chart', async () => {
+  const dom = new JSDOM('<div id="root"></div>', {url:'http://localhost/security/KOSPI.000001/pbr/#annual-data'});
+  const observed = new Map();
+  dom.window.IntersectionObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(target) { this.target = target; observed.set(target, this.callback); }
+    disconnect() { observed.delete(this.target); }
+  };
+  const restore = replaceGlobals({window:dom.window,document:dom.window.document,IS_REACT_ACT_ENVIRONMENT:true,
+    requestAnimationFrame:()=>1,cancelAnimationFrame:()=>{}});
+  const requests = [];
+  const deferredHistory = {
+    request:()=>requests.push('metric'), pricesPending:true, requestPrices:()=>requests.push('prices'),
+  };
+  const {createRoot} = require('react-dom/client');
+  const root = createRoot(document.getElementById('root'));
+  try {
+    const context = presentationLoader({'next/navigation':{useSearchParams:()=>new URLSearchParams()}});
+    const {DetailSurface, prepareDetailAnalysis} = context.load('components/detail-surface.tsx');
+    const initial = {...props,history:[],sourceHistory:[],prices:[],historyPending:true,
+      initialAnalysis:prepareDetailAnalysis(props),deferredHistory};
+    await React.act(async () => root.render(React.createElement(DetailSurface, initial)));
+    const annual = document.getElementById('annual-data');
+    assert.ok(observed.has(annual));
+    observed.get(annual)([{isIntersecting:false}]);
+    assert.deepEqual(requests, []);
+    observed.get(annual)([{isIntersecting:true}]);
+    assert.deepEqual(requests, ['metric','prices']);
+    assert.equal(observed.has(annual),false);
+    await React.act(async () => root.render(React.createElement(DetailSurface, props)));
+    assert.equal(observed.size,0);
+  } finally {
+    await React.act(async () => root.unmount());
+    restore();
+    dom.window.close();
+  }
+});
+
 test('metric navigation remounts page state and reuses shared prices and previously visited immutable assets',async()=>{
   const dom=new JSDOM('<!doctype html><div id="root"></div>',{url:'http://localhost/security/KOSPI.000001/pbr'});
   const sources={
@@ -438,10 +479,10 @@ test('metric navigation remounts page state and reuses shared prices and previou
     assert.equal(context.csv().data.length,3);
     const perInitial={...initial,metric:'per',security:{...security,per:'20',perDate:'2026-10-08',perState:'provided'},initialAnalysis:undefined};
     await React.act(async()=>mounted.render(React.createElement(StaticDetailClient,{key:'per',initial:perInitial,assets})));
-    assert.deepEqual(context.csv().data.map(row=>[row.per,row.eps]),[['10','0'],['20','-9007199254740993']]);
+    assert.deepEqual(context.csv().data.map(row=>[row['PER(배)'],row['수정종가(원)']]),[['10',null],['20','100']]);
     assert.match(document.querySelector('#indicators').textContent,/실제 관측 2개/);
     await React.act(async()=>mounted.render(React.createElement(StaticDetailClient,{key:'pbr',initial,assets})));
-    assert.deepEqual(context.csv().data.map(row=>row.pbr),['999','0','2']);
+    assert.deepEqual(context.csv().data.map(row=>row['PBR(배)']),['999','0','2']);
     assert.deepEqual(calls,['/pbr','/prices','/bps','/per','/eps']);
   }finally{if(mounted)await React.act(async()=>mounted.unmount());restore();dom.window.close();}
 });

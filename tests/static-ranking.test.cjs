@@ -232,6 +232,10 @@ test('static CSV uses manifest metadata for zero rows and rejects corrupted or r
       await React.act(async () => root.render(React.createElement(CsvDownloadButton, { key: ++key, scope: 'security', metric: 'per',
         scopeKey: 'kospi', revision: publication.revision, staticSource: { url: '/data/static/zero.csv', metadata }, ...overrides })));
       await React.act(async () => document.querySelector('a[download]').click());
+      // WebCrypto verifies the immutable static URL asynchronously outside React's event.
+      for (let i = 0; i < 100 && document.querySelector('a[download][aria-busy=true]'); i++) {
+        await React.act(async () => new Promise(resolve => setTimeout(resolve, 5)));
+      }
     }
     await activate(zero);
     assert.deepEqual(requests[0], { url: '/data/static/zero.csv', options: { cache: 'force-cache' } });
@@ -246,10 +250,11 @@ test('static CSV uses manifest metadata for zero rows and rejects corrupted or r
     const row = { currentRank: 1, priorRank: 2, companyId: 'company-1', securityId: 'security-1', name: '종목',
       ticker: '005930', exchange: 'KOSPI', type: '보통주', value: '9007199254740993.125', metricDate: publication.asOf };
     const nonempty = csv.serializeRankingCsv({ ...basis, rows: [row], totalCount: 1 });
-    const nonemptySource = { url: '/data/static/current.csv', metadata: csv.readRankingCsvMetadata(nonempty) };
+    const digest = require('node:crypto').createHash('sha256').update(nonempty).digest('hex').slice(0,20);
+    const nonemptySource = { url: '/data/static/'+digest+'.csv', metadata: csv.readRankingCsvMetadata(nonempty, { ...basis, totalCount:1 }) };
     await activate(nonempty, { staticSource: nonemptySource });
     assert.equal(files.length, 2);
-    await activate(csv.serializeRankingCsv({ ...basis, rows: [row], totalCount: 1, revision: 'other' }), { staticSource: nonemptySource });
+    await activate(csv.serializeRankingCsv({ ...basis, rows: [{...row,close:'445'}], totalCount: 1 }), { staticSource: nonemptySource });
     assert.equal(files.length, 2); assert.match(document.body.textContent, /내려받지 못했어요/);
   });
 });

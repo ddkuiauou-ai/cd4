@@ -1,5 +1,8 @@
 import type { DetailMetric } from './detail-presentation';
 
+/** Metrics stored in one archive share exactly one daily observation key. */
+export const pairedMetric = { per: 'eps', eps: 'per', pbr: 'bps', bps: 'pbr', dps: 'div', div: 'dps' } as const;
+
 /** Immutable public assets captured from the same snapshot as the page. */
 export interface StaticDetailAssets {
   yearly?: {
@@ -16,6 +19,7 @@ export interface StaticDetailAssets {
   listingMetricAvailability?: Array<{ periodId: string; metrics: DetailMetric[] }>;
   companyHistory?: string;
   memberMarketcaps?: Record<string, string>;
+  memberDividends?: Record<string, { pack: YearlyHistory; listingDate?: string; delistingDate?: string | null }>;
   memberPrices?: Record<string, string>;
 }
 

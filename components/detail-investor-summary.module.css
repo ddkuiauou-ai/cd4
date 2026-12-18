@@ -877,8 +877,12 @@ a.compositionAggregateLink:hover .compositionLabel > span:first-child,
   }
 
   .compositionMember {
-    align-items: start;
+    align-items: center;
   }
+
+  .compositionBranch:last-child::before { block-size: 50%; }
+  .compositionBranch::after,
+  .compositionBranch > .portionSwatch { inset-block-start: 50%; }
 
   .compositionHeadingIdentity,
   .compositionMemberLink {
@@ -889,6 +893,7 @@ a.compositionAggregateLink:hover .compositionLabel > span:first-child,
   }
 
   .compositionMemberLink {
+    align-items: center;
     padding-block: 0.5rem;
   }
 
@@ -1566,41 +1571,35 @@ a.aggregateCard:hover .aggregateValue strong {
 
 .nearbyRanks {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: 0.5rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .nearbyRanks a {
   display: grid;
-  grid-template:
-    'arrow direction' auto
-    'arrow detail' 1fr / auto minmax(0, 1fr);
+  grid-template: 'arrow direction detail' auto / auto auto minmax(0, 1fr);
   min-inline-size: 0;
-  align-items: start;
-  gap: 0.25rem 0.5rem;
+  min-block-size: 4rem;
+  align-items: center;
+  column-gap: clamp(0.5rem, 1vw, 0.875rem);
   padding: 0.75rem clamp(0.5rem, 1vw, 0.875rem);
   border-radius: 6px;
   background: var(--muted);
   color: var(--foreground);
-  font-variant-numeric: tabular-nums;
 }
 
 .nearbyRanks a[data-direction='lower'] {
-  grid-template-areas: 'direction arrow' 'detail arrow';
-  grid-template-columns: minmax(0, 1fr) auto;
-  text-align: end;
+  grid-template: 'detail direction arrow' auto / minmax(0, 1fr) auto auto;
 }
 
 .nearbyRanks a > svg {
   grid-area: arrow;
-  align-self: center;
   color: var(--muted-foreground);
 }
 
-.nearbyRanks a:hover {
-  background: var(--accent);
-}
-
+.nearbyRanks a:hover { background: var(--accent); }
+.nearbyRanks a:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 .nearbyRanks a:hover .nearbyRankName {
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -1608,20 +1607,36 @@ a.aggregateCard:hover .aggregateValue strong {
 
 .nearbyRankDirection {
   grid-area: direction;
-  color: var(--muted-foreground);
   font-size: 0.8125rem;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.nearbyRankDirection strong {
+  color: var(--brand-ink);
+  font-size: clamp(1.25rem, 1.7vw, 1.5rem);
+  line-height: 1.15;
+  margin-inline-end: 0.125rem;
 }
 
 .nearbyRankDetail {
   grid-area: detail;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 0.125rem 0.5rem;
+  min-width: 0;
+  border-inline-start: 1px solid var(--border);
+  padding-inline-start: clamp(0.5rem, 1vw, 0.875rem);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 .nearbyRanks a[data-direction='lower'] .nearbyRankDetail {
-  justify-content: flex-end;
+  border-inline: 0 solid var(--border);
+  border-inline-end-width: 1px;
+  padding-inline: 0 clamp(0.5rem, 1vw, 0.875rem);
 }
 
 .nearbyRankName {
@@ -1629,15 +1644,12 @@ a.aggregateCard:hover .aggregateValue strong {
   align-items: center;
   gap: 0.375rem;
   min-inline-size: 0;
-  word-break: keep-all;
-  overflow-wrap: anywhere;
   line-height: 1.4;
   font-weight: 650;
 }
 
 .nearbyRankValue {
-  word-break: keep-all;
-  overflow-wrap: anywhere;
+  margin-inline-start: auto;
   color: var(--muted-foreground);
   font-size: 0.875rem;
 }

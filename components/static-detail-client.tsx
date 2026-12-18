@@ -4,12 +4,12 @@ import {filterListingRows,isolateListingValues,nameForListingPeriod,selectListin
 import { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { isBusinessDay } from '@/lib/business-analysis';
-import { detailObservations, earlierDate, sourceValue } from '@/lib/detail-presentation';
+import { detailObservations, sourceValue } from '@/lib/detail-presentation';
 import { loadStaticDetailData, loadStaticHistory, loadYearlyHistory, type StaticDataRow } from '@/lib/static-data';
 import type { StaticDetailAssets } from '@/lib/static-detail-contract';
 import { DetailSurface, type DetailSearch, type DetailSurfaceProps } from './detail-surface';
 import { CompanyDetailClient } from './company-detail-client';
-import { marketcapPeriodMonths, type DetailTrendPreview } from './detail-chart-observations';
+import { type DetailTrendPreview } from './detail-chart-observations';
 import { useMarketcapChartRange } from './marketcap-chart-range';
 
 const first = (value: DetailSearch[string]) => Array.isArray(value) ? value[0] : value;
@@ -57,7 +57,6 @@ export function StaticDetailClient({initial, assets, trendPreview}: {initial: De
   const deferred = yearPacked || Boolean(trendPreview && assets?.perHistory);
   const cap = !initial.basic && initial.metric === 'marketcap';
   const capRange = useMarketcapChartRange('capRange', first(initial.search.capRange)).period;
-  const priceRange = useMarketcapChartRange('priceRange', first(initial.search.priceRange)).period;
   const periodId = initial.companyPage ? undefined : first(search.period);
   const periods = initial.security?.listingPeriods ?? [];
   const selectedPeriod = selectListingPeriod(periods, periodId);
@@ -73,24 +72,15 @@ export function StaticDetailClient({initial, assets, trendPreview}: {initial: De
   const needsHistory = !invalidPeriod && (!deferred || requested || hasRange || !samePeriod || cap && capRange === 'all');
   const listingStart = selectedPeriod?.listingDate ?? undefined;
   const listingEnd = selectedPeriod?.delistingDate ?? undefined;
-  const rangeStart = hasRange ? start : undefined;
-  const rangeEnd = hasRange ? end : undefined;
   const historyWindow = useHistoryWindow(deferred, initial.companyPage ? undefined : listingStart,
-    initial.companyPage ? undefined : listingEnd, rangeStart, rangeEnd);
+    initial.companyPage ? undefined : listingEnd);
   const loaded = loadedResult?.window === historyWindow ? loadedResult?.data ?? null : null;
   const [quoteAttempt, setQuoteAttempt] = useState(0);
   const requestQuotes = useCallback(() => setQuoteAttempt(current => Math.max(current, 1)), [setQuoteAttempt]);
   const quoteFiles = assets?.perHistory?.prices ?? assets?.yearly?.prices;
-  const quoteMonths = cap ? marketcapPeriodMonths[priceRange] : 3;
-  const newest = initial.prices.at(-1)?.date;
-  const quoteEnd = rangeEnd ?? (!historicalPeriod ? assets?.historyCutoff : undefined);
-  const fallbackEnd = !historicalPeriod && typeof newest === 'string' ? newest : undefined;
-  const latestPriceDay = fallbackEnd ?? quoteFiles?.latestDate;
-  const visibleStart = rangeStart ?? (!hasRange && latestPriceDay && quoteMonths ? earlierDate(latestPriceDay, quoteMonths) : undefined);
-  const safeStart = (!historicalPeriod || rangeStart) && visibleStart && quoteFiles?.warmupThrough && visibleStart > quoteFiles.warmupThrough ? visibleStart : undefined;
-  const quoteWindow = useHistoryWindow(deferred, listingStart, listingEnd, safeStart, quoteEnd);
-  const readyPrices = yearPacked && cap && samePeriod && sameRange && priceRange === '3M';
-  const needsQuotes = !invalidPeriod && !readyPrices && quoteAttempt > 0;
+  const quoteEnd = !historicalPeriod ? assets?.historyCutoff : undefined;
+  const quoteWindow = useHistoryWindow(deferred, listingStart, listingEnd, undefined, quoteEnd);
+  const needsQuotes = !invalidPeriod && deferred && quoteAttempt > 0;
   const [quoteResult, setQuoteResult] = useState<{ window: typeof quoteWindow; rows?: StaticDataRow[]; failed?: boolean } | null>(null);
   const resolvedQuote = quoteResult?.window === quoteWindow ? quoteResult : null;
   useEffect(() => {
@@ -107,7 +97,7 @@ export function StaticDetailClient({initial, assets, trendPreview}: {initial: De
     if (!assets || !needsHistory) return;
     let active = true;
     loadStaticDetailData(assets, initial.metric, initial.companyPage, !deferred, historyWindow, {
-      includeDependency: !yearPacked || initial.metric === 'pbr',
+      includeDependency: true,
       includeCompany: !historicalPeriod,
     }).then(data => {
       if (active) { setLoaded({ window: historyWindow, data }); setError(''); }
@@ -139,7 +129,10 @@ export function StaticDetailClient({initial, assets, trendPreview}: {initial: De
   return <>
     <Suspense fallback={null}><DetailSearchObserver onChange={onSearch} /></Suspense>
     <Surface {...initial} security={security} company={historicalPeriod?null:company}
-      companySecs={historicalPeriod?[]:initial.companySecs} ranking={historicalPeriod?null:initial.ranking} neighbors={historicalPeriod?[]:initial.neighbors}
+      companySecs={historicalPeriod ? [] : initial.companySecs.map(member => {
+        const dividendHistory = loaded?.memberDividends?.[member.securityId];
+        return dividendHistory ? { ...member, dividendHistory } : member;
+      })} ranking={historicalPeriod?null:initial.ranking} neighbors={historicalPeriod?[]:initial.neighbors}
       history={initial.companyPage?history:withinSelected(history)}
       prices={withinSelected(prices)}
       sourceHistory={initial.companyPage?loaded?.sourceHistory ?? initial.sourceHistory:withinSelected(loaded?.sourceHistory ?? initial.sourceHistory)} search={search}
@@ -148,13 +141,13 @@ export function StaticDetailClient({initial, assets, trendPreview}: {initial: De
       deferredHistory={deferred && assets ? {
         preview: samePeriod && sameRange ? trendPreview : undefined, request,
         staticMarketcapReady: yearPacked && cap && samePeriod && sameRange && capRange !== 'all',
-        pricesPending: !readyPrices && Boolean(quoteFiles || assets.prices) && !resolvedQuote?.rows,
+        pricesPending: Boolean(quoteFiles || assets.prices) && !resolvedQuote?.rows,
         pricesFailed: Boolean(resolvedQuote?.failed), requestPrices: requestQuotes,
         retryPrices: () => { setQuoteResult(null); setQuoteAttempt(value => value + 1); },
         loadCsvRows: async () => {
           const { sourceHistory } = await loadStaticDetailData(assets, initial.metric, initial.companyPage, false,
             { start: initial.companyPage ? undefined : listingStart, end: initial.companyPage ? undefined : listingEnd },
-            { includeCompany: false });
+            { includeCompany: false, includeDependency: false });
           return initial.companyPage ? sourceHistory : withinSelected(sourceHistory);
         },
         loadPriceCsvRows: async () => {

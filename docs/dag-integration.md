@@ -1,4 +1,6 @@
-# cd4와 DAG의 데이터 연동 현황
+# cd4와 DAG의 데이터 연동 기록
+
+> 이전 DAG 연동 조사 자료다. 현재 CD와 tem의 책임, 수정주가와 주당 단위는 [데이터 규칙](rules/data-temporal.md)을 따른다.
 
 조사 기준: **2026-10-04, Asia/Seoul**. 이 문서는 저장소 코드에서 확인한 현재 구현을 기록한다. 운영 Dagster의 실행 이력, 스케줄 활성화 상태, 배포 환경의 연결 대상, 실제 PostgreSQL DDL과 최신 데이터 날짜는 검증하지 못했다. 아래의 개선 계약과 체크리스트는 향후 작업을 위한 제안이며 구현 완료를 뜻하지 않는다.
 
@@ -152,7 +154,7 @@ cd4 URL/코드 해석은 `market.ticker`를 받지만 [종목 조회](../lib/dat
 | `div`, 가격 등락률 `rate` | 퍼센트 수치 | 웹 퍼센트 포맷은 숫자를 그대로 `%`와 표시. 임의로 100을 곱하거나 나누지 않음 |
 | 순위 | 1부터 시작하는 정수 | 원천 지표값·순위값·기간 변화를 구분 |
 
-근거: [수집·적재](../../dag/dag/cd_price_processing.py), [지표 수집](../../dag/dag/cd_bppedd_processing.py), [웹 포맷](../lib/utils.ts), [PER 표시](../components/key-metrics-section-per.tsx), [BPS 표시](../components/key-metrics-section-bps.tsx). 이는 코드가 현재 기대하는 단위이며 운영 데이터 표본으로 재검증하지 않았다.
+근거: [수집·적재](../../dag/dag/cd_price_processing.py), [지표 수집](../../dag/dag/cd_bppedd_processing.py), [웹 포맷](../lib/utils.ts), 당시 `key-metrics-section-per.tsx`와 `key-metrics-section-bps.tsx`. 이는 조사 시점의 단위이며 운영 데이터 표본으로 재검증하지 않았다.
 
 ### 날짜와 최신값
 

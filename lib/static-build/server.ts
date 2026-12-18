@@ -1,3 +1,4 @@
+import { adjustedDetailPrices } from '../adjusted-price';
 import {filterListingRows,isolateListingValues,listingContains,nameForListingPeriod,selectListingPeriod} from '../security-lifecycle';
 import { availableDetailMetrics, dividendReferenceDate, financialDetailMetrics, financialMetricProvided, monthlyDividendHistory, readDividendReference } from '../detail-metric-availability';
 import { marketcapPriceReferenceWindow } from '../detail-comparison';
@@ -9,7 +10,7 @@ import type { readSecurityByCode, readCompanySecurities } from '../data/security
 import type { readMetricsHistory } from '../data/history';
 import type { CompanyMarketcapAggregated } from '../data/company';
 import type { DetailMetric } from '../detail-presentation';
-import type { StaticDetailAssets, YearlyHistory } from '../static-detail-contract';
+import { pairedMetric, type StaticDetailAssets, type YearlyHistory } from '../static-detail-contract';
 import type { StaticRankingManifest } from './types';
 import type { MarketCsvMetadata } from '../csv/market';
 import { getScopedRankingParams } from '../ranking-page-address';
@@ -65,7 +66,6 @@ let securitiesById: Map<string, StaticIdentity> | undefined;
 let companiesById: Map<string, StaticCompanyIdentity> | undefined;
 let historyPackMemo: Record<string, YearlyHistory> | undefined;
 let companyAssetsMemo: Record<string, StaticDetailAssets> | undefined;
-const pairedMetric: Partial<Record<DetailMetric, DetailMetric>> = { per: 'eps', eps: 'per', pbr: 'bps', bps: 'pbr', div: 'dps', dps: 'div' };
 let cachedGeneration: string | undefined;
 export function staticInputDirectory() {
   return path.resolve(process.env.STATIC_SNAPSHOT_DIR || '.static-build');
@@ -227,12 +227,13 @@ export function getStaticDetailAssets(kind: 'security' | 'company', id: string, 
     : detailAssetCache.get(id) ?? securityDetailAssets(readStaticJson<SecurityFile>(`data/security/${id}.json`));
   if (!metric || !getStaticManifest().historyPacks) return assets;
   if (assets.yearly) return { historyCutoff: assets.historyCutoff, listingMetricAvailability: assets.listingMetricAvailability,
+    memberDividends: metric === 'dps' || metric === 'div' ? assets.memberDividends : undefined,
     yearly: { prices: assets.yearly.prices, marketcap: metric === 'marketcap' ? assets.yearly.marketcap : undefined,
       companyHistory: metric === 'marketcap' ? assets.yearly.companyHistory : undefined, metrics: { [metric]: assets.yearly.metrics?.[metric] } } };
 
   historyPackMemo ??= readStaticJson<Record<string, YearlyHistory>>('history-packs.json');
   const packs = historyPackMemo;
-  const paired = pairedMetric[metric];
+  const paired = metric === 'marketcap' ? undefined : pairedMetric[metric];
   const primaryUrl = assets.metrics?.[metric];
   const pairedUrl = paired && assets.metrics?.[paired];
   const pair = primaryUrl && pairedUrl ? packs[[primaryUrl, pairedUrl].sort().join('|')] : undefined;
@@ -266,6 +267,7 @@ function securityDetailAssets(file: SecurityFile) {
   const assets = { ...file.assets,
     yearly: file.assets.yearly ? { ...file.assets.yearly, companyHistory: company?.yearly?.companyHistory } : undefined,
     companyHistory: file.assets.companyHistory ?? company?.companyHistory,
+    memberDividends: file.assets.memberDividends ?? company?.memberDividends,
     memberMarketcaps: file.assets.memberMarketcaps ?? company?.memberMarketcaps,
     memberPrices: file.assets.memberPrices ?? company?.memberPrices, ...(pilot?.securityId === file.security.securityId ? { perHistory: pilot.history } : {}), historyCutoff: cutoff,
     listingMetricAvailability: periods.length > 1 ? periods.map(period => ({ periodId: period.periodId,
@@ -327,7 +329,9 @@ function staticCompanyMembers(file: CompanyFile | null, metric: string, current?
     let dividendHistory = includeDividends ? dividendCache.get(id) : undefined;
     if (includeDividends && !dividendHistory) {
       const observations = getSource();
-      dividendHistory = monthlyDividendHistory(filterListingRows(observations.archive?.metrics ?? observations.metrics, period), securityPublicationCutoff(observations));
+      const inlineComparison = file.companySecs.length > 1 && !file.assets?.memberDividends;
+      dividendHistory = monthlyDividendHistory(filterListingRows(observations.archive?.metrics ?? observations.metrics, period),
+        securityPublicationCutoff(observations), inlineComparison);
       dividendCache.set(id, dividendHistory);
       if (dividendCache.size > 256) dividendCache.delete(dividendCache.keys().next().value!);
     }
@@ -400,8 +404,9 @@ export function getStaticSecurityDetail<T>(code: string, metric: string, start?:
   const candidateRanking=historicalPeriod?null:file.rankings[metric]?.ranking;
   const ranking=candidateRanking && listingContains(selectedPeriod,typeof candidateRanking.rankDate==='string'?candidateRanking.rankDate:null)
     && (candidateRanking.valueObservedAt==null || listingContains(selectedPeriod,typeof candidateRanking.valueObservedAt==='string'?candidateRanking.valueObservedAt:null)) ? candidateRanking:null;
-  const priceHistory=security.prices.toReversed();
-  const source = metric === 'price' ? priceHistory : metric === 'marketcap' || metric === 'shares'
+  const rawPrices = security.prices.toReversed();
+  const priceHistory = metric === 'price' ? rawPrices : adjustedDetailPrices(rawPrices, security.marketcaps);
+  const source = metric === 'price' ? rawPrices : metric === 'marketcap' || metric === 'shares'
     ? security.marketcaps : file.archive?.metrics ?? file.metrics;
   const history = filterListingRows<{date:string}>(source,selectedPeriod).filter(row => (!start || row.date >= start) && (!end || row.date <= end) && (!security.historyCutoff || row.date <= security.historyCutoff));
   const includeDividends = metric === 'dps' || metric === 'div';
@@ -420,7 +425,7 @@ export function getStaticCompanyDetail<T>(code: string, start?: string, end?: st
   const security = representativeFile ? staticSelectedSecurity(representativeFile, selectListingPeriod(representativeFile.security.listingPeriods ?? []), false) : null;
   const company = file.company;
   const members = staticCompanyMembers(file, 'marketcap', representativeFile);
-  return { company, companySecs: staticMarketcapMembers(members, representativeFile), security, priceHistory: security?.prices.toReversed() ?? [],
+  return { company, companySecs: staticMarketcapMembers(members, representativeFile), security, priceHistory: security ? adjustedDetailPrices(security.prices.toReversed(), security.marketcaps) : [],
     history: company.registeredHistory.filter(row => (!start || row.date >= start) && (!end || row.date <= end)),
     ranking: { currentRank: company.marketcapRank, priorRank: company.marketcapPriorRank,
       rankingState: company.rankingState, exclusionReason: company.exclusionReason, publication: company.publication,

@@ -32,6 +32,39 @@ test('financial and dividend headlines keep zero values and link dated official 
   }
 });
 
+test('the current quote across all six metrics uses only the matching published date and close', () => {
+  const { DetailSurface } = loadFor('/security/KOSPI.005930')('components/detail-surface.tsx');
+  const date = '2026-10-08';
+  const quote = { date, close: '74000', rate: '2.13' };
+  const earlier = { date: '2025-09-22', close: '39300', rate: '7' };
+  const cases = [
+    [[earlier, quote], '+2.13%'],
+    [[{ ...quote, rate: 0 }], '0%'],
+    [[{ ...quote, close: '1480', officialClose: '74000', rate: '-1.23' }], '−1.23%'],
+    [[earlier, { ...quote, rate: null }], null],
+    [[{ ...quote, rate: Infinity }], null],
+    [[{ ...quote, rate: NaN }], null],
+    [[{ ...quote, date: 'invalid' }], null],
+    [[{ ...quote, close: null }], null],
+    [[{ ...quote, close: '73000' }], null],
+    [[earlier], null],
+    [[], null],
+  ];
+  for (const metric of ['per', 'pbr', 'eps', 'bps', 'dps', 'div']) {
+    const props = primaryDetailProps({ metric });
+    const security = { ...props.security, [metric]: '12', [metric + 'State']: 'provided', [metric + 'Date']: date };
+    for (const [prices, expected] of cases) {
+      const view = documentFor(DetailSurface, { ...props, security, prices });
+      try {
+        const current = view.document.querySelector('#current-overview');
+        const rate = current.querySelector('.quoteChange strong');
+        assert.equal(rate?.textContent ?? null, expected, metric + ' ' + JSON.stringify(prices));
+        assert.doesNotMatch(current.textContent, /NaN|Infinity/);
+      } finally { view.close(); }
+    }
+  }
+});
+
 test('EPS, BPS and DPS explain the published amount per share',()=>{
   const {DetailSurface}=loadFor('/security/KOSPI.005930')('components/detail-surface.tsx');
   for (const [metric,definition] of [['eps','순이익'],['bps','순자산'],['dps','배당금']]) {

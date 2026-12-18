@@ -9,6 +9,11 @@
   color: var(--muted-foreground);
 }
 
-.logo[data-logo-state="image"] { background: color-mix(in srgb, #fff 90%, var(--border)); }
+.logo[data-logo-state="image"] {
+  --logo-disc: color-mix(in srgb, #fff 90%, var(--border));
+  background: radial-gradient(closest-side, var(--logo-disc) 88%, transparent 91%);
+}
+
+[data-arena-scene] .logo[data-logo-state="image"] { background: var(--logo-disc); }
 .logo img { inline-size: 100%; block-size: 100%; object-fit: contain; }
 .logo svg { inline-size: min(16px, 60%); block-size: min(16px, 60%); }

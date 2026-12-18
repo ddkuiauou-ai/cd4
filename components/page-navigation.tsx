@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 export type PageSection = { id: string; label: string };
@@ -30,9 +30,33 @@ export function getReadingTarget(targets: HTMLElement[]) {
 
 export function PageNavigation({ sections, onNavigate, className, currentIndicator, trackReading = true, readingMedia, label = '페이지 목차' }: {
     sections: PageSection[]; onNavigate?: () => void; className?: string;
-    currentIndicator?: ReactNode; trackReading?: boolean; readingMedia?: string; label?: string;
+    currentIndicator?: (section: PageSection) => ReactNode;
+    trackReading?: boolean; readingMedia?: string; label?: string;
 }) {
-    const [active, setActive] = useState(sections[0]?.id ?? null);
+    const [reading, setReading] = useState<string | null>(null);
+    const active = reading ?? sections[0]?.id;
+    const activeLink = useRef<HTMLAnchorElement>(null);
+    useLayoutEffect(() => {
+        // Scroll only the rail, never the document or a link under keyboard focus.
+        const link = activeLink.current;
+        const rail = link?.closest<HTMLElement>('#detail-metric-navigation');
+        if (!rail || !link) return;
+        const reveal = () => {
+            if (rail.contains(document.activeElement) || rail.scrollHeight <= rail.clientHeight) return;
+            if (!reading) {
+                rail.scrollTop = 0;
+                return;
+            }
+            const bounds = rail.getBoundingClientRect();
+            const row = link.getBoundingClientRect();
+            if (row.bottom > bounds.bottom - 4) rail.scrollTop += row.bottom - bounds.bottom + 4;
+            else if (row.top < bounds.top + 4) rail.scrollTop += row.top - bounds.top - 4;
+        };
+        reveal();
+        const resize = new ResizeObserver(reveal);
+        resize.observe(rail);
+        return () => resize.disconnect();
+    }, [active, reading]);
     useEffect(() => {
         if (!trackReading) return;
         const media = readingMedia ? window.matchMedia(readingMedia) : null;
@@ -46,8 +70,7 @@ export function PageNavigation({ sections, onNavigate, className, currentIndicat
         const update = () => {
             frame = 0;
             if (media?.matches === false) return;
-            const next = getReadingTarget(targets)?.id ?? sections[0]?.id ?? null;
-            setActive(next);
+            setReading(getReadingTarget(targets)?.id ?? null);
         };
         const schedule = () => { if (!frame && media?.matches !== false) frame = requestAnimationFrame(update); };
         update();
@@ -71,12 +94,12 @@ export function PageNavigation({ sections, onNavigate, className, currentIndicat
         };
     }, [sections, trackReading, readingMedia]);
     return <nav aria-label={label} className={className ?? 'space-y-1'}>
-        {sections.map(section => <a key={section.id} href={`#${section.id}`} onClick={event => {
+        {sections.map(section => <a key={section.id} ref={active === section.id ? activeLink : undefined} href={`#${section.id}`} onClick={event => {
             if (!event.defaultPrevented && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey) onNavigate?.();
         }} aria-current={active === section.id ? 'location' : undefined}
             className={cn('block min-h-10 border-l py-2 pl-3 text-sm transition-colors',
                 active === section.id ? 'border-primary font-semibold text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>
-            {section.label}{active === section.id && currentIndicator}
+            {section.label}{active === section.id && currentIndicator?.(section)}
         </a>)}
     </nav>;
 }

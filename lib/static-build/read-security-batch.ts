@@ -25,6 +25,8 @@ async function readStaticPriceRows(tx: ReadDatabase, ids: string[], start?: stri
   const price = schema.price;
   return tx.select({ securityId: price.securityId, date: historyDay(price.date), exchange: price.exchange, ticker: price.ticker,
     open: sql<string>`${price.open}::text`, high: sql<string>`${price.high}::text`, low: sql<string>`${price.low}::text`, close: sql<string>`${price.close}::text`,
+    advOpen: sql<string | null>`${price.advOpen}::text`, advHigh: sql<string | null>`${price.advHigh}::text`,
+    advLow: sql<string | null>`${price.advLow}::text`, advClose: sql<string | null>`${price.advClose}::text`, advSource: price.advSource,
     volume: sql<string>`${price.volume}::text`, fvolume: sql<string | null>`${price.fvolume}::text`,
     transaction: sql<string | null>`${price.transaction}::text`, rate: price.rate,
   }).from(price).where(staticHistoryPopulation(ids, from, to)(price)).orderBy(asc(price.date), asc(price.exchange), asc(price.ticker));
@@ -85,6 +87,31 @@ export async function readDailyHistorySources(tx: ReadDatabase, ids: string[], d
   return grouped;
 }
 
+/** Price adjustments are append-only. A new split can revise many old bars
+ * without changing the current quote or the previous day's publication.
+ * Compare only the observations belonging to the previous published window. */
+export async function readAdjustmentRevisions(tx: ReadDatabase, through: string,
+  previous?: { through: string; counts: Record<string, number> }) {
+  const { from, to } = historyRange(previous?.through ?? through, through);
+  const rows = await tx.execute<{ id: string; count: number; prior: number }>(sql`
+    SELECT security_id AS id, count(*)::int AS count,
+      (count(*) FILTER (WHERE date <= ${from!.toISOString()}::timestamptz))::int AS prior
+    FROM price_adjustment_history
+    WHERE security_id IS NOT NULL AND date <= ${to!.toISOString()}::timestamptz
+    GROUP BY security_id
+  `);
+  const counts: Record<string, number> = Object.create(null);
+  const changed = new Set<string>();
+  for (const row of rows) {
+    counts[row.id] = row.count;
+    if (previous && row.prior !== (previous.counts[row.id] ?? 0)) changed.add(row.id);
+  }
+  if (previous) for (const id of Object.keys(previous.counts)) {
+    if (!Object.hasOwn(counts, id)) changed.add(id);
+  }
+  return { counts, changed };
+}
+
 export async function readObservedMarketDays(tx: ReadDatabase, from: string, through: string) {
   const { from: lower, to: upper } = historyRange(from, through);
   const rows = await tx.execute<{ day: string }>(sql`
@@ -119,9 +146,9 @@ export async function readBatchLifecycles(tx: ReadDatabase, ids: string[]) {
 export async function readSecurityBatch(tx: ReadDatabase, rows: Security[], companies: Map<string, Company>,
   publication: PublicationRow | null, companyPublication: PublicationRow | null, routeCodes: Map<string, string | null>,
   sourceOverride?: () => Promise<HistorySources>,
-  { officialOnly = false, pricesThrough, lifecycle, newListingIds = [] }: {
+  { officialOnly = false, pricesThrough, lifecycle, refreshHistoryIds = [] }: {
     officialOnly?: boolean; pricesThrough?: string; lifecycle?: Awaited<ReturnType<typeof readBatchLifecycles>>;
-    newListingIds?: string[];
+    refreshHistoryIds?: string[];
   } = {}) {
   const ids = rows.map(row => row.securityId);
   if (!ids.length) return { items: [], historyRows: 0 };
@@ -131,7 +158,7 @@ export async function readSecurityBatch(tx: ReadDatabase, rows: Security[], comp
   const marketcapEnd = asOf && companyAsOf ? (asOf > companyAsOf ? asOf : companyAsOf) : undefined;
   const source = sourceOverride ? await sourceOverride() : null;
   const priceEnd = pricesThrough && (!asOf || pricesThrough > asOf) ? pricesThrough : asOf;
-  const databaseIds = source ? newListingIds : ids;
+  const databaseIds = source ? refreshHistoryIds : ids;
   const [prices, allCaps, metrics] = source && !databaseIds.length
     ? [source.prices, source.marketcaps, source.metrics] : officialOnly
     ? await Promise.all([readStaticPriceRows(tx, databaseIds, undefined, priceEnd), readStaticMarketcapRows(tx, databaseIds, undefined, marketcapEnd),
@@ -140,7 +167,7 @@ export async function readSecurityBatch(tx: ReadDatabase, rows: Security[], comp
       readMetricSources(tx, databaseIds)]);
   const { periods: byPeriod, events: byEvent } = lifecycle ?? await readBatchLifecycles(tx, ids);
   const membership = listedSecurityPeriods(rows, ids.flatMap(id => byPeriod.get(id) ?? []), companyAsOf ?? null);
-  // Frozen inputs and first listings contain disjoint security IDs.
+  // Frozen inputs exclude both new listings and securities with revised historical prices.
   const frozen = databaseIds.length ? source : null;
   const byPrice = Map.groupBy(frozen ? [...frozen.prices, ...prices] : prices, row => row.securityId);
   const byMarketcap = Map.groupBy(frozen ? [...frozen.marketcaps, ...allCaps] : allCaps, row => row.securityId);

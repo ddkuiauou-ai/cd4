@@ -1,10 +1,11 @@
 'use client';
 
 import { formatInvestorAmount, formatInvestorNumber, usesInvestorPrecision } from '@/lib/investor-number';
-import { Area, Bar, CartesianGrid, ComposedChart, getNiceTickValues, Line, Rectangle, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type BarShapeProps, type DotItemDotProps } from 'recharts';
+import { Area, Bar, CartesianGrid, ComposedChart, getNiceTickValues, Line, Rectangle, ReferenceDot, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis, type BarShapeProps, type DotItemDotProps } from 'recharts';
 import { businessChartAxisValue, compareBusinessValues, formatBusinessValue, formatCompactBusinessValue, projectBusinessChartRows, type BusinessValue } from '@/lib/business-analysis';
 import { marketcapDateAxis } from '@/lib/chart-selection';
 import type { DetailAnnualRow, DetailMetric, DetailObservation } from '@/lib/detail-presentation';
+import { useReading } from './detail-reading';
 import styles from './detail-chart.module.css';
 
 export type DetailPlotRow = DetailObservation & {
@@ -87,6 +88,15 @@ export function DetailTrendPlot({ data, label, unit, metric, axisUnit, minimum, 
   showMovingAverages: boolean;
   showDividendGrowth: boolean;
 }) {
+  const reading = useReading();
+  const observed = data.filter(row => row.plot != null);
+  const marks = reading && !singlePoint && observed.length ? [
+    observed.reduce((a,b) => a.plot! < b.plot! ? a : b),
+    observed.reduce((a,b) => a.plot! > b.plot! ? a : b),
+    observed[observed.length - 1],
+  ] : [];
+  const dateKey = (date: string) => date.slice(0, axisUnit === 'year' ? 4 : axisUnit === 'month' ? 7 : 10);
+  const selected = reading?.day && data.find(row => dateKey(row.date) === dateKey(reading.day));
   const eps = metric === 'eps';
   const yearEnd = metric === 'bps' && axisUnit === 'year';
   const capitalization = metric === 'marketcap' && !showMovingAverages;
@@ -115,7 +125,11 @@ export function DetailTrendPlot({ data, label, unit, metric, axisUnit, minimum, 
   };
   return <div className={capitalization ? `${styles.plot} ${styles.capitalizationPlot}` : styles.plot}>
     <ResponsiveContainer width="100%" height="100%">
-      <ComposedChart data={data} margin={{ top: 12, right: 10, left: 0, bottom: 4 }} accessibilityLayer>
+      <ComposedChart data={data} onClick={event => {
+        if (event.activeTooltipIndex == null) return;
+        const row = data[Number(event.activeTooltipIndex)];
+        if (row?.value != null && row.date) reading?.selectDay(row.date);
+      }} margin={{ top: 22, right: 22, left: 0, bottom: 4 }} accessibilityLayer>
         <CartesianGrid stroke="var(--border)" vertical={false} />
         <XAxis dataKey="date" tick={tick} tickFormatter={dateLabel} minTickGap={18} ticks={timeTicks} interval={financial ? 'preserveStartEnd' : undefined} />
         <YAxis
@@ -165,6 +179,15 @@ export function DetailTrendPlot({ data, label, unit, metric, axisUnit, minimum, 
           <Line type="linear" dataKey="average10" name="10거래일 이동평균" stroke="var(--muted-foreground)" strokeWidth={1.5} dot={false} connectNulls={false} isAnimationActive={false} />
         </>}
         {showDividendGrowth && <Line yAxisId="growth" type="linear" dataKey="change" stroke="var(--chart-3)" strokeDasharray="4 3" strokeWidth={1.5} name="직전 제공 기록 대비 변화율 (%)" dot={singlePoint ? { r: 3 } : false} connectNulls={false} isAnimationActive={false} />}
+        {reading?.events?.map(event => {
+          const point = data.find(row => dateKey(row.date) === dateKey(event.day));
+          if (!point || reading.start && event.day < reading.start || event.day > reading.end) return null;
+          return <ReferenceLine key={event.day} x={point.date} stroke="var(--muted-foreground)" strokeDasharray="2 4"
+            label={{ value: event.factor > 0 ? '분할' : '병합', position:'insideTop', fill:'var(--brand-ink)', fontSize:11 }} />;
+        })}
+        {selected && <ReferenceLine x={selected.date} stroke="var(--brand-ink)" strokeDasharray="4 2" />}
+        {marks.map((point, i) => <ReferenceDot key={i} x={point.date} y={point.plot!} r={3} fill="var(--background)" stroke="var(--chart-2)"
+          label={marks.indexOf(point) === i ? { value: ['최저','최고','최근'][i], position: i === 0 ? 'insideBottom' : i === 1 ? 'top' : 'left', fill: 'var(--foreground)', fontSize: 11 } : undefined} />)}
       </ComposedChart>
     </ResponsiveContainer>
   </div>;
@@ -189,13 +212,18 @@ export function DividendComparisonPlot({ months, series, differences, minimum, m
   maximum: BusinessValue;
   unit: string;
 }) {
+  const reading = useReading();
   const points = months.map(month => ({ month }));
   const formatTick = (value: BusinessValue) => formatInvestorNumber(value, unit);
   const valueAxis = readableAxis(minimum, maximum, formatTick);
   const tick = { fill: 'var(--muted-foreground)', fontSize: 12 };
   return <div className={styles.plot}>
     <ResponsiveContainer width="100%" height="100%">
-      <ComposedChart data={points} margin={{ top: 12, right: 16, left: 4, bottom: 4 }} accessibilityLayer>
+      <ComposedChart data={points} onClick={e => {
+        const month = months[Number(e.activeTooltipIndex)];
+        const date = series.find(row => row.selected)?.values[month]?.date;
+        if (date) reading?.selectDay(date);
+      }} margin={{ top: 12, right: 16, left: 4, bottom: 4 }} accessibilityLayer>
         <CartesianGrid stroke="var(--border)" vertical={false} />
         <XAxis dataKey="month" tick={tick} tickFormatter={month => month.replace('-', '.')} ticks={calendarDateTicks(months, 'month')} interval="preserveStartEnd" minTickGap={18} />
         <YAxis

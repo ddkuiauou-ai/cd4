@@ -7,6 +7,7 @@ import styles from './detail-investor-summary.module.css';
 
 type PeriodStatsProps = {
   analysis: DetailAnalysis;
+  shortHistory?: boolean;
   metric: DetailMetric;
   info: typeof DETAIL_METRICS[DetailMetric];
   companyPage: boolean;
@@ -15,7 +16,10 @@ type PeriodStatsProps = {
   currentDate?: string | null;
 };
 
-export function PeriodStats({ analysis, metric, info, companyPage, basis, currentValue = null, currentDate }: PeriodStatsProps) {
+export function PeriodStats({ analysis, shortHistory, metric, info, companyPage, basis, currentValue = null, currentDate }: PeriodStatsProps) {
+  if (shortHistory && analysis.means.length) {
+    analysis = { ...analysis, means: [{ ...analysis.means[0], label: '전체 평균' }] };
+  }
   const isMultiple = metric === 'per' || metric === 'pbr';
   if (companyPage || metric === 'marketcap') {
     return <MarketcapPeriodStats analysis={analysis} companyPage={companyPage} basis={basis} currentValue={currentValue} currentDate={currentDate} />;
@@ -54,7 +58,7 @@ export function PeriodStats({ analysis, metric, info, companyPage, basis, curren
     {analysisEnd && analysisEnd !== basis && analysisEnd !== summary.end && <p className="investor-muted">분석 기준 <time dateTime={analysisEnd}>{analysisEnd}</time></p>}
     {currentDpsChange != null && <p className="investor-muted">
       현재 주당배당금 <strong className="font-semibold text-foreground">{formatInvestorAmount(currentValue, '원')}</strong>
-      {' · 12개월 평균 대비 '}
+      {shortHistory ? ' · 전체 평균 대비 ' : ' · 12개월 평균 대비 '}
       <strong className={currentDpsChangeSign === 1 ? 'market-up' : currentDpsChangeSign === -1 ? 'market-down' : undefined}>
         {formatInvestorAmount(currentDpsChange, '%', true)}
       </strong>

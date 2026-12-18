@@ -19,9 +19,10 @@ import {
   Tooltip,
   ResponsiveContainer,
   Legend,
-  ReferenceDot,
+  ReferenceDot, ReferenceLine,
 } from "recharts";
 
+import { useReading } from './detail-reading';
 import { getMarketcapSeriesLabel, getMarketcapSelectionColor, isMarketcapSeriesSelected, type MarketcapSeries } from "@/lib/chart-selection";
 import styles from "./detail-chart.module.css";
 import { formatMarketcapAxisTick, readableAxis } from './detail-trend-plot';
@@ -55,6 +56,7 @@ type Props = {
 
 
 function ChartMarketcap({ data, format, formatTooltip, selectedType = "시가총액 구성", selectedSecurityId, series = [], sourceValues, coverage, totalLabel = "전체 시총", axisFormat, registeredHistory }: Props) {
+  const reading = useReading();
   const isClient = useSyncExternalStore(subscribeMounted, () => true, () => false);
 
   // 🛡️ 데이터 안전성 검증
@@ -186,6 +188,10 @@ function ChartMarketcap({ data, format, formatTooltip, selectedType = "시가총
     <div className={`min-w-0 w-full ${styles.registeredComparisonPlot}`}>
       <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={200}>
         <LineChart
+          onClick={event => {
+            const day = safeData[Number(event.activeTooltipIndex)]?.date;
+            if (registeredHistory && day) reading?.selectDay(String(day));
+          }}
           data={safeData}
           accessibilityLayer
           margin={{ top: registeredHistory?.annotation ? 22 : 8, right: 12, left: 8, bottom: 10 }}
@@ -257,6 +263,7 @@ function ChartMarketcap({ data, format, formatTooltip, selectedType = "시가총
               />
             );
           })}
+          {registeredHistory && reading?.day && <ReferenceLine x={reading.day} stroke="var(--brand-ink)" strokeDasharray="3 3" />}
           {registeredHistory?.annotation && <ReferenceDot x={registeredHistory.annotation.date} y={registeredHistory.annotation.plot}
             r={4} stroke="var(--brand-ink)" fill="var(--background)" ifOverflow="visible"
             label={{ value: registeredHistory.annotation.label, position: 'left', fill: 'var(--foreground)', fontSize: 12 }} />}

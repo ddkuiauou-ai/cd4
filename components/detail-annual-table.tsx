@@ -4,12 +4,12 @@ import { useId, useState, type MouseEvent } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { compareBusinessValues, formatBusinessValue, summarizeBusinessWindow, type BusinessValue } from '@/lib/business-analysis';
-import type { AnnualComparisonReason } from '@/lib/detail-presentation';
+import type { AnnualComparisonReason, DetailAnnualRow as AnnualRow } from '@/lib/detail-presentation';
 import { formatInvestorAmount } from '@/lib/investor-number';
 import { DetailRecordInfo } from './detail-record-info';
+import { useReading } from './detail-reading';
 import styles from './detail-annual-table.module.css';
 
-interface AnnualRow { date: string; value: BusinessValue; changeRate?: number; difference?: string; comparisonReason?: AnnualComparisonReason; observedCount?: number; targetCount?: number; yearToDate?: boolean; yearEnd?: boolean; }
 type AnnualRateRow = AnnualRow & { changeRate: number };
 export type AnnualDividendComparison = {
     commonName: string;
@@ -36,8 +36,9 @@ function hasAnnualDividendGaps<T extends AnnualDividendComparison>(comparison: T
 export function FinancialAnnualMetadata({ count, dividendComparison, yearEndOnly = false }: {
     count: number; dividendComparison?: AnnualDividendComparison; yearEndOnly?: boolean;
 }) {
+    const reading = useReading();
     const gapHelp = hasAnnualDividendGaps(dividendComparison)
-        ? ` 각 우선주 값에서 ${dividendComparison.commonName} 값을 뺀 차이는 최근 5년 중 같은 날의 관측값이 있을 때 표시합니다.`
+        ? ` 각 우선주 값에서 ${dividendComparison.commonName} 값을 뺀 차이는 ${reading ? '선택 기간' : '최근 5년'} 중 같은 날의 관측값이 있을 때 표시합니다.`
         : '';
     const observationHelp = yearEndOnly
         ? '12월 관측이 있는 연도마다 12월 마지막 관측값을 표시합니다. 그날 값이 비어 있으면 미제공으로 표시합니다.'
@@ -69,6 +70,47 @@ function exactSignedAmount(value: BusinessValue, unit: string) {
 const changeClass = (rate: number | undefined) => rate != null && Number.isFinite(rate)
     ? rate > 0 ? 'market-up' : rate < 0 ? 'market-down' : 'text-muted-foreground' : 'text-muted-foreground';
 
+function AnnualDate({ date, inline = false }: { date: string; inline?: boolean }) {
+    const reading = useReading();
+    const className = inline ? styles.inlineObservationDate : undefined;
+    if (!reading) return <time className={className} dateTime={date}>{date}</time>;
+    return <button type="button" className={cn(className, styles.selectDate)}
+        aria-label={`${date} 차트 날짜로 선택`} aria-pressed={reading.day === date} onClick={() => reading.selectDay(date)}>
+        <time dateTime={date}>{inline ? <><span className={styles.yearPrefix}>{date.slice(0, 5)}</span>{date.slice(5)}</> : date}</time>
+    </button>;
+}
+
+function useAnnualRecords(rows: AnnualRow[], metric?: FinancialMetric) {
+    const reading = useReading();
+    // A partial year, a partial company total or an unavailable multiple is still a
+    // useful table record, but never a year-end record high or low.
+    const completed = reading ? rows.filter(row =>
+        !row.yearToDate && row.yearEnd !== false && row.date.slice(5, 7) === '12' &&
+        (!row.state || row.state === 'provided') && row.value != null && !row.partial &&
+        !(row.targetCount != null && row.observedCount != null && row.observedCount < row.targetCount) &&
+        (metric !== 'per' && metric !== 'pbr' || compareBusinessValues(row.value, 0) === 1)
+    ) : rows;
+    const summary = summarizeBusinessWindow(completed);
+    const years = new Set(completed.map(row => Number(row.date.slice(0, 4))));
+    const comparisons = completed.filter((row): row is AnnualRateRow =>
+        row.changeRate != null && Number.isFinite(row.changeRate) &&
+        (!reading || years.has(Number(row.date.slice(0, 4)) - 1)));
+    const greatest = comparisons.reduce((best, row) => Math.max(best, Math.abs(row.changeRate)), 0);
+    const distinct = compareBusinessValues(summary.max, summary.min) === 1;
+    const valueMark = (row: AnnualRow) => {
+        if (!distinct || !completed.includes(row)) return null;
+        if (compareBusinessValues(row.value, summary.max) === 0) return '최고';
+        if (compareBusinessValues(row.value, summary.min) === 0) return '최저';
+        return null;
+    };
+    const biggestMove = (row: AnnualRow) => greatest > 0 && row.changeRate != null &&
+        Math.abs(row.changeRate) === greatest && comparisons.some(candidate => candidate === row);
+    const basis = reading && <p className={styles.sample}>
+        비교 가능한 연말 {summary.count}개{comparisons.length > 0 && ' · 최대 변동은 전년 대비 변화율의 절댓값 기준'}
+    </p>;
+    return { reading, completed, comparisons, summary, valueMark, biggestMove, basis };
+}
+
 function AnnualChangeSummary({ comparisons, highest, lowest }: {
     comparisons: AnnualRateRow[]; highest: AnnualRateRow | null; lowest: AnnualRateRow | null;
 }) {
@@ -92,17 +134,15 @@ function AnnualChangeSummary({ comparisons, highest, lowest }: {
 function FinancialAnnualTable({ rows, label, formatValue, formatDetailValue, yearEndOnly, financialMetric, dividendComparison: comparison }: AnnualTableProps & { financialMetric: FinancialMetric }) {
     const olderRowsId = useId();
     const [showOlderRows, setShowOlderRows] = useState(false);
-    const hasAnnualHighlights = financialMetric === 'bps' || financialMetric === 'dps' || financialMetric === 'div';
+    const { reading, comparisons, summary, valueMark, biggestMove, basis } = useAnnualRecords(rows, financialMetric);
+    const hasAnnualHighlights = Boolean(reading) || financialMetric === 'bps' || financialMetric === 'dps' || financialMetric === 'div';
     const recentCount = 5;
-    const hasOlderRows = hasAnnualHighlights && rows.length > recentCount;
+    const hasOlderRows = !reading && hasAnnualHighlights && rows.length > recentCount;
     const dividendComparison = hasAnnualDividendGaps(comparison) ? comparison : undefined;
-    const summary = summarizeBusinessWindow(rows);
-    const comparisons = rows.filter((row): row is AnnualRateRow => row.changeRate != null && Number.isFinite(row.changeRate));
     const rising = comparisons.filter(row => row.changeRate > 0);
     const falling = comparisons.filter(row => row.changeRate < 0);
     const highest = rising.reduce<AnnualRateRow | null>((best, row) => !best || row.changeRate > best.changeRate ? row : best, null);
     const lowest = falling.reduce<AnnualRateRow | null>((best, row) => !best || row.changeRate < best.changeRate ? row : best, null);
-    const hasDistinctValues = hasAnnualHighlights && compareBusinessValues(summary.max, summary.min) === 1;
     const highlightMetric = financialMetric === 'div' ? '수익률' : financialMetric.toUpperCase();
     const toggleOlderRows = (event: MouseEvent<HTMLButtonElement>) => {
         const button = event.currentTarget;
@@ -118,7 +158,7 @@ function FinancialAnnualTable({ rows, label, formatValue, formatDetailValue, yea
     ];
     const statisticsList = <>
         {hasOlderRows && <p className={styles.annualStatisticsBasis}>전체 {rows.length}개 연도 기준</p>}
-        <dl className={styles.annualStatistics} aria-label={hasAnnualHighlights ? `전체 ${yearEndOnly ? '연말' : '연도별'} 기록 통계` : '표에 표시한 관측의 통계'}>
+        <dl className={styles.annualStatistics} aria-label={reading ? '선택 기간의 연말 통계' : hasAnnualHighlights ? `전체 ${yearEndOnly ? '연말' : '연도별'} 기록 통계` : '표에 표시한 관측의 통계'}>
             {statistics.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}
         </dl>
         {comparisons.length > 0 && <AnnualChangeSummary comparisons={comparisons} highest={highest} lowest={lowest} />}
@@ -135,13 +175,14 @@ function FinancialAnnualTable({ rows, label, formatValue, formatDetailValue, yea
         const reason = row.comparisonReason === 'non_positive_previous'
             ? '전년 값이 0 이하라 변화율을 계산할 수 없어 값 차이를 표시합니다.'
             : row.comparisonReason ? comparisonReasons[row.comparisonReason] : undefined;
-        const valueRecord = hasDistinctValues && (compareBusinessValues(row.value, summary.max) === 0 ? `최고 ${highlightMetric}`
-            : compareBusinessValues(row.value, summary.min) === 0 ? `최저 ${highlightMetric}` : null);
-        const changeRecord = hasAnnualHighlights && (highest && row.changeRate === highest.changeRate ? '최대 상승'
+        const mark = hasAnnualHighlights && valueMark(row);
+        const valueRecord = mark && (reading ? mark : `${mark} ${highlightMetric}`);
+        const changeRecord = reading ? biggestMove(row) && '최대 변동'
+            : hasAnnualHighlights && (highest && row.changeRate === highest.changeRate ? '최대 상승'
             : lowest && row.changeRate === lowest.changeRate ? '최대 하락' : null);
-        return <tr key={row.date}>
+        return <tr key={row.date} aria-current={reading?.day === row.date ? 'date' : undefined}>
             <th scope="row">{year}{!yearEndOnly && row.yearToDate && <span className={styles.annualYearToDate}>연중</span>}
-                <time className={styles.inlineObservationDate} dateTime={row.date}>{row.date}</time>
+                <AnnualDate date={row.date} inline />
             </th>
             <td className={styles.annualMetricValue}><AnnualRecordValue label={`${year}년 ${label}`}
                 value={formatValue(row.value)} exact={formatDetailValue(row.value).replace(/^-/, '−')}
@@ -171,11 +212,12 @@ function FinancialAnnualTable({ rows, label, formatValue, formatDetailValue, yea
                     })}
                 </dl>
             </td>}
-            <td className={styles.observationDateColumn}><time dateTime={row.date}>{row.date}</time></td>
+            <td className={styles.observationDateColumn}><AnnualDate date={row.date} /></td>
         </tr>;
     });
 
     return <div className={cn('detail-annual-data', styles.responsiveAnnualRecords)}>
+        {basis}
         {financialMetric === 'pbr' && <div className={styles.statisticsAbove}>{statisticsList}</div>}
         <table className={cn(styles.annualTable, dividendComparison && styles.withDividendComparison)}>
             <caption className="sr-only">{yearEndOnly ? '연말' : '연도별'} {label} 및 전년 대비 변화율·값 차이</caption>
@@ -208,9 +250,11 @@ export function DetailAnnualTable(props: AnnualTableProps) {
 }
 
 function WonAnnualTable({ rows, label, formatValue, formatDetailValue, layout }: AnnualTableProps) {
+    const { reading, completed, comparisons, valueMark, biggestMove, basis } = useAnnualRecords(rows);
     const closingPrice = layout === 'closing-price';
     const company = layout === 'marketcap' && label === '등록 종목 합계';
     return <div className={cn('detail-annual-data', styles.responsiveAnnualRecords)}>
+        {basis}
         <table className={cn(styles.annualTable, styles.wonAnnualTable)}>
             <caption className="sr-only">연도별 {label} 및 전년 대비 변화율
                 {company && ' · 각 관측일에 값이 있는 등록 종목을 합산합니다.'}</caption>
@@ -230,33 +274,37 @@ function WonAnnualTable({ rows, label, formatValue, formatDetailValue, layout }:
                     ? `${row.observedCount}${row.targetCount != null ? `/${row.targetCount}` : ''}개 관측${row.targetCount != null &&
                         row.observedCount > 0 && row.observedCount < row.targetCount ? ' · 일부' : ''}` : null;
                 const coverageLabel = coverage && <small className={styles.annualCoverage}>{coverage}</small>;
-                return <tr key={row.date}>
+                const mark = reading && valueMark(row);
+                return <tr key={row.date} aria-current={reading?.day === row.date ? 'date' : undefined}>
                     <th scope="row">{year}{row.yearToDate && <span className={styles.annualYearToDate}>연중</span>}
-                        <time className={styles.inlineObservationDate} dateTime={row.date}>{row.date}</time>
+                        <AnnualDate date={row.date} inline />
                     </th>
                     <td className={styles.annualMetricValue}>
-                        {value === exact ? <>{value}{coverageLabel}</> : <details className={styles.exactMarketcap}>
+                        {value === exact ? <>{value}{coverageLabel}</> : <details className={styles.exactMarketcap} open={reading ? true : undefined}>
                             <summary><span>{value}</span>{coverageLabel}</summary>
                             <small>정확 금액 <strong>{exact}</strong></small>
                         </details>}
+                        {mark && <small className={styles.annualHighlight}>{mark}</small>}
                     </td>
                     <td className={changeClass(row.changeRate)}>
                         {reason ? <AnnualRecordValue label={`${year}년 전년 대비`} value={rateLabel}
                             reason={row.difference == null ? reason : `${reason} 값 차이 ${exactSignedAmount(row.difference, '원')}`} /> : rateLabel}
+                        {reading && biggestMove(row) && <small className={styles.annualHighlight}>최대 변동</small>}
                     </td>
-                    <td className={styles.observationDateColumn}><time dateTime={row.date}>{row.date}</time></td>
+                    <td className={styles.observationDateColumn}><AnnualDate date={row.date} /></td>
                 </tr>;
             })}</tbody>
         </table>
-        {closingPrice && <div className="mt-5"><AnnualValueStatistics rows={rows} formatValue={formatValue} /></div>}
+        {closingPrice && <div className="mt-5"><AnnualValueStatistics rows={completed} comparisons={comparisons} formatValue={formatValue} /></div>}
     </div>;
 }
 
-function AnnualValueStatistics({ rows, formatValue, yearEndOnly, summaryAbove }: Pick<AnnualTableProps, 'rows' | 'formatValue' | 'yearEndOnly'> & {
+function AnnualValueStatistics({ rows, formatValue, yearEndOnly, summaryAbove, comparisons }: Pick<AnnualTableProps, 'rows' | 'formatValue' | 'yearEndOnly'> & {
     summaryAbove?: boolean;
+    comparisons?: AnnualRateRow[];
 }) {
     const summary = summarizeBusinessWindow(rows);
-    const rates = rows.filter((row): row is AnnualRateRow => row.changeRate != null && Number.isFinite(row.changeRate));
+    const rates = comparisons ?? rows.filter((row): row is AnnualRateRow => row.changeRate != null && Number.isFinite(row.changeRate));
     const counts = ['상승 · 하락 연도', `${rates.filter(row => row.changeRate > 0).length}년 · ${rates.filter(row => row.changeRate < 0).length}년`];
     const terms = summaryAbove
         ? [['평균', summary.mean], ['최저', summary.min], ['최고', summary.max]] as const
