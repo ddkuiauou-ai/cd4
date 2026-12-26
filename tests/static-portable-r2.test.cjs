@@ -87,7 +87,7 @@ function memoryR2() {
   return mock;
 }
 
-function fixture(day, revision, options, previousRelease = options.previousRelease) {
+function fixture(day, revision, options, previousRelease = options.previousRelease, stage) {
   const run = createRun();
   const output = path.join(run, 'out');
   const source = path.join(run, 'source');
@@ -108,8 +108,8 @@ function fixture(day, revision, options, previousRelease = options.previousRelea
   fs.writeFileSync(path.join(output, 'index.html'), `<p>${revision}</p>`);
   fs.writeFileSync(path.join(output, 'robots.txt'), 'User-agent: *');
   fs.writeFileSync(path.join(output, 'downloads/market', day + '.csv'), `\uFEFF기준일,종목코드\n${day},005930`);
-  const plan = planRelease({ candidate: output, previous: previousRelease });
-  const state = { source, day, sourceCode: 'f'.repeat(64), routes: { '/': revision }, documents: { 'index.html': [] },
+  const plan = planRelease({ candidate: output, previous: previousRelease, ...stage?.(output) });
+  const state = { source, day, sourceCode: 'f'.repeat(64), routes: { '/': revision }, documents: plan.documents,
     buildId: 'b'.repeat(64), snapshotId: day, candidateOut: output, packInput: source, mode: 'full', sample: false,
     baseReleaseId: previousRelease?.releaseId ?? null };
   writeJson(path.join(run, 'build-state.json'), state);
@@ -221,6 +221,51 @@ test('a registered Windows full candidate is recovered by its Windows runner', a
   const result = await run('resume', { candidateId });
   assert.equal(result.candidateId, candidateId);
   assert.equal(mock.metadata.get(CURRENT).value.current.candidateId, candidateId);
+});
+
+test('Windows full to clean Linux dailies keeps lazy chart chunks only while their runtime is needed', async () => {
+  const mock = memoryR2();
+  const detail = 'company/KOSPI.005930/marketcap/index.html';
+  const runtime = name => `_next/static/chunks/webpack-${name}.js`;
+  const chart = name => `_next/static/chunks/1304.${name}.js`;
+  const run = (day, name, reuse) => {
+    const full = day === firstDay;
+    return deploy({ mode: full ? 'full' : 'daily', store: path.join(home, 'runner-' + day), commit }, {
+      client: mock.client, config, platform: full ? 'win32' : 'linux',
+      async build(options) {
+        const baseline = await options.portable?.restoreSource();
+        const previousDocuments = baseline?.previousState.documents;
+        return fixture(day, day, options, baseline?.previousRelease, output => {
+          const write = (key, body) => {
+            const file = path.join(output, key);
+            fs.mkdirSync(path.dirname(file), { recursive: true });
+            fs.writeFileSync(file, body);
+          };
+          const html = `<script src="/${runtime(name)}"></script>`;
+          write('index.html', day + html);
+          write(runtime(name), `load("/${chart(name)}")`);
+          write(chart(name), name);
+          if (!reuse) write(detail, html);
+          return { previousDocuments, retained: reuse ? new Map([[detail, previousDocuments[detail]]]) : undefined };
+        });
+      },
+    });
+  };
+  await run(firstDay, 'aaa', false);
+  const writes = mock.publicWrites.length;
+  await run(secondDay, 'bbb', true);
+  await run(thirdDay, 'ccc', true);
+  assert.equal(mock.publicObjects.get(chart('aaa')), 'aaa');
+  assert.ok(mock.publicObjects.get(detail).includes(runtime('aaa')));
+  assert.ok(!mock.publicWrites.slice(writes).some(key => [detail, runtime('aaa'), chart('aaa')].includes(key)));
+  await run('2026-11-30', 'ddd', true);
+  assert.ok(!mock.publicObjects.has(chart('bbb')), 'unrelated compiler outputs must not accumulate');
+  await run('2026-12-01', 'ddd', false);
+  assert.ok(mock.publicObjects.has(chart('aaa')), 'preserve the previous release for one transition');
+  await run('2026-12-02', 'ddd', true);
+  assert.ok(!mock.publicObjects.has(chart('aaa')));
+  assert.ok(!mock.publicObjects.has(runtime('aaa')));
+  assert.equal(mock.publicObjects.get(chart('ddd')), 'ddd');
 });
 
 test('a full seeds portable input, no-op reads only heads, and a clean runner resumes a daily batch', async () => {

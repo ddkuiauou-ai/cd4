@@ -19,9 +19,6 @@ __tests__
 __mocks__
 
 # Local scripts (not needed on Vercel)
-scripts/build-parallel-real.sh
-scripts/build-simple.sh
-scripts/build-incremental.sh
 scripts/deploy-r2.sh
 
 # Development

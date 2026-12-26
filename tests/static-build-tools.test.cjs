@@ -13,6 +13,19 @@ const { createStaticServer, headerRules, negotiatedEncoding } = require('../scri
 const { resourceSummary, phaseTimings, syncWorkspace, publishOutput, verifyAndPublishOutput, selectBuildSettings, runNodeStage } = require('../scripts/build-static.cjs');
 const { selectCandidate, inputFingerprint, hashFiles, copyCache, diskFailure } = require('../scripts/benchmark-static.cjs');
 
+test('release module identifiers ignore runner paths inside encoded Flight imports', () => {
+  const { releaseRequestNormalizer } = require('./helpers/business-page-loader.cjs').createBusinessPageLoader().load('next.config.ts');
+  function moduleName(root, sep, file = 'chart.tsx') {
+    const absolute = [root, 'components', file].join(sep);
+    const query = encodeURIComponent(JSON.stringify({ request: absolute, ids: ['default'] }));
+    return releaseRequestNormalizer(root)([root, 'loaders', 'next-flight-client-entry-loader.js?modules=' + query].join(sep));
+  }
+  const linux = moduleName('/tmp/build', '/');
+  assert.equal(moduleName('C:\\runner A\\cd4', '\\'), linux);
+  assert.equal(moduleName('D:\\cd4', '\\'), linux);
+  assert.notEqual(moduleName('/tmp/build', '/', 'other.tsx'), linux);
+});
+
 function fixture() {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cd4-static-tools-'));
   const output = path.join(directory, 'out');
@@ -145,6 +158,9 @@ test('workspace copying preserves only its compiler cache and leaves source and 
   const workspace = path.join(projectRoot, '.static-build/workspace');
   try {
     data.write(projectRoot, 'app/page.tsx', 'current source');
+    data.write(projectRoot, 'public/company-logos/local/logo.webp', 'local');
+    data.write(projectRoot, 'public/icon.svg', 'brand');
+    data.write(workspace, 'public/company-logos/old/logo.webp', 'stale');
     data.write(projectRoot, 'node_modules/dependency/index.js', 'dependency');
     data.write(projectRoot, '.env.local', 'private');
     data.write(projectRoot, '.next/cache/cache.bin', 'root cache');
@@ -154,6 +170,9 @@ test('workspace copying preserves only its compiler cache and leaves source and 
     data.write(workspace, 'stale-source.ts', 'old source');
     syncWorkspace({ projectRoot, workspace });
     assert.equal(fs.readFileSync(path.join(workspace, 'app/page.tsx'), 'utf8'), 'current source');
+    assert.ok(!fs.existsSync(path.join(workspace, 'public/company-logos')));
+    assert.equal(fs.readFileSync(path.join(projectRoot, 'public/company-logos/local/logo.webp'), 'utf8'), 'local');
+    assert.equal(fs.readFileSync(path.join(workspace, 'public/icon.svg'), 'utf8'), 'brand');
     assert.equal(fs.readFileSync(path.join(workspace, '.next/cache/cache.bin'), 'utf8'), 'workspace cache');
     assert.equal(fs.readFileSync(path.join(projectRoot, '.next/cache/cache.bin'), 'utf8'), 'root cache');
     assert.equal(fs.readFileSync(path.join(projectRoot, 'out/index.html'), 'utf8'), 'root output');
@@ -333,6 +352,13 @@ test('verification checks canonical identity and the exact sitemap URL inventory
     finalize(sitemap);
     await assert.rejects(verifyStatic(sitemap), /Sitemap URL inventory mismatch: missing 1/);
   } finally { sitemap.cleanup(); }
+  const alias = fixture();
+  try {
+    alias.write(alias.output, 'sitemap.xml', `<urlset><url><loc>${alias.siteOrigin}/marketcaps/</loc></url>
+      <url><loc>${alias.siteOrigin}/security/test/per/</loc></url></urlset>`);
+    finalize(alias);
+    await assert.rejects(verifyStatic(alias), /Noncanonical sitemap URL/);
+  } finally { alias.cleanup(); }
 });
 
 test('Node stages put their pinned executable first for native child node invocations', async () => {

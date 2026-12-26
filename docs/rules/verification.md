@@ -4,6 +4,7 @@
 
 - [package.json](../../package.json)의 스크립트를 `bun run <스크립트>`로 호출한다. Next.js와 `node --test`는 기존 Node 런타임으로 실행한다. 설치·lockfile·CI 전환은 별도 변경이다.
 - 실행 전 `bun --version`·`node --version`을 확인한다. Node는 [.nvmrc](../../.nvmrc)·[pnpm 설정](../../pnpm-workspace.yaml), 의존성은 [pnpm 잠금파일](../../pnpm-lock.yaml)을 따른다. 전체 정적 빌드·벤치마크의 [내부 검사](../../scripts/static-tools.cjs)는 Node 22.23.3과 pnpm 10.34.6을 요구한다.
+- 체크아웃 변경 뒤 차트 등 지연 로딩 구간만 실패하면 브라우저 예외·실패 요청과 설치 버전을 대조한다. 버전이 다르면 개발 서버를 멈추고 `pnpm install --frozen-lockfile` 후 다시 실행한다. [주가 차트 회귀](../../tests/detail-candlestick.test.cjs)는 설치된 라이브러리를 사용한다.
 - 개발 서버에서 Node 경고와 PostCSS 패닉이 함께 나오면 실행 중인 Node를 확인하고 서버를 재시작한다. 캐시 영향을 확인할 때는 서버를 중지한 뒤 `.next/dev/cache/turbopack`만 비우고 같은 Node로 재시작해 홈 HTTP 응답과 브라우저의 랭킹·CSS 로딩을 비교한다. 평소에는 `.nvmrc`의 Node로 `bun run dev`를 실행한다. nvm을 쓰는 셸에서는 `nvm use`로 전환하고, 해당 버전이 설치되어 있지 않으면 먼저 `nvm install`을 실행한다.
 - **프로덕션 빌드 전** `NODE_ENV`를 확인한다. 개발 셸에서 `development`가 상속됐다면 해당 실행에서 해제하거나 `production`으로 지정한다. `bun run build`와 `bun run build:static` 모두에 적용한다.
 - 운영 배포와 복구는 [R2 운영 안내](../static-export.md#r2-운영)를 따른다. [Netlify 워크플로](../../.github/workflows/deploy-netlify.yml)는 수동이지만 GitHub 연동 앱도 푸시·PR·머지에 반응할 수 있다.
@@ -17,7 +18,7 @@
 | 개발·서버 빌드·시작 | `bun run dev`는 기본 `-H 0.0.0.0`이므로 연결 대상·포트를 확인한다. `bun run build`는 기본 standalone이고 DB 환경이 필요할 수 있다. `bun run start`는 `next start`다. |
 | 전체 정적 출력 | `bun run build:static`은 동결 입력·디스크 공간이 필요하다. 생성한 out은 `bun run preview:static`과 `bun run verify:static`으로 확인한다. |
 | 로컬 R2 후보 | `bun run build:release`로 전체 후보를 만들고 `bun run build:release:daily`로 후속 릴리스를 만든다. `bun run preview:release`와 [객체 건수·헤더·변경 계획](../static-export.md#로컬-r2-후보)을 확인한다. |
-| 정적 성능·SEO | 성능 비교는 `bun run benchmark:static`, 사이트맵은 출력 모드와 origin을 확인한 뒤 `bun run sitemap`을 사용한다. |
+| 정적 성능·SEO | 성능 비교는 `bun run benchmark:static`을 쓴다. 순위·기업·종목의 첫 HTML에서 제목·설명·canonical·공유 태그를 [검색 주소와 사이트맵](../static-export.md#검색-주소와-사이트맵)과 대조한다. [메타데이터](../../tests/page-metadata.test.cjs)와 [두 출력 모드](../../tests/sitemap-output-modes.test.cjs) 회귀를 확인한다. |
 | 단위·회귀 | `bun run test`는 Node로 `tests/*.test.cjs`를 실행한다. `bun run test:main`은 메인 캐시·대시보드 두 파일이다. 개별 회귀는 `node --test tests/<파일>.test.cjs`로 선택한다. |
 | 정적 분석 | `bun run lint`는 ESLint, `bun run typecheck`는 TypeScript 검사다. |
 | 스키마 검증 | `bun run db:check`는 DB 접속 없이 migration 체인을, `bun run test:db`는 독립된 임시 PostgreSQL 18에서 계약을 검사한다. |

@@ -4,7 +4,7 @@
 
 CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다. GitHub Actions가 HTML·JSON·CSV를 R2의 `cd-static`에 게시한다. [Worker](../workers/r2-site.mjs)는 방문자의 문서 경로를 `index.html` 키로 해석하고 JSON·CSV는 해당 키로 읽는다. 두 버킷 모두 직접 공개를 끄고 Worker에는 사이트 파일 버킷만 연결한다. `cd-static-state`는 배포 기준과 복구 자료를 보관한다. [버킷 바인딩](../wrangler.jsonc)
 
-정식 도메인은 보류 중이다. 방문자 주소 검사에는 GitHub 변수 `R2_PUBLIC_ORIGIN`을 쓴다. 검색용 canonical·사이트맵·robots.txt의 [사이트 주소 설정](../config/site-origin.cjs)은 현재 `www.chundan.xyz`다. 정식 주소를 결정하면 도메인 연결과 두 설정을 맞추고 `full`로 검색 메타데이터를 다시 게시한다.
+정식 도메인은 보류 중이다. [검색 주소와 사이트맵](#검색-주소와-사이트맵)에서 검색용 주소와 현재 방문자 주소의 차이를 확인한다.
 
 배포의 진입점은 `main`의 [Publish CD to R2](../.github/workflows/deploy-r2.yml)다. 아래 시간은 한국 시간이다. [2026-11-28 운영 배포와 독립 검증 기록](archive/r2-release-2026-11-28.md)
 
@@ -26,6 +26,24 @@ CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다
 
 **빌드 환경.** `daily`와 `verify`는 마지막 성공 앱 커밋을 사용하고 배포 도구는 신뢰된 `main`에서 실행한다. 모든 러너는 인증서 검증 TLS로 업무 DB를 조회한다. Mac의 빌드 홈은 `~/.local/state/cd4-r2`, Ubuntu는 `RUNNER_TEMP/cd4-r2`이며, Windows는 러너를 시작할 때 전용 경로를 지정한다. 전체 후보를 재개할 파일은 해당 PC의 빌드 홈에 있고, 비공개 버킷의 참조가 끝난 복구 묶음은 최소 12시간 유예 후 정리한다. [Windows 운영 러너 설정](windows-full-runner.md#운영-풀에서-windows-선택) · [검증 규칙](rules/verification.md#실행-환경) · [복구 자료 관리](../scripts/static-portable-r2.cjs)
 
+### 다른 PC에서 데일리 실행
+
+GitHub Actions에서 `full`을 완료하면 평일 `daily`가 다른 러너에서 자동으로 이어진다. 수동으로 두 PC를 쓸 때도 폴더를 복사할 필요가 없다. 같은 사이트 버킷과 비공개 상태 버킷, 같은 업무 DB와 TLS 설정을 사용한다. 각 PC의 `STATIC_RELEASE_HOME`은 체크아웃 밖의 전용 폴더로 지정한다.
+
+| 순서 | 직접 실행할 명령 | 확인할 결과 |
+| --- | --- | --- |
+| PC A에서 전체 게시 | `bun run deploy:r2 --mode full` | 비공개 버킷에 앱 커밋·동결 입력·공개 파일 목록이 남는다. |
+| PC B에서 상태 확인 | `bun run deploy:r2 --mode status --pointer-only` | `activePortable: true`, `interruptedRelease: false`를 확인한다. 직접 실행할 때는 `releaseCommit`과 같은 깨끗한 체크아웃을 쓴다. Actions는 이 커밋을 자동으로 선택한다. |
+| PC B에서 다음 거래일 게시 | `bun run deploy:r2 --mode daily` | 변경 파일만 게시한다. 같은 공개일과 revision이면 PUT 0건이다. |
+
+같은 소스의 LF·CRLF 차이는 허용한다. 앱 코드 변경이나 과거 자료 정정은 `full`로 반영한다. 동일한 불변 주소에서 다른 내용이 발견되면 게시를 멈추고 원인을 확인한다. 이전 HTML이 사용하는 차트용 JS는 해당 HTML이 남아 있는 동안 보존한다. 첫 체크포인트 전에 중단된 전체 후보는 빌드 도구를 바꾸기 전에 원래 러너에서 복구한다.
+
+### 검색 주소와 사이트맵
+
+- 정식 도메인을 정하면 [config/site-origin.cjs](../config/site-origin.cjs)의 `siteOrigin` 한 곳에 경로와 끝 슬래시 없이 HTTPS 주소를 적는다. [페이지 메타데이터](../lib/business-metadata.ts), [구조화 데이터](../lib/structured-data.ts), 상세 공유 링크, [robots.txt](../app/robots.ts)와 [사이트맵](../app/sitemap.xml/route.ts)이 같은 주소를 쓴다.
+- 도메인을 Worker에 연결하고 `full`로 새 HTML을 게시한다. GitHub 변수 `R2_PUBLIC_ORIGIN`은 `smoke`가 접속할 방문자 주소다. 전환 후 이 값도 실제 공개 주소로 맞춘다. 검색 등록 전 정식 주소에서 `/robots.txt` → `/sitemap.xml` → 분할 사이트맵 → 대표 페이지가 열리는지 확인한다.
+- 랭킹 첫 페이지의 별칭과 오류 페이지는 목록에서 뺀다. R2 후보 조립 때 사이트맵과 동결 경로를 대조한다. `bun run sitemap`은 App Router 사이트맵 경로를 제외한 수동 Netlify 작업용이다.
+
 ## 데이터와 화면
 
 - 전체 빌드는 PostgreSQL 읽기 전용 스냅숏에서 공식 값·순위·이력을 동결한다. Next.js는 파일 입력으로 페이지와 메타데이터를 렌더링한다. 종목별 대표 주소는 시장과 종목코드를 포함한다. 예를 들어 [삼성전자 PER](https://cd4.craigchoi-ktnet.workers.dev/security/KOSPI.005930/per/)은 `security/KOSPI.005930/per/index.html` 한 개다. 내부 이름·코드 조회용 매핑은 비공개 입력이다. 회사는 대표 보통주의 시장·코드, 보통주가 없으면 해당 우선주의 시장·코드를 쓴다.
@@ -38,6 +56,8 @@ CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다
 - HTML·검색·사이트맵·일반 CSV는 재검증하고, 해시가 붙은 JSON·CSV·JS·CSS는 장기 캐시한다. R2의 응답 헤더는 파일을 게시할 때 설정한다. 대회장 이력과 검색 로딩 동작은 [대회장 기준](../.impeccable/surfaces/app-dashboard-page-tsx.md)과 [검색 기준](../DESIGN.md#search-recent-and-theme)을 따른다.
 
 ### 기업 로고
+
+개발용 로고 파일은 로컬에 보존하고 정적 빌드 폴더와 소스 지문에서 제외한다. 운영 이미지 호스트는 별도로 관리한다.
 
 - **Git 자산.** `public/company-logos/<기업 ID>/<내용 해시>.webp`와 `.static-build/company-logos/catalog.sqlite`를 저장소에서 추적한다. 새 체크아웃에서도 회사 ID가 일치하면 개발 서버가 로고를 표시할 수 있다. SQLite의 `-wal`·`-shm`과 나머지 정적 빌드 작업 파일은 Git에서 제외한다.
 

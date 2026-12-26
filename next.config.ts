@@ -14,14 +14,20 @@ const positiveInteger = (name: string, fallback: number) => {
   return Number(value);
 };
 
+// Flight loader queries contain URL-encoded JSON. Windows separators appear
+// twice in that JSON, so normalize them before stripping the workspace path.
+export function releaseRequestNormalizer(context: string) {
+  const root = context.replaceAll('\\', '/') + '/';
+  const encoded = encodeURIComponent(root);
+  return (request: string) => request.replaceAll('%5C%5C', '%2F').replaceAll('%5C', '%2F')
+    .replaceAll('\\', '/').replaceAll(encoded, './').replaceAll(root, './');
+}
+
 const staticReleaseClientIds = {
   apply(compiler: webpack.Compiler) {
     const name = 'StaticReleaseClientEntryIds';
-    const root = compiler.context + path.sep;
     const isFlightEntry = (request: string) => /next-flight-client-entry-loader(?:\.js)?\?/.test(request);
-    // Next embeds resolved imports inside a URL-encoded loader query.
-    // Webpack's own path normalization cannot see these absolute paths.
-    const normalized = (request: string) => request.replaceAll(encodeURIComponent(root), './').replaceAll(root, './');
+    const normalized = releaseRequestNormalizer(compiler.context);
     const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 20);
     compiler.hooks.compilation.tap(name, (compilation: webpack.Compilation) => {
       compilation.hooks.moduleIds.tap({ name, stage: -10 }, (modules: Iterable<webpack.Module>) => {
@@ -54,7 +60,6 @@ const staticReleaseClientIds = {
 };
 
 const nextConfig = (phase: string): NextConfig => ({
-  // CD3 프로젝트 - 정적 사이트 생성 설정
   trailingSlash: true,
   output: outputMode === 'export' ? 'export' : 'standalone',
   ...(releaseBuildId

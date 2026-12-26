@@ -6,7 +6,6 @@ import localFont from "next/font/local";
 import { DocumentNavigationFeedback } from "@/components/document-navigation-feedback";
 import { usesStaticDocuments } from "@/components/site-document-link";
 
-// import { SpeedInsights } from "@vercel/speed-insights/next";
 const recordsFont = localFont({ src: "./fonts/ChosunGs.ttf", weight: "400", display: "swap", preload: false, variable: "--font-records" });
 
 export const metadata: Metadata = {
@@ -16,57 +15,6 @@ export const metadata: Metadata = {
   },
   metadataBase: new URL(siteConfig.url),
   description: siteConfig.description,
-  keywords: [
-    // 브랜드 키워드
-    "천하제일 단타대회",
-    "천단",
-    "한국 주식",
-    "주식 투자",
-    "주식 분석",
-
-    // 시가총액 관련
-    "시가총액",
-    "시가총액 순위",
-    "기업 가치",
-    "시장 점유율",
-
-    // 재무 지표
-    "PER",
-    "주가수익비율",
-    "PBR",
-    "주가순자산비율",
-    "EPS",
-    "주당순이익",
-    "BPS",
-    "주당순자산가치",
-    "배당수익률",
-    "주당배당금",
-
-    // 주요 기업
-    "삼성전자",
-    "SK하이닉스",
-    "LG에너지솔루션",
-    "현대자동차",
-    "POSCO",
-    "셀트리온",
-    "삼성바이오로직스",
-
-    // 산업 키워드
-    "반도체",
-    "전기차",
-    "배터리",
-    "바이오",
-    "금융",
-    "화학",
-    "철강",
-
-    // 투자 용어
-    "주식 순위",
-    "기업 분석",
-    "재무제표",
-    "투자 정보",
-    "주식 추천",
-  ],
   authors: [
     {
       name: siteConfig.name,
@@ -110,7 +58,7 @@ export const metadata: Metadata = {
         url: siteConfig.ogImage,
         width: 1200,
         height: 630,
-        alt: `${siteConfig.name} - 한국 주식 시장 전문 투자 정보 서비스`,
+        alt: siteConfig.name,
         type: "image/png",
       },
     ],
@@ -121,8 +69,6 @@ export const metadata: Metadata = {
     title: siteConfig.name,
     description: siteConfig.description,
     images: [siteConfig.ogImage],
-    creator: "@chundan_xyz",
-    site: "@chundan_xyz",
   },
 
   icons: {

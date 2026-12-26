@@ -58,7 +58,12 @@ function sitemapInventory(output, files, manifest, origin) {
       return locations(fs.readFileSync(path.join(output, file), 'utf8'));
     });
   } else entries = locations(root);
-  const actual = new Set(entries.map(value => canonicalPath(checkedUrl(value).pathname)));
+  const actual = new Set(entries.map(value => {
+    const pathname = checkedUrl(value).pathname;
+    const canonical = canonicalPath(pathname);
+    if (routePath(pathname) !== canonical) throw new Error(`Noncanonical sitemap URL: ${value}`);
+    return canonical;
+  }));
   const expected = new Set(manifest.routes.map(route => canonicalPath(route.path)));
   const missing = [...expected].filter(value => !actual.has(value)), extra = [...actual].filter(value => !expected.has(value));
   if (actual.size !== entries.length || missing.length || extra.length) throw new Error(`Sitemap URL inventory mismatch: missing ${missing.length} [${missing.slice(0, 10)}]; extra ${extra.length} [${extra.slice(0, 10)}]; duplicates ${entries.length - actual.size}`);

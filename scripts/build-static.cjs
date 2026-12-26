@@ -112,7 +112,9 @@ function syncWorkspace({ projectRoot = ROOT, workspace = WORKSPACE, mirrorDepend
     return directory.replace(/^([a-z]):[\\/]/i, (_, drive) => `/cygdrive/${drive.toLowerCase()}/`).replaceAll('\\', '/') + '/';
   };
   // Excluded compiler/output directories survive --delete; source files mirror the current checkout.
-  const result = spawnSync('rsync', [...rsyncFlags, '--checksum', '--delete', ...exclusions.map(name => `--exclude=/${name}`),
+  // The development logo cache has its own image host in production. A sender-only
+  // filter also clears stale copies from a reused compiler workspace.
+  const result = spawnSync('rsync', [...rsyncFlags, '--checksum', '--delete', '--filter=H /public/company-logos/', ...exclusions.map(name => `--exclude=/${name}`),
     rsyncPath(projectRoot), rsyncPath(workspace)], { encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`Could not copy the static build workspace: ${result.stderr || result.error?.message || result.status}`);
   const dependencyLink = path.join(workspace, 'node_modules');

@@ -9,10 +9,9 @@ const company = new RegExp(`^/company/${marketCode}(?:/marketcap)?$`);
 const rootFiles = new Set([
   '404.html', 'ads.txt', 'android-chrome-192x192.png', 'android-chrome-512x512.png',
   'apple-touch-icon.png', 'browserconfig.xml', 'favicon-16x16.png', 'favicon-32x32.png',
-  'favicon.ico', 'file.svg', 'globe.svg', 'icon.svg', 'index.html', 'logo_long.svg', 'logo_short.svg',
-  'mstile-150x150.png', 'next.svg', 'opengraph-image.png', 'placeholder.jpg', 'placeholder.svg',
+  'favicon.ico', 'icon.svg', 'index.html', 'logo_long.svg', 'logo_short.svg',
+  'mstile-150x150.png', 'opengraph-image.png',
   'robots.txt', 'safari-pinned-tab.svg', 'search-data.json', 'site.webmanifest', 'sitemap.xml',
-  'vercel.svg', 'window.svg',
 ]);
 const marketCsv = /^downloads\/market\/(\d{4}-\d{2}-\d{2})\.csv$/;
 const rankingCsv = new RegExp(`^ranking-data/(?:companies-marketcap|securities-(?:${metrics}))\\.csv$`);

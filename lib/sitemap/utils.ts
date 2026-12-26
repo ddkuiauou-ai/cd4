@@ -1,4 +1,5 @@
 import { isStaticBuild, getStaticManifest } from '@/lib/static-build/server';
+import { NextResponse } from "next/server";
 import { siteConfig } from "@/config/site";
 import type { MetricType } from "@/db/schema-postgres";
 import { countCompanyMarketcaps } from "@/lib/data/company";
@@ -6,25 +7,7 @@ import { computeTotalPagesMixed } from "@/lib/data/pagination";
 import { countSecurityRanks } from "@/lib/data/security";
 import { getAllCompanyCodes, getAllSecurityCodes } from "@/lib/select";
 
-const METRIC_CONFIG: Array<{ metric: MetricType; basePath: string }> = [
-  { metric: "marketcap", basePath: "/marketcap" },
-  { metric: "per", basePath: "/per" },
-  { metric: "pbr", basePath: "/pbr" },
-  { metric: "bps", basePath: "/bps" },
-  { metric: "eps", basePath: "/eps" },
-  { metric: "div", basePath: "/div" },
-  { metric: "dps", basePath: "/dps" },
-];
-
-const SECURITY_DETAIL_SEGMENTS = [
-  "marketcap",
-  "per",
-  "pbr",
-  "bps",
-  "eps",
-  "div",
-  "dps",
-] as const;
+const METRICS: MetricType[] = ["marketcap", "per", "pbr", "bps", "eps", "div", "dps"];
 
 const CORE_STATIC_PATHS = ["/", "/dashboard"];
 
@@ -32,12 +15,10 @@ export const SITEMAP_CHUNK_SIZE = 5000;
 
 const dedupe = (paths: string[]) => Array.from(new Set(paths));
 
-const ensureLeadingSlash = (path: string) =>
-  path.startsWith("/") ? path : `/${path}`;
-
 async function getMetricPaths(): Promise<string[]> {
   const metricPageLists = await Promise.all(
-    METRIC_CONFIG.map(async ({ metric, basePath }) => {
+    METRICS.map(async metric => {
+      const basePath = `/${metric}`;
       const total = await countSecurityRanks(metric);
       const totalPages = computeTotalPagesMixed(total);
 
@@ -53,22 +34,21 @@ async function getMetricPaths(): Promise<string[]> {
 
   const companyTotal = await countCompanyMarketcaps();
   const companyPages = computeTotalPagesMixed(companyTotal);
-  const marketcapsPaths: string[] = ["/marketcaps"];
+  // Page one is already listed as "/" in CORE_STATIC_PATHS.
+  const marketcapsPaths: string[] = [];
 
   for (let page = 2; page <= companyPages; page += 1) {
     marketcapsPaths.push(`/marketcaps/${page}`);
   }
 
-  return dedupe(metricPageLists.flat().concat(marketcapsPaths));
+  return metricPageLists.flat().concat(marketcapsPaths);
 }
 
 export async function getCorePaths(): Promise<string[]> {
   if (isStaticBuild()) return getStaticManifest().routes.map(row => row.path === "/" ? "/" : row.path.replace(/\/$/, "")).filter(value => !value.startsWith("/security/") && !value.startsWith("/company/")
     && value !== "/marketcaps"
     && !/^\/(?:marketcap|per|pbr|bps|eps|div|dps|marketcaps)\/1$/.test(value));
-  const metricPaths = await getMetricPaths();
-  const combined = CORE_STATIC_PATHS.concat(metricPaths);
-  return dedupe(combined.map(ensureLeadingSlash));
+  return CORE_STATIC_PATHS.concat(await getMetricPaths());
 }
 
 export async function getSecurityPaths(): Promise<string[]> {
@@ -78,7 +58,7 @@ export async function getSecurityPaths(): Promise<string[]> {
   for (const rawCode of dedupe(codes)) {
     const encodedCode = encodeURIComponent(rawCode);
     const basePath = `/security/${encodedCode}`;
-    for (const segment of SECURITY_DETAIL_SEGMENTS) {
+    for (const segment of METRICS) {
       paths.push(`${basePath}/${segment}`);
     }
   }
@@ -118,19 +98,28 @@ export async function getSitemapChunks() {
     getCompanyPaths(),
   ]);
 
-  return {
-    core: chunkPaths(corePaths),
-    securities: chunkPaths(securityPaths),
-    companies: chunkPaths(companyPaths),
-  } as const;
+  const chunks = new Map<string, string[]>();
+  for (const [group, paths] of Object.entries({ core: corePaths, securities: securityPaths, companies: companyPaths })) {
+    chunkPaths(paths).forEach((chunk, index) => chunks.set(`${group}-${index}`, chunk));
+  }
+  return chunks;
 }
 
-export const withBaseUrl = (
-  paths: string[],
-  lastModified: Date | undefined,
-  baseUrl: string = siteConfig.url
-) =>
-  paths.map((path) => ({
-    url: `${baseUrl}${path.endsWith("/") ? path : path + "/"}`,
-    lastModified,
-  }));
+export function sitemapResponse(root: "sitemapindex" | "urlset", paths: string[]) {
+  const tag = root === "sitemapindex" ? "sitemap" : "url";
+  // Neither request time nor build time tells us when a page last changed.
+  const entries = paths.map(path => {
+    const location = siteConfig.url + path + (tag === "url" && !path.endsWith("/") ? "/" : "");
+    return `  <${tag}>\n    <loc>${location.replaceAll("&", "&amp;")}</loc>\n  </${tag}>`;
+  });
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<${root} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+${entries.join("\n")}
+</${root}>`;
+  return new NextResponse(xml, {
+    headers: {
+      "Content-Type": "application/xml",
+      "Cache-Control": "public, max-age=0, s-maxage=3600",
+    },
+  });
+}

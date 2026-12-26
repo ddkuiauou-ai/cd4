@@ -132,7 +132,7 @@ function retainRollbackDependencies(target, interrupted) {
   return { inventory, objects, releaseId: jsonHash(inventory) };
 }
 
-function planRelease({ candidate, root, previous = readRelease(root), retained = new Map(), compressedHtml }) {
+function planRelease({ candidate, root, previous = readRelease(root), retained = new Map(), previousDocuments, compressedHtml }) {
   const input = fs.realpathSync(candidate);
   const objects = new Map();
   const sources = new Map();
@@ -177,6 +177,25 @@ function planRelease({ candidate, root, previous = readRelease(root), retained =
     if (key.endsWith('.html')) rememberDependencies(key, assets);
   }
   if (!objects.has('index.html')) throw new Error('Candidate output is missing index.html');
+  // A reused page can load charts through an older Webpack runtime. Its lazy
+  // chunks aren't named in HTML. Keep one file list per live runtime, not per page.
+  const compilerAsset = key => key.startsWith('_next/static/');
+  const emitted = [...objects.keys()].filter(compilerAsset);
+  for (const runtime of dependencies) {
+    if (!runtime.startsWith('_next/static/chunks/webpack-')) continue;
+    if (emitted.includes(runtime)) {
+      documents[runtime] = emitted;
+    } else if (previousDocuments) {
+      const bundle = previousDocuments[runtime] ?? [...previous.active].filter(compilerAsset);
+      if (!Array.isArray(bundle) || !bundle.includes(runtime)) throw new Error(`Missing checkpoint runtime: ${runtime}`);
+      for (const key of bundle) {
+        const old = previous.objects.get(key);
+        if (!old || !previous.active.has(key) || !compilerAsset(key)) throw new Error(`Invalid checkpoint chunk: ${key}`);
+        if (!objects.has(key)) objects.set(key, old);
+      }
+      documents[runtime] = bundle;
+    }
+  }
   const activeKeys = [...objects.keys()].sort(order);
   const activeDigest = jsonHash(activeKeys.map(key => objects.get(key)));
   if (previous?.activeDigest === activeDigest) {

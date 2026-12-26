@@ -34,7 +34,7 @@ export function SiteFooter({ context = "main" }: { context?: SiteFooterContext }
         <div className={styles.heading}>
           <span className={styles.brand} role="img" aria-label="천하제일 단타대회">
             <span className={styles.brandFirst}>천하제일</span>
-            <Image src="/icon.svg" alt="" width={26} height={26} />
+            <Image src="/icon.svg" alt="" width={26} height={25} />
             <span>단타대회</span>
           </span>
           {context === "ranking" ? (

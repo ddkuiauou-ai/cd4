@@ -8,6 +8,8 @@ const { test } = require('node:test');
 const { assembleCandidate, moveExport } = require('../scripts/build-static-release.cjs');
 const { hostedBatchHtmlBytes, hostedRenderBatches, mergeHostedExport } = require('../scripts/static-hosted-build.cjs');
 const { planRelease, publishRelease, readRelease } = require('../scripts/static-release-store.cjs');
+const { sourceFingerprint, sourceFingerprintPaths } = require('../scripts/static-tools.cjs');
+const { siteOrigin } = require('../config/site-origin.cjs');
 
 function scratch(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-hosted-export-'));
@@ -28,6 +30,26 @@ const table = value => {
     sha256, bytes: Buffer.byteLength(value) };
 };
 
+test('release fingerprints tolerate Git checkout line endings but still detect code and binary changes', t => {
+  const root = scratch(t);
+  function checkout(directory, eol) {
+    for (const file of sourceFingerprintPaths.filter(name => name.includes('.'))) write(directory, file, '{}' + eol);
+    write(directory, 'app/page.tsx', 'export default function Page() {' + eol + '  return null' + eol + '}');
+    write(directory, 'public/robots.txt', 'User-agent: *' + eol);
+    write(directory, 'public/logo.webp', Buffer.from([255, 13, 10]));
+    return sourceFingerprint(directory);
+  }
+  const linux = path.join(root, 'linux');
+  const full = checkout(path.join(root, 'windows'), '\r\n');
+  write(linux, 'public/company-logos/local/0123456789abcdef0123.webp', 'development only');
+  assert.equal(checkout(linux, '\n'), full);
+  write(linux, 'public/logo.webp', Buffer.from([255, 10]));
+  assert.notEqual(sourceFingerprint(linux), full);
+  write(linux, 'public/logo.webp', Buffer.from([255, 13, 10]));
+  write(linux, 'app/page.tsx', 'export default function Page() { return 1 }');
+  assert.notEqual(sourceFingerprint(linux), full);
+});
+
 test('hosted planning builds the full inventory from changed bytes and verified baseline metadata', t => {
   const root = scratch(t), store = path.join(root, 'store'), first = path.join(root, 'first'), full = path.join(root, 'full'),
     hosted = path.join(root, 'hosted'), input = path.join(root, 'input');
@@ -40,6 +62,7 @@ test('hosted planning builds the full inventory from changed bytes and verified 
   const oldChunk = '_next/static/chunks/unchanged.js';
   const detailHtml = `<script src="/${oldChunk}"></script><a href="/${history.path}">History</a>`;
   write(first, 'index.html', 'Day 42');
+  write(first, 'robots.txt', `Sitemap: ${siteOrigin}/sitemap.xml`);
   write(first, 'stale/index.html', 'Expired');
   write(first, detail, detailHtml);
   write(first, oldChunk, 'function price() {}');
@@ -61,7 +84,9 @@ test('hosted planning builds the full inventory from changed bytes and verified 
   write(input, 'assets/' + ranking.path, '{"revision":"43"}');
   for (const candidate of [full, hosted]) {
     write(candidate, 'index.html', 'Day 43');
-    write(candidate, 'sitemap.xml', '<urlset />');
+    write(candidate, 'robots.txt', `Sitemap: ${siteOrigin}/sitemap.xml`);
+    write(candidate, 'sitemap.xml', `<urlset>${manifest.routes.map(route =>
+      `<url><loc>${siteOrigin}${route.path}</loc></url>`).join('')}</urlset>`);
     write(candidate, secondCsv, `\uFEFF기준일,종목코드\n${secondDay},005930`);
     write(candidate, rankingKey, nextRanking);
     write(candidate, oldChunk, 'function price() {}');
@@ -69,6 +94,10 @@ test('hosted planning builds the full inventory from changed bytes and verified 
   write(full, detail, detailHtml);
   write(full, history.path, '{"old":"9007199254740993"}');
   write(full, ranking.path, '{"revision":"43"}');
+  write(hosted, 'robots.txt', 'Sitemap: https://wrong.example/sitemap.xml');
+  assert.throws(() => assembleCandidate({ output: hosted, input, manifest, changed: ['/'], previous, previousDocuments: documents }),
+    /robots.txt/);
+  write(hosted, 'robots.txt', `Sitemap: ${siteOrigin}/sitemap.xml`);
   const { retained } = assembleCandidate({ output: hosted, input, manifest, changed: ['/'], previous, previousDocuments: documents });
   assert.ok(retained.has(history.path));
   assert.ok(retained.has(detail));
@@ -81,6 +110,8 @@ test('hosted planning builds the full inventory from changed bytes and verified 
   assert.ok(plan.inventory.objects.some(record => record.key === firstCsv));
   assert.deepEqual(plan.operations.map(operation => operation.key),
     [ranking.path, secondCsv, rankingKey, 'index.html', 'sitemap.xml', 'stale/index.html']);
+  write(full, oldChunk, 'different bytes under the same immutable URL');
+  assert.throws(() => planRelease({ candidate: full, previous }), { code: 'IMMUTABLE_OBJECT_COLLISION', key: oldChunk });
   assert.equal(plan.operations.find(operation => operation.key === secondCsv).headers['x-market-row-count'], '1');
   assert.equal(plan.operations.find(operation => operation.key === rankingKey).headers['content-disposition'], 'attachment');
   assert.throws(() => assembleCandidate({ output: hosted, input, manifest, changed: ['/'], previous, previousDocuments: {} }),

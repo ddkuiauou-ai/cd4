@@ -132,6 +132,7 @@ test('missing canonical paths do not redirect and aliases, private namespaces, a
   assert.equal(missing.headers.get('cache-control'), 'no-store');
   assert.equal(requests.length, 1);
   for (const route of [
+    '/file.svg', '/globe.svg', '/next.svg', '/placeholder.jpg', '/placeholder.svg', '/vercel.svg', '/window.svg',
     '/security/005930/per/', '/_benchmarks/benchmark.json', '/%5fbenchmarks/benchmark.json',
     '/data/security/test.json', '/_static-build.json', '/current.json', '/releases/test.json',
     '/_next/server/private.js', '/_next/static/chunks/_private/test.js', '/_next/static/chunks/secret.js.map',

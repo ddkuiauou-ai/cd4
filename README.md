@@ -26,15 +26,14 @@ Next.js 서버 모드는 로컬 실행과 서버 렌더링을 지원한다. tem�
 
 ## 운영 배포
 
-[공개 사이트](https://cd4.craigchoi-ktnet.workers.dev/)는 기존 Worker 주소를 사용한다. 정식 도메인은 보류 중이다.
-수동 전체 배포는 Mac 러너, 평일 장 마감 후 갱신은 GitHub 기본 Ubuntu 러너가 맡는다. 매월 첫 토요일에는 Mac이 전체 결과를 대조한다.
-작업 선택과 복구는 [R2 운영 안내](docs/static-export.md#r2-운영), 당시 배포·공개 확인 결과는 [검증 기록](docs/archive/r2-release-2026-11-28.md)에 있다.
+[현재 공개 사이트](https://cd4.craigchoi-ktnet.workers.dev/)는 Worker 주소를 사용한다. [검색 주소](docs/static-export.md#검색-주소와-사이트맵)는 정식 도메인을 결정할 때 변경한다.
+Mac 또는 Windows에서 전체 배포한 뒤 평일에는 GitHub Ubuntu가 R2에 저장된 기준을 이어받는다. [다른 PC에서 데일리 실행](docs/static-export.md#다른-pc에서-데일리-실행)과 [운영 모드·복구](docs/static-export.md#r2-운영)를 참고한다.
 
 ## 실행과 검사
 
 DB 조회를 사용하는 개발·서버 빌드에는 PostgreSQL 연결이 필요하다. 저장소 루트의 비공개 `.env`에 [DB 연결 안내](docs/postgresql.md#연결-환경변수)에 따라 대상을 설정한다.
 기업 개황·업종·공시 인원은 [회사·종목 조회 안내](docs/postgresql.md#회사와-종목-데이터를-찾는-법), 국민연금·공단 업종 검증 자료는 [KO 업종 적재 확인](docs/postgresql.md#2026년-10월-ko-업종-적재-확인)에서 찾는다.
-프로젝트 스크립트는 Bun으로 호출한다. 실행 전 [런타임·프로덕션 빌드 조건](docs/rules/verification.md#실행-환경)을 확인한다.
+처음 설치하거나 잠금파일이 달라졌을 때는 [지정된 Node와 pnpm](docs/rules/verification.md#실행-환경)으로 `pnpm install --frozen-lockfile`을 실행한다. 프로젝트 스크립트는 Bun으로 호출한다.
 
 ```sh
 bun run dev

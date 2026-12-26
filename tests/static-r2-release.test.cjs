@@ -5,6 +5,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { siteOrigin } = require('../config/site-origin.cjs');
 const { releaseRunFixtures } = require('./helpers/release-run-fixtures.cjs');
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'cd-r2-test-'));
@@ -17,7 +18,7 @@ const createRun = releaseRunFixtures(test, RUNS);
 
 const commit = '1'.repeat(40);
 const stateFile = 'cd-release/current.json';
-const config = { stateBucket: 'private-test', publicBucket: 'public-test', origin: new URL('https://www.chundan.xyz') };
+const config = { stateBucket: 'private-test', publicBucket: 'public-test', origin: new URL(siteOrigin) };
 const signature = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
 function memoryR2() {
@@ -136,7 +137,7 @@ test('active comparison and R2 S3 transport without network', async () => {
   const cfg = r2Config({ R2_ENDPOINT_URL: 'https://example.test', R2_BUCKET_NAME: 'site',
     R2_ACCESS_KEY_ID: 'fake-access', R2_SECRET_ACCESS_KEY: 'fake-secret' });
   assert.equal(cfg.stateBucket, 'site-state');
-  assert.equal(cfg.origin.href, 'https://www.chundan.xyz/');
+  assert.equal(cfg.origin.href, config.origin.href);
   const request = async (url, options) => {
     assert.match(options.headers.authorization, /Credential=fake-access\/20261008\/auto\/s3\/aws4_request/);
     assert.equal(options.headers['x-amz-date'], '20261008T050000Z');

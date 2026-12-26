@@ -21,6 +21,7 @@ import { companyPath, securityPath, securityRouteCode } from '@/lib/entity-paths
 import { companyLogoKey } from '@/lib/company-logos';
 import { recentDetailPath } from '@/lib/recent-securities';
 import { siteConfig } from '@/config/site';
+import { detailBreadcrumbs, jsonLd } from '@/lib/structured-data';
 import type { DetailSecurityRow, DetailCompanyView, DetailCorporation, DetailPublication } from './detail-types';
 import { CompanyProfile, CompanyMarketcapOverview } from './company-detail-overview';
 import { DetailHeaderOutline, DetailInlineOutline, DetailInvestorNavigation, DetailInvestorRail, DetailMarketcapSwitch, DetailMarketcapTitleSwitch, DetailMetricMenu, type DetailRailFact } from './detail-investor-navigation';
@@ -141,6 +142,7 @@ export function DetailSurface(props: DetailSurfaceProps) {
   const name = companyPage ? company?.companyKorName || company?.companyName || '기업' : security ? securityName(security) : '종목';
   const route = companyPage && company ? companyPath(company, basic ? undefined : 'marketcap') : security ? securityPath(security, metric) : '/marketcaps';
   const rankingRoute = companyPage ? '/marketcaps' : '/' + metric;
+  const rankingLabel = companyPage ? '기업 시가총액 순위' : label + ' 순위';
   const secCode = security ? securityRouteCode(security) : company?.companyId || '';
   const stem = (companyPage ? company?.routeCode || company?.companyId || 'company' : secCode).replace(/[.]/g, '-');
   const start = single(search.start), end = single(search.end);
@@ -621,7 +623,7 @@ export function DetailSurface(props: DetailSurfaceProps) {
     <div className={`detail-content investor-content${basic ? ' ' + layoutStyles.companyOverview : ''}${headerCompact || basic ? ' ' + styles.focusedContent : ''}${marketcapDetail ? ' ' + styles.marketcapContent : ''}${compactActions ? ' ' + styles.financialContent : ''}`}>
       <nav aria-label="Breadcrumb" className="detail-breadcrumb investor-breadcrumb">
         <Link prefetch={false} href="/">홈</Link><span aria-hidden="true">·</span><Link prefetch={false} href={rankingRoute}>
-          {companyPage ? '기업 시가총액 순위' : label + ' 순위'}
+          {rankingLabel}
         </Link><span aria-hidden="true">·</span><span>{name}</span>
       </nav>
       <StickyCompanyHeader displayName={name} logoKey={props.logoKey} titleSuffix={' ' + pageLabel}
@@ -702,7 +704,10 @@ export function DetailSurface(props: DetailSurfaceProps) {
       route={marketcapDetail ? route : undefined} candidateTitle={companyPage ? '종목 시총 보기' : undefined} preserveSections={marketcapDetail || !companyPage}
       composition={compositionModel} selectedSeriesType={selectedSeriesType}
       historyReady={!historyPending || Boolean(historyError)} />
-  </div></ReadingProvider>;
+  </div>
+    <script type="application/ld+json"
+      dangerouslySetInnerHTML={jsonLd(detailBreadcrumbs(rankingRoute, rankingLabel, route, name + ' ' + pageLabel))} />
+  </ReadingProvider>;
 }
 
 function SnapshotDifference({ analysis, unit, label, immediate, financialComparison }: {

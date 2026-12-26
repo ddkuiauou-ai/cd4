@@ -1,5 +1,15 @@
+import type { Metadata } from "next";
 import { SiteDocumentLink as Link } from "@/components/site-document-link";
 import { AppShell } from "@/components/app-shell";
+
+export const metadata: Metadata = {
+  title: "페이지를 찾을 수 없습니다",
+  // Next supplies noindex for not-found responses. Clear the layout's index directive.
+  robots: null,
+  alternates: { canonical: null },
+  openGraph: null,
+  twitter: null,
+};
 
 export default function NotFound() {
   return (

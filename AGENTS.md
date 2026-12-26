@@ -15,7 +15,7 @@ CD는 업무 DB를 조회해 화면을 제공하고, 별도 `tem`은 수집·정
 | 화면·CSS·`components/**`·`hooks/**`의 설계·구현·검토 | [UI 규칙과 Impeccable](docs/rules/ui.md) |
 | `db/**`, `drizzle/**`, `lib/data/**`, `lib/static-build/**`, 금융값·CSV·종목 식별·tem 연동 | [데이터 규칙](docs/rules/data-temporal.md) · Temporal 작업은 `temporal:temporal-developer` |
 | `tests/**`, `scripts/**`, 빌드·CI·검사 선택·완료 보고 | [검증 규칙](docs/rules/verification.md) |
-| 운영 R2 배포·데일리·월간 대조·복구·방문자 주소 확인 | [R2 운영](docs/static-export.md#r2-운영) · [실제 배포 워크플로](.github/workflows/deploy-r2.yml) |
+| R2 전체·데일리·복구·검색 주소 전환 | [운영 모드](docs/static-export.md#r2-운영) · [다른 PC에서 실행](docs/static-export.md#다른-pc에서-데일리-실행) · [검색 주소](docs/static-export.md#검색-주소와-사이트맵) · [배포 워크플로](.github/workflows/deploy-r2.yml) |
 | 지침·계약 문서 정리 | [문서 안내](docs/README.md) · 해당 분야 규칙 · [문서 검증](docs/rules/verification.md#변경별-최소-확인) |
 
 기업·종목 상세를 변경할 때는 [상세 화면 brief](.impeccable/surfaces/components-detail-surface-tsx.md)의 화면별 순서, 종목별 제공 상태, CSV 범위와 서버·정적 검수 기준을 함께 읽는다.

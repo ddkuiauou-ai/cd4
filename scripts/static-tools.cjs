@@ -90,15 +90,16 @@ function readManifest({ allowSample = false, filename = path.join(STAGE, 'manife
   return manifest;
 }
 
-function filesBelow(root) {
+function filesBelow(root, omitDirectory) {
   if (!fs.existsSync(root)) return [];
   const files = [];
   function visit(directory) {
     for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
       const filename = path.join(directory, entry.name);
       if (entry.isSymbolicLink()) throw new Error(`Static output cannot contain symbolic links: ${filename}`);
-      if (entry.isDirectory()) visit(filename);
-      else if (entry.isFile()) files.push(path.relative(root, filename).split(path.sep).join('/'));
+      if (entry.isDirectory()) {
+        if (filename !== omitDirectory) visit(filename);
+      } else if (entry.isFile()) files.push(path.relative(root, filename).split(path.sep).join('/'));
     }
   }
   visit(root);
@@ -192,16 +193,23 @@ const sourceFingerprintPaths = [...sourceDirectories, ...sourceFiles];
 
 function sourceFingerprint(projectRoot = ROOT) {
   const digest = crypto.createHash('sha256');
+  // A Windows checkout can have CRLF for the same Git blobs used on Linux.
+  // Only normalize source text. Public object checksums always use the real bytes.
+  function addFile(filename) {
+    const content = fs.readFileSync(filename);
+    const text = /\.(?:[cm]?[jt]sx?|json|css|svg|xml|txt|html|webmanifest|yaml|nvmrc)$/.test(filename);
+    digest.update(text ? content.toString('utf8').replaceAll('\r\n', '\n') : content);
+  }
   for (const directory of sourceDirectories) {
-    for (const file of filesBelow(path.join(projectRoot, directory))) {
+    for (const file of filesBelow(path.join(projectRoot, directory), path.join(projectRoot, 'public', 'company-logos'))) {
       if (directory !== 'public' && !/\.(?:[cm]?[jt]sx?|json|css|svg|png|ico|webp|woff2?)$/.test(file)) continue;
       digest.update(`${directory}/${file}\0`);
-      digest.update(fs.readFileSync(path.join(projectRoot, directory, file)));
+      addFile(path.join(projectRoot, directory, file));
     }
   }
   for (const file of sourceFiles) {
     digest.update(file);
-    digest.update(fs.readFileSync(path.join(projectRoot, file)));
+    addFile(path.join(projectRoot, file));
   }
   return digest.digest('hex');
 }

@@ -10,14 +10,14 @@ const { NextResponse } = require("next/server");
 const { isStaticGenEnabled } = require("next/dist/server/route-modules/app-route/helpers/is-static-gen-enabled");
 
 const FIXED_TIME = "2026-10-05T03:04:05.000Z";
-const SITE_ORIGIN = "https://www.chundan.xyz";
+const { siteOrigin: SITE_ORIGIN } = require("../config/site-origin.cjs");
 const REQUEST_ORIGIN = "https://preview.chundan.test:8443";
 const METRICS = ["marketcap", "per", "pbr", "bps", "eps", "div", "dps"];
 const COUNTS = { marketcap: 121, per: 21, pbr: 0, bps: 20, eps: 120, div: 1, dps: 220 };
 const CORE_PATHS = [
   "/", "/dashboard", "/marketcap", "/marketcap/2", "/marketcap/3",
   "/per", "/per/2", "/pbr", "/bps", "/eps", "/eps/2", "/div",
-  "/dps", "/dps/2", "/dps/3", "/marketcaps", "/marketcaps/2",
+  "/dps", "/dps/2", "/dps/3", "/marketcaps/2",
   "/marketcaps/3", "/marketcaps/4",
 ];
 const SECURITY_PATHS = [
@@ -47,10 +47,9 @@ function setup(t, mode) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse(FIXED_TIME) });
 }
 
-// Load the complete route and sitemap utilities. Only database query boundaries
-// are replaced; pagination, path expansion, chunking and URL joining are real.
-function loadRoutes(large = false) {
-  const calls = { security: [], company: [], securityCodes: [], companyCodes: [] };
+// Keep pagination, paths, chunking and URL serialization real.
+function loadRoutes(large = false, frozenPaths) {
+  const calls = { security: [], company: [], securityCodes: [], companyCodes: [], connections: 0 };
   const securities = large
     ? Array.from({ length: 715 }, (_, index) => `KOSPI.${String(index + 1).padStart(6, "0")}`)
     : ["KOSPI.005930", "KOSDAQ.0001A0", "KOSPI.005930"];
@@ -58,7 +57,11 @@ function loadRoutes(large = false) {
     ? Array.from({ length: 2501 }, (_, index) => `KOSPI.${String(index + 1).padStart(6, "0")}`)
     : ["KOSPI.005930", "KOSDAQ.0001A0", "KOSPI.005930"];
   const queryMocks = {
-    "@/lib/static-build/server": { isStaticBuild: () => false },
+    "next/server": { NextResponse, connection: async () => { calls.connections++; } },
+    "@/lib/static-build/server": {
+      isStaticBuild: () => Boolean(frozenPaths),
+      getStaticManifest: () => ({ routes: frozenPaths.map(path => ({ path })) }),
+    },
     "@/lib/data/security": { countSecurityRanks: async (...args) => { calls.security.push(args); return COUNTS[args[0]]; } },
     "@/lib/data/company": { countCompanyMarketcaps: async (...args) => { calls.company.push(args); return 221; } },
     "@/lib/select": {
@@ -106,7 +109,7 @@ function assertQueries(calls, count) {
   }
 }
 
-async function assertXml(response, root, locations, lastmod = FIXED_TIME) {
+async function assertXml(response, root, locations) {
   assert.ok(response instanceof NextResponse);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Content-Type"), "application/xml");
@@ -115,12 +118,12 @@ async function assertXml(response, root, locations, lastmod = FIXED_TIME) {
   assert.ok(xml.startsWith(`<?xml version="1.0" encoding="UTF-8"?>\n<${root} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`));
   assert.ok(xml.endsWith(`</${root}>`));
   assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]), locations);
-  assert.deepEqual([...xml.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((match) => match[1]), lastmod ? locations.map(() => lastmod) : []);
+  assert.doesNotMatch(xml, /<lastmod>/, "the request clock is not a page modification date");
 }
 
 for (const mode of [
-  { name: "export", value: "ExPoRt", origin: SITE_ORIGIN, lastmod: null },
-  { name: "standalone", value: "standalone", origin: REQUEST_ORIGIN, lastmod: FIXED_TIME },
+  { name: "export", value: "ExPoRt" },
+  { name: "standalone", value: "standalone" },
 ]) {
   const request = (pathname) => mode.name === "export"
     ? { get url() { throw new Error("Static export accessed the dynamic request URL"); } }
@@ -130,9 +133,10 @@ for (const mode of [
     setup(t, mode.value);
     const loaded = loadRoutes(true);
     await assertXml(await loaded.index.GET(request("/sitemap.xml")), "sitemapindex",
-      LARGE_SEGMENTS.map((segment) => `${mode.origin}/sitemaps/${segment}/sitemap.xml`), mode.lastmod);
+      LARGE_SEGMENTS.map((segment) => `${SITE_ORIGIN}/sitemaps/${segment}/sitemap.xml`));
     assertQueries(loaded.calls, 1);
     assert.equal(loaded.index.revalidate, false);
+    assert.equal(loaded.calls.connections, mode.name === "export" ? 0 : 1);
     assert.equal(isStaticGenEnabled(loaded.index), true);
     assert.equal(isStaticGenEnabled(loaded.chunk), mode.name === "export");
   });
@@ -144,7 +148,7 @@ for (const mode of [
       const response = await loaded.chunk.GET(request(`/sitemaps/${segment}/sitemap.xml`), {
         params: Promise.resolve({ segment, fileName: "sitemap.xml" }),
       });
-      await assertXml(response, "urlset", paths.map((pathname) => `${mode.origin}${pathname === "/" ? "/" : pathname + "/"}`), mode.lastmod);
+      await assertXml(response, "urlset", paths.map((pathname) => `${SITE_ORIGIN}${pathname === "/" ? "/" : pathname + "/"}`));
     }
     assertQueries(loaded.calls, 3);
   });
@@ -162,7 +166,7 @@ for (const mode of [
     ]) {
       await assertXml(await loaded.chunk.GET(request(`/sitemaps/${segment}/sitemap.xml`), {
         params: Promise.resolve({ segment, fileName: "sitemap.xml" }),
-      }), "urlset", paths.map((pathname) => `${mode.origin}${pathname}/`), mode.lastmod);
+      }), "urlset", paths.map((pathname) => `${SITE_ORIGIN}${pathname}/`));
     }
     assertQueries(loaded.calls, 2);
   });
@@ -191,6 +195,20 @@ for (const mode of [
   });
 }
 
+test("frozen core routes keep scoped pages and omit duplicate first-page aliases", async (t) => {
+  setup(t, "export");
+  const canonical = ["/", "/dashboard/", "/marketcaps/2/", "/per/", "/per/2/", "/per/kospi~1/"];
+  const loaded = loadRoutes(false, [...canonical, "/marketcaps/", "/marketcaps/1/", "/per/1/",
+    "/company/KOSPI.005930/", "/security/KOSPI.005930/per/"]);
+  const get = segment => loaded.chunk.GET({}, { params: Promise.resolve({ segment, fileName: "sitemap.xml" }) });
+  await assertXml(await get("core-0"), "urlset", canonical.map(path => SITE_ORIGIN + path));
+  assert.deepEqual(loaded.calls.security, []);
+  assert.deepEqual(loaded.calls.company, []);
+  for (const segment of ["core", "core-00", "core-0-extra", "core-1"]) {
+    await assert.rejects(get(segment), error => error.digest === "NEXT_HTTP_ERROR_FALLBACK;404");
+  }
+});
+
 test("static sitemap index and chunk bytes are independent of the build clock", async (t) => {
   setup(t, "export");
   const loaded = loadRoutes();
@@ -205,15 +223,15 @@ test("static sitemap index and chunk bytes are independent of the build clock", 
   assert.ok(first.every(xml => !xml.includes("<lastmod>")));
 });
 
-test("an unset output mode keeps the request origin and does not generate static chunk params", async (t) => {
+test("an unset output mode uses the canonical origin without generating static chunk params", async (t) => {
   setup(t, undefined);
   const loaded = loadRoutes();
   assert.equal(loaded.chunk.generateStaticParams, undefined);
   assertQueries(loaded.calls, 0);
   await assertXml(await loaded.index.GET(new Request(`${REQUEST_ORIGIN}/sitemap.xml`)), "sitemapindex", [
-    `${REQUEST_ORIGIN}/sitemaps/core-0/sitemap.xml`,
-    `${REQUEST_ORIGIN}/sitemaps/securities-0/sitemap.xml`,
-    `${REQUEST_ORIGIN}/sitemaps/companies-0/sitemap.xml`,
+    `${SITE_ORIGIN}/sitemaps/core-0/sitemap.xml`,
+    `${SITE_ORIGIN}/sitemaps/securities-0/sitemap.xml`,
+    `${SITE_ORIGIN}/sitemaps/companies-0/sitemap.xml`,
   ]);
   assertQueries(loaded.calls, 1);
 });
@@ -236,7 +254,7 @@ test("installed Next skips static-param collection for standalone sitemap chunks
   assertQueries(loaded.calls, 0);
 });
 
-test("native standalone route handling reads each request origin without static-generation errors", async (t) => {
+test("native standalone routes keep the canonical origin across different request hosts", async (t) => {
   setup(t, "standalone");
   const { NextRequest } = require("next/server");
   const { AppRouteRouteModule } = require("next/dist/server/route-modules/app-route/module");
@@ -256,7 +274,7 @@ test("native standalone route handling reads each request origin without static-
       sharedContext: { buildId: "sitemap-test" },
       renderOpts: { supportsDynamicResponse: !isStaticGenEnabled(loaded.chunk), cacheComponents: false, experimental: {}, cacheLifeProfiles: {} },
     });
-    await assertXml(response, "urlset", CORE_PATHS.map((pathname) => `${origin}${pathname === "/" ? "/" : pathname + "/"}`));
+    await assertXml(response, "urlset", CORE_PATHS.map((pathname) => `${SITE_ORIGIN}${pathname === "/" ? "/" : pathname + "/"}`));
   }
   assertQueries(loaded.calls, 2);
 });

@@ -7,6 +7,8 @@ const {
   ROOT, STAGE, readManifest, readJson, writeJson, sha256, filesBelow, outputFileForRoute, diskPreflight, freeBytes, sourceFingerprint, runtimeInfo,
 } = require('./static-tools.cjs');
 const { runNodeStage, syncWorkspace, selectBuildSettings } = require('./build-static.cjs');
+const { sitemapInventory } = require('./verify-static.cjs');
+const { siteOrigin } = require('../config/site-origin.cjs');
 const { augmentMarketInput } = require('./augment-static-market-input.cjs');
 const { augmentDetailHistoryPacks } = require('./prepare-static-detail-history-packs.cjs');
 const { blob, documentAssetKeys, isRsc, operationReport, planRelease, publishRelease, readRelease,
@@ -104,7 +106,12 @@ function assembleCandidate({ output, input, manifest, changed, previous, store, 
       if (asset.startsWith('static-data/')) dependencies.add(asset);
     }
   }
-  for (const key of filesBelow(output)) {
+  const files = filesBelow(output);
+  sitemapInventory(output, files, manifest, siteOrigin);
+  if (!fs.readFileSync(path.join(output, 'robots.txt'), 'utf8').split(/\r?\n/).includes(`Sitemap: ${siteOrigin}/sitemap.xml`)) {
+    throw new Error('robots.txt does not reference the canonical sitemap');
+  }
+  for (const key of files) {
     if (isRsc(key) || key === 'downloads/market/_unpublished' || unavailable.has(key)) fs.rmSync(path.join(output, key));
   }
   const inventory = new Map(manifest.assets.map(asset => [asset.path, asset]));
@@ -253,7 +260,7 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
     let output, assets, result, plan, retained;
     function publishCandidate() {
       if (external) {
-        plan = planRelease({ candidate: output, previous, retained, compressedHtml });
+        plan = planRelease({ candidate: output, previous, retained, previousDocuments: portable ? state.documents : undefined, compressedHtml });
         candidateState.documents = plan.documents;
         return { releaseId: plan.releaseId, dryRun: true, totalObjects: plan.inventory.objects.length,
           ...operationReport(plan.operations, plan.rollbackOperations), objectWrites: 0, bytesWritten: 0, pointerWrites: 0 };

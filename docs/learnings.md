@@ -168,7 +168,9 @@ PER 상세는 글꼴이 로드된 뒤 위쪽 두 라벨과 아래쪽 두 숫자�
 
 ## L21 — 정적 릴리스의 컴파일 경로와 청크 해시
 
-같은 코드와 동결 자료도 Next의 클라이언트 진입점에 담긴 절대 경로 때문에 JavaScript와 이를 참조하는 HTML이 달라졌다. 정적 릴리스에서 경로를 정규화해 모듈과 청크 ID를 계산한다. 검수할 때는 컴파일 디렉터리를 바꿔 활성 키의 해시와 헤더를 비교한다. **기준** [일별 갱신·복구 검증](rules/verification.md#변경별-최소-확인) · **근거** [릴리스의 Webpack 설정](../next.config.ts) · [공유 청크와 후보 인벤토리 회귀](../tests/static-hosted-build.test.cjs)
+다른 PC에서 데일리를 이어갈 때 같은 커밋의 CRLF와 LF는 같은 소스로 본다. 재사용한 HTML이 차트를 늦게 불러올 수 있도록 이전 런타임이 쓰는 파일도 보존한다. 여러 번 갱신한 뒤 기존 화면의 차트가 열리고 쓰지 않는 파일은 정리되는지 확인한다. **기준** [다른 PC에서 데일리 실행](static-export.md#다른-pc에서-데일리-실행) · **근거** [소스 지문](../tests/static-hosted-build.test.cjs) · [러너 전환과 지연 로딩](../tests/static-portable-r2.test.cjs)
+
+같은 코드와 동결 자료도 Next의 클라이언트 진입점에 담긴 절대 경로 때문에 JavaScript와 이를 참조하는 HTML이 달라졌다. Windows 경로는 JSON과 URL 인코딩을 거쳐 구분자가 `%5C%5C`로 남는다. 이 구분자까지 정규화해 모듈과 청크 ID를 계산한다. 검수할 때는 컴파일 디렉터리를 바꿔 활성 키의 해시와 헤더를 비교한다. **기준** [일별 갱신·복구 검증](rules/verification.md#변경별-최소-확인) · **근거** [릴리스의 Webpack 설정](../next.config.ts) · [러너별 경로 회귀](../tests/static-build-tools.test.cjs)
 
 ## L22 — Windows TLS 설정 전 OpenSSL 확인
 
@@ -189,3 +191,7 @@ KO 자료월의 발행 여부와 원천 사업장의 업종 유무를 따로 확
 ## L26 — Node 전환 뒤 Turbopack의 PostCSS 패닉
 
 Node 24.21.0에서 `childProcesses`로 전환한 뒤 기존 체크아웃의 PostCSS 프로세스가 `worker_thread/globals.ts`에서 실패했다. 같은 체크아웃을 고정된 Node 22.23.3으로 재시작하니 홈과 CSS가 로드됐다. 이후 Node 24.21.0에서는 개발 캐시를 비우기 전후 모두 홈이 HTTP 200을 반환했고 전환 경고는 계속 표시됐다. 캐시의 영향은 같은 런타임의 초기화 전후 응답으로 확인한다. **기준** [개발 실행 환경](rules/verification.md#실행-환경) · **근거** [개발용 Turbopack 설정](../next.config.ts) · [Next.js의 Node 호환성 안내](https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopackPluginRuntimeStrategy#nodejs-compatibility)
+
+## L27 — 주가·거래량 구간에서 상세가 오류 화면으로 바뀜
+
+삼성전자 합산 시총을 아래로 내리자 설치된 lightweight-charts 5.2.1에 `volumePane.setVisible`이 없어 차트가 중단됐다. 잠금파일의 5.4.0으로 맞추고, 이 함수가 없는 경우도 주가는 그리도록 했다. **기준** [실행 환경](rules/verification.md#실행-환경) · **근거** [거래량 결측·0과 구버전 회귀](../tests/detail-candlestick.test.cjs)

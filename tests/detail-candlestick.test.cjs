@@ -75,7 +75,7 @@ test('moving averages use the prior days including warm-up, break on a missing c
   assert.equal(data.days[11].average10, null);
 });
 
-async function chartFixture(t) {
+async function chartFixture(t, { legacyPane = false } = {}) {
   // Exercise the installed time scale and actual pane API. Only browser layout and paint are stubbed.
   const { window } = new JSDOM('<div id="chart"></div>', { url: 'http://localhost', pretendToBeVisual: true });
   const frames = new Map();
@@ -111,11 +111,34 @@ async function chartFixture(t) {
     }
   }
   const charts = await import('lightweight-charts');
-  const load = loader({ 'lightweight-charts': charts, '@/components/chart-theme': {
+  const chartApi = legacyPane ? { ...charts, createChart(...args) {
+    const chart = charts.createChart(...args);
+    const addPane = chart.addPane.bind(chart);
+    chart.addPane = (...params) => Object.assign(addPane(...params), { setVisible: undefined });
+    return chart;
+  } } : charts;
+  const load = loader({ 'lightweight-charts': chartApi, '@/components/chart-theme': {
     readChartColors: () => new Proxy({}, { get: () => '#556677' }),
   } });
   return { window, container, flush, load };
 }
+
+test('an older pane API still shows the price range with or without volume', async t => {
+  const { container, flush, load } = await chartFixture(t, { legacyPane: true });
+  const { createCandlePlot } = load('components/chart-candlestick-plot.ts');
+  let visible;
+  const plot = createCandlePlot(container, true, { onRange(range) { visible = range; }, onInspect() {}, onChoose() {} });
+  try {
+    for (const volume of [null, 0, 12]) {
+      const data = prepareCandleHistory(chartRows(8).map(row => ({ ...row, volume })));
+      plot.load(data, analysisBounds(data.days), data.days[0].time);
+      flush();
+      assert.deepEqual(visible, { from: 0, to: 7 });
+    }
+  } finally {
+    plot.dispose();
+  }
+});
 
 test('Lightweight Charts fits 8,000 trading dates on a mobile axis and keeps user zoom when the selection changes', async t => {
   const { window, container, flush, load } = await chartFixture(t);

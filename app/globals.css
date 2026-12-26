@@ -539,14 +539,6 @@ input { caret-color: var(--brand-ink); }
 .detail-summary-item[data-direction=down] .detail-summary-value { color: var(--market-down); }
 .detail-summary-date { margin-top: 6px; font-size: 11px; color: var(--muted-foreground); }
 @media(min-width:768px) { .detail-summary-grid { grid-template-columns: 1.3fr .8fr 1.2fr 1fr; gap: 24px; } .detail-summary-item+.detail-summary-item { border-left: 1px solid var(--border); padding-left: 20px; } }
-.site-menu-content { width: min(360px,90vw); padding: 32px 24px; }
-.site-menu-links { display: grid; margin-top: 24px; border-top: 1px solid var(--record-rule); }
-.site-menu-links a,.site-menu-links button { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 12px 8px; text-align: left; border-bottom: 1px solid var(--border); }
-.site-menu-links [aria-current] { background: var(--selected); font-weight: 600; }
-.site-menu-heading { font-family: var(--font-display); font-size: 20px; margin-top: 32px; margin-bottom: 12px; }
-.site-menu-metrics { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); border-top: 1px solid var(--record-rule); }
-.site-menu-metrics a { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 46px; padding: 8px; border-bottom: 1px solid var(--border); font-size: 14px; }
-.site-menu-links a:hover,.site-menu-links button:hover,.site-menu-metrics a:hover { background: var(--selected); }
 /* html already accounts for the site header; add only the pinned detail header. */
 .detail-content [id] { scroll-margin-top: var(--detail-header-height,80px); }
 @media(min-width:768px) {

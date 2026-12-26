@@ -3,6 +3,7 @@ const assert = require('node:assert/strict');
 const React = require('react');
 const {JSDOM} = require('jsdom');
 const {loader, renderToStaticMarkup} = require('./helpers/detail-presentation-loader.cjs');
+const {siteOrigin} = require('../config/site-origin.cjs');
 
 const company = {companyId:'samsung',routeCode:'KOSPI.005930',companyName:'Samsung',companyKorName:'삼성전자',
   state:'published',totalMarketcap:'549000000000000',totalMarketcapDate:'2026-10-08',company:{name:'Samsung'},
@@ -18,7 +19,11 @@ function replaceGlobals(values) {
 }
 
 function browserHarness(url, extra = {}) {
-  const dom = new JSDOM('<!doctype html><head><link rel="canonical" href="https://www.chundan.xyz/company/KOSPI.005930/"></head><body><div id="root"></div></body>',{url});
+  const dom = new JSDOM(`<!doctype html><head>
+    <link rel="canonical" href="${siteOrigin}/company/KOSPI.005930/">
+    <meta name="description"><meta property="og:url"><meta property="og:title"><meta property="og:description">
+    <meta name="twitter:title"><meta name="twitter:description">
+    </head><body><div id="root"></div></body>`,{url});
   const restore = replaceGlobals({window:dom.window,document:dom.window.document,IS_REACT_ACT_ENVIRONMENT:true});
   const nativePush = window.history.pushState.bind(window.history);
   // The installed Next router patches native history to notify its pathname/query hooks.
@@ -72,13 +77,25 @@ test('company tabs keep the header and snapshot while URLs, ranges, title and ba
     assert.equal(document.querySelector('[data-testid="view"]').textContent,'기업 합산 시총 추이');
     assert.equal(harness.latest().history,initial.history);
     assert.equal(document.querySelector('nav').dataset.activeTab,'marketcap');
-    assert.match(document.title,/삼성전자 기업 합산 시가총액/);
-    assert.equal(document.querySelector('link[rel="canonical"]').href,'https://www.chundan.xyz/company/KOSPI.005930/marketcap/');
+    function checkMetadata(title, path, descriptionPattern) {
+      assert.equal(document.title, title + ' - 천하제일 단타대회');
+      assert.equal(document.querySelector('link[rel="canonical"]').href, siteOrigin + path);
+      assert.equal(document.querySelector('meta[property="og:url"]').content, siteOrigin + path);
+      const description = document.querySelector('meta[name="description"]').content;
+      assert.match(description, descriptionPattern);
+      for (const field of ['title','description']) {
+        const expected = field === 'title' ? title : description;
+        assert.equal(document.querySelector(`meta[property="og:${field}"]`).content, expected);
+        assert.equal(document.querySelector(`meta[name="twitter:${field}"]`).content, expected);
+      }
+    }
+    checkMetadata('삼성전자 기업 합산 시가총액', '/company/KOSPI.005930/marketcap/', /비중과 연도별 시총/);
     const historyLength=window.history.length;
     await React.act(async()=>document.querySelector('nav a[aria-current="page"]').click());
     assert.equal(window.history.length,historyLength,'clicking the current tab does not duplicate history');
     await React.act(async()=>new Promise(resolve=>{window.addEventListener('popstate',resolve,{once:true});window.history.back();}));
     assert.equal(document.querySelector('[data-testid="view"]').textContent,'기업 정보 표');
+    checkMetadata('삼성전자 기업 개요', '/company/KOSPI.005930/', /기업 정보와 구성 종목/);
     assert.equal(document.querySelector('[data-testid="shared-header"]'),header);
     await React.act(async()=>new Promise(resolve=>{window.addEventListener('popstate',resolve,{once:true});window.history.forward();}));
     assert.equal(document.querySelector('[data-testid="view"]').textContent,'기업 합산 시총 추이');

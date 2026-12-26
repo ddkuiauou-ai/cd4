@@ -357,7 +357,8 @@ export function createCandlePlot(container: HTMLElement, interactive: boolean, c
       }
       volume.setData(hasVolume ? days.map(({ time, volume }) =>
         volume == null ? { time } : { time, value: Number(volume) }) : []);
-      if (interactive) volumePane.setVisible(hasVolume);
+      // A cached pre-5.4 chart can still draw the data without pane visibility controls.
+      if (interactive) volumePane.setVisible?.(hasVolume);
     }
     requested = range;
     cursor = nextCursor;
