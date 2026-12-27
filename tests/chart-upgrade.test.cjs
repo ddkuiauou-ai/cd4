@@ -29,6 +29,7 @@ async function withChartEnvironment(run, stubs = {}) {
     window: dom.window,
     document: dom.window.document,
     Event: dom.window.Event,
+    Element: dom.window.Element,
     HTMLElement: dom.window.HTMLElement,
     SVGElement: dom.window.SVGElement,
     ResizeObserver: class {

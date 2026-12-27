@@ -26,6 +26,7 @@ async function withMenu(data, run, { status = "success" } = {}) {
     Element: dom.window.Element, Node: dom.window.Node, NodeFilter: dom.window.NodeFilter,
     DocumentFragment: dom.window.DocumentFragment, MutationObserver: dom.window.MutationObserver,
     CustomEvent: dom.window.CustomEvent, Event: dom.window.Event, KeyboardEvent: dom.window.KeyboardEvent,
+    EventTarget: dom.window.EventTarget,
     MouseEvent: dom.window.MouseEvent, FocusEvent: dom.window.FocusEvent,
     getComputedStyle: dom.window.getComputedStyle,
     requestAnimationFrame: dom.window.requestAnimationFrame.bind(dom.window),

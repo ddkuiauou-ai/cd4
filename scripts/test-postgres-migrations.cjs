@@ -8,7 +8,7 @@ const path = require("node:path");
 const test = require("node:test");
 const Module = require("node:module");
 const ts = require("typescript");
-const postgres = require("postgres");
+const postgres = require("postgres").default;
 const { drizzle } = require("drizzle-orm/postgres-js");
 const { migrate } = require("drizzle-orm/postgres-js/migrator");
 
@@ -419,7 +419,7 @@ test("PostgreSQL 18 installs row constraints and exercises the writer contract i
             OR calculation_id IS DISTINCT FROM ${publication.calculation_id}::uuid
             OR (${dateMismatch})), false) AS wrong_metadata,
           COALESCE(jsonb_agg(jsonb_build_object('identity', ${tx(identity)},
-            'result', to_jsonb(r) - ${tx.array(ignored)}::text[]) ORDER BY ${tx(identity)}), '[]'::jsonb) AS results
+            'result', to_jsonb(r) - ${ignored}::text[]) ORDER BY ${tx(identity)}), '[]'::jsonb) AS results
         FROM ${tx(table)} r WHERE publication_key = ${publication.publication_key}
       `;
       return result;
@@ -463,7 +463,7 @@ test("PostgreSQL 18 installs row constraints and exercises the writer contract i
     ]);
     await db.insert(schema.security).values([
       { securityId: "migration-security", companyId: "migration-company", ticker: "000001", name: "Migration Security", korName: "검증 종목", exchange: "KOSPI" },
-      { securityId: "reuse-security", ticker: "000001", name: "Reused Code", korName: "재사용 종목", exchange: "KOSPI" },
+      { securityId: "other-security", ticker: "000002", name: "Other Security", korName: "다른 종목", exchange: "KOSPI" },
     ]);
 
     await verify("natural keys, nullable identity, market distinction, rerun and correction", async () => {
@@ -557,14 +557,19 @@ test("PostgreSQL 18 installs row constraints and exercises the writer contract i
       assert.equal(after.eps, -34, "a failed partial replacement rolls back");
     });
 
-    await verify("dated identity mapping, unlinked roster and code reuse", async () => {
+    await verify("one identity per ticker, dated names and an unlinked roster", async () => {
+      await rejectsCode(() => db.insert(schema.security).values({
+        securityId: "duplicate-security", ticker: "000001", name: "Duplicate", korName: "중복", exchange: "KOSPI",
+      }), "23505", "a reused ticker must retain its security ID");
       await db.insert(schema.stockcodename).values([
         { date: priorDay, ticker: "000001", exchange: "KOSPI", securityId: "migration-security", sourceRef: "test-roster/prior", name: "Old entity" },
-        { date: day, ticker: "000001", exchange: "KOSPI", securityId: "reuse-security", sourceRef: "test-roster/current", name: "New entity" },
+        { date: day, ticker: "000001", exchange: "KOSPI", securityId: "migration-security", sourceRef: "test-roster/current", name: "New entity" },
         { date: day, ticker: "unlinked", exchange: "KOSPI", securityId: null, sourceRef: "test-roster/unlinked", name: "Unlinked entity" },
       ]);
       const roster = await db.select().from(schema.stockcodename).where(eq(schema.stockcodename.ticker, "000001"));
-      assert.equal(new Set(roster.map((row) => row.securityId)).size, 2, "the same ticker can link to different dated identities");
+      assert.equal(roster.length, 2);
+      assert.deepEqual([...new Set(roster.map((row) => row.securityId))], ["migration-security"]);
+      assert.deepEqual(roster.map((row) => row.name).sort(), ["New entity", "Old entity"]);
       await rejectsCode(() => db.insert(schema.stockcodename).values({ date: day, ticker: "unlinked", exchange: "KOSPI", securityId: null, sourceRef: "test-roster/unlinked" }), "23505", "unlinked roster retains the natural key");
     });
 
@@ -577,7 +582,7 @@ test("PostgreSQL 18 installs row constraints and exercises the writer contract i
         { key: "security_rank/empty-scope/per", revision: 0 },
       ], async (_tx, orm) => {
         await orm.insert(schema.resultPublication).values(header("security_latest", "krx-all", null, 2));
-        await orm.update(schema.security).set({ publicationKey: "security_latest/krx-all", resultRevision: 1n, calculationId }).where(eq(schema.security.securityId, "reuse-security"));
+        await orm.update(schema.security).set({ publicationKey: "security_latest/krx-all", resultRevision: 1n, calculationId }).where(eq(schema.security.securityId, "other-security"));
         await orm.update(schema.security).set({
           publicationKey: "security_latest/krx-all", resultRevision: 1n, calculationId,
           per: 0, perDate: day, perState: "provided", perSourceRef: "test-result/per",
@@ -602,7 +607,7 @@ test("PostgreSQL 18 installs row constraints and exercises the writer contract i
           header("security_rank", "empty-scope", "per", 0, 0),
         ]);
         await orm.insert(schema.securityRank).values([
-          rankRow(), rankRow("per", "krx-all", "reuse-security", "-5"),
+          rankRow(), rankRow("per", "krx-all", "other-security", "-5"),
           rankRow("marketcap", "krx-all", "migration-security", largeInteger),
         ]);
       });
@@ -701,7 +706,7 @@ test("PostgreSQL 18 installs row constraints and exercises the writer contract i
       const [rankBefore] = await db.select().from(schema.securityRank).where(and(eq(schema.securityRank.securityId, "migration-security"), eq(schema.securityRank.metricType, "per")));
       await withFixturePublication([{ key: "security_rank/krx-all/per", revision: 1 }], async (_tx, orm) => {
         await orm.delete(schema.securityRank).where(eq(schema.securityRank.publicationKey, "security_rank/krx-all/per"));
-        await orm.insert(schema.securityRank).values([rankRow(), rankRow("per", "krx-all", "reuse-security", "-5")]);
+        await orm.insert(schema.securityRank).values([rankRow(), rankRow("per", "krx-all", "other-security", "-5")]);
       });
       const [rankAfter] = await db.select().from(schema.securityRank).where(and(eq(schema.securityRank.securityId, "migration-security"), eq(schema.securityRank.metricType, "per")));
       assert.notEqual(rankAfter.id, rankBefore.id, "identical retry may reallocate the storage ID");
@@ -721,7 +726,7 @@ test("PostgreSQL 18 installs row constraints and exercises the writer contract i
         const [before] = await reader`SELECT revision, row_count FROM result_publication WHERE publication_key = 'security_rank/krx-all/per'`;
         await withFixturePublication([{ key: "security_rank/krx-all/per", revision: 1 }], async (writer) => {
           await writer`UPDATE result_publication SET revision = 2, calculation_id = ${correctedId}, row_count = 1, included_count = 1 WHERE publication_key = 'security_rank/krx-all/per'`;
-          await writer`DELETE FROM security_rank WHERE publication_key = 'security_rank/krx-all/per' AND security_id = 'reuse-security'`;
+          await writer`DELETE FROM security_rank WHERE publication_key = 'security_rank/krx-all/per' AND security_id = 'other-security'`;
           await writer`UPDATE security_rank SET result_revision = 2, calculation_id = ${correctedId}, value = 12 WHERE publication_key = 'security_rank/krx-all/per'`;
         });
         const [during] = await reader`SELECT revision, row_count FROM result_publication WHERE publication_key = 'security_rank/krx-all/per'`;
