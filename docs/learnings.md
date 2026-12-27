@@ -195,3 +195,11 @@ Node 24.21.0에서 `childProcesses`로 전환한 뒤 기존 체크아웃의 Post
 ## L27 — 주가·거래량 구간에서 상세가 오류 화면으로 바뀜
 
 삼성전자 합산 시총을 아래로 내리자 설치된 lightweight-charts 5.2.1에 `volumePane.setVisible`이 없어 차트가 중단됐다. 잠금파일의 5.4.0으로 맞추고, 이 함수가 없는 경우도 주가는 그리도록 했다. **기준** [실행 환경](rules/verification.md#실행-환경) · **근거** [거래량 결측·0과 구버전 회귀](../tests/detail-candlestick.test.cjs)
+
+## L28 — 서버 렌더링 뒤 브라우저 동작을 검사할 때의 DOM 환경
+
+Recharts의 키보드 이벤트와 Radix UI의 검색창·툴팁이 실패하면 jsdom 창의 `Element`·`EventTarget` 등 필요한 생성자를 테스트에 연결한다. 같은 파일에서 서버 렌더링을 먼저 했다면 브라우저 환경 설치 후 Radix 모듈을 다시 불러오고 검사 뒤 캐시를 복원한다. **기준** [회귀 검사](rules/verification.md#변경별-최소-확인) · **근거** [차트](../tests/chart-upgrade.test.cjs) · [대회장](../tests/dashboard-state.test.cjs) · [업데이트 검증](next-upgrade-2026-12-27.md#검증)
+
+## L29 — PostgreSQL 통합 검사와 정적 입력 대조
+
+검사 자료에서 재사용된 코드는 하나의 종목 ID에 날짜별 이름을 연결한다. 정적 입력의 공개 헤더는 추출과 대조에서 같은 `publicationHeads`를 사용하고 인접 순위의 로고 값도 서버 조회와 맞춘다. **기준** [종목 식별과 공개 결과](rules/data-temporal.md#보존할-저장조회-계약) · **근거** [임시 PostgreSQL 18.7 검증](next-upgrade-2026-12-27.md#postgresjs-440과-postgresql-187-검증)

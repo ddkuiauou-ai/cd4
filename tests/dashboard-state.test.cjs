@@ -78,7 +78,10 @@ test("the dashboard shows its four arena scenes as the only visible content", as
 test("rank slots change on separate card clocks until the arena changes scene", async t => {
   const dom = new JSDOM('<!doctype html><div id="root"></div>');
   const { window } = dom;
-  const globals = { window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true };
+  const globals = {
+    window, document: window.document, IS_REACT_ACT_ENVIRONMENT: true,
+    Node: window.Node, Element: window.Element, EventTarget: window.EventTarget, Event: window.Event,
+  };
   const original = Object.getOwnPropertyDescriptors(globalThis);
   for (const [key, value] of Object.entries(globals)) {
     Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
@@ -102,6 +105,12 @@ test("rank slots change on separate card clocks until the arena changes scene", 
     if (this.hasAttribute("data-arena-market-reveal")) closingReveals.push({ node: this, frames, options, finish });
     return { finished, cancel: () => cancelledAnimations.push(this) };
   };
+  // Radix detects the DOM at import time. Reload its server-rendered modules for this browser mount.
+  for (const [filename, cached] of Object.entries(require.cache)) {
+    if (!/[\\/]@radix-ui[\\/]/.test(filename)) continue;
+    delete require.cache[filename];
+    t.after(() => { require.cache[filename] = cached; });
+  }
   const { createRoot } = require("react-dom/client");
   const loader = createBusinessPageLoader();
   const { DashboardArena } = loader.load("components/dashboard-arena.tsx");

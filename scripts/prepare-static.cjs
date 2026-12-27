@@ -236,6 +236,7 @@ async function extract(tx, started, generatedAt) {
     const security = secById.get(row.securityId);
     return { securityId: security.securityId, name: security.name, korName: security.korName,
       exchange: security.exchange, ticker: security.ticker, type: security.type, companyId: security.companyId,
+      logo: coById.get(security.companyId)?.logo ?? null,
       currentRank: row.currentRank, value: row.value == null ? null : String(row.value), routeCode: secRoutes.get(row.securityId) ?? null };
   };
   queryCounter.phase('security-histories');

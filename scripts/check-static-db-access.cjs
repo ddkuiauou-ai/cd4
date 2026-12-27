@@ -76,7 +76,7 @@ async function checkDatabaseRead(env, createDriver) {
   let stage = 'configuration';
   try {
     const connection = getPostgresConnection({ ...env, STATIC_RELEASE_POSTGRES_TLS: 'verify-full' });
-    sql = (createDriver ?? require('postgres'))({ ...connection, max: 1, connect_timeout: 10, prepare: false,
+    sql = (createDriver ?? require('postgres').default)({ ...connection, max: 1, connect_timeout: 10, prepare: false,
       onnotice() {}, debug: false,
       connection: { statement_timeout: 10_000 } });
     stage = 'authentication-or-begin';

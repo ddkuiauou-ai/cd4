@@ -26,6 +26,7 @@ test('the real toast renderer exposes copy and share feedback with a single cont
   });
   const globals = { window: dom.window, document: dom.window.document, navigator: dom.window.navigator,
     HTMLElement: dom.window.HTMLElement, HTMLInputElement: dom.window.HTMLInputElement,
+    Node: dom.window.Node, Element: dom.window.Element, EventTarget: dom.window.EventTarget, Event: dom.window.Event,
     DocumentFragment: dom.window.DocumentFragment, CustomEvent: dom.window.CustomEvent,
     DOMException: dom.window.DOMException, MutationObserver: dom.window.MutationObserver,
     getComputedStyle: dom.window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true,

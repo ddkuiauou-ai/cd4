@@ -100,7 +100,7 @@ async function verifyStaticInput() {
   const { getWholeRankingExport } = require('../lib/data/ranking-export.ts');
   const { serializeRankingCsv } = require('../lib/csv/ranking.ts');
   const { createRankingRows } = require('../lib/ranking-view.ts');
-  const { businessDate } = require('../lib/data/dto.ts');
+  const { publicationHeads } = require('./static-daily-input.cjs');
   const { readSnapshot } = require('../lib/data/publication.ts');
   const { db, closeDatabase } = require('../db/index.ts');
   const { installQueryCounter } = require('./static-query-counter.cjs');
@@ -118,7 +118,7 @@ async function verifyStaticInput() {
   const liveSource = () => readSnapshot(async tx => {
     const rows = await tx.query.resultPublication.findMany();
     return { revisions: Object.fromEntries(rows.map(row => [row.publicationKey, String(row.revision)])),
-      publications: Object.fromEntries(rows.map(row => [row.publicationKey, { asOf: businessDate(row.asOf), revision: String(row.revision) }])) };
+      publications: publicationHeads(rows) };
   });
   const revisionState = values => ({ keys: Object.keys(values).sort(), values });
   const compareSource = (when, source) => {

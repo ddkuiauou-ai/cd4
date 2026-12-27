@@ -45,6 +45,7 @@ test("site provider follows system changes and persists a manual choice across m
   const globals = {
     window: dom.window,
     document: dom.window.document,
+    Node: dom.window.Node, Element: dom.window.Element, EventTarget: dom.window.EventTarget, Event: dom.window.Event,
     localStorage: dom.window.localStorage,
     IS_REACT_ACT_ENVIRONMENT: true,
     // next-themes schedules removal of its transition guard; drain it explicitly, without sleeps.

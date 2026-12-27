@@ -4,7 +4,7 @@ const Module = require("node:module");
 const path = require("node:path");
 const test = require("node:test");
 const ts = require("typescript");
-const postgres = require("postgres");
+const postgres = require("postgres").default;
 
 const filename = path.join(__dirname, "..", "db", "connection.ts");
 const loaded = new Module(filename);
