@@ -170,7 +170,7 @@ PER 상세는 글꼴이 로드된 뒤 위쪽 두 라벨과 아래쪽 두 숫자�
 
 다른 PC에서 데일리를 이어갈 때 같은 커밋의 CRLF와 LF는 같은 소스로 본다. 재사용한 HTML이 차트를 늦게 불러올 수 있도록 이전 런타임이 쓰는 파일도 보존한다. 여러 번 갱신한 뒤 기존 화면의 차트가 열리고 쓰지 않는 파일은 정리되는지 확인한다. **기준** [다른 PC에서 데일리 실행](static-export.md#다른-pc에서-데일리-실행) · **근거** [소스 지문](../tests/static-hosted-build.test.cjs) · [러너 전환과 지연 로딩](../tests/static-portable-r2.test.cjs)
 
-같은 코드와 동결 자료도 Next의 클라이언트 진입점에 담긴 절대 경로 때문에 JavaScript와 이를 참조하는 HTML이 달라졌다. Windows 경로는 JSON과 URL 인코딩을 거쳐 구분자가 `%5C%5C`로 남는다. 이 구분자까지 정규화해 모듈과 청크 ID를 계산한다. 검수할 때는 컴파일 디렉터리를 바꿔 활성 키의 해시와 헤더를 비교한다. **기준** [일별 갱신·복구 검증](rules/verification.md#변경별-최소-확인) · **근거** [릴리스의 Webpack 설정](../next.config.ts) · [러너별 경로 회귀](../tests/static-build-tools.test.cjs)
+컴파일 경로 또는 가져오는 SVG의 줄바꿈이 달라지면 JS와 이를 참조하는 HTML이 바뀔 수 있다. Turbopack의 루트를 의존성이 들어 있는 컴파일 폴더로 지정하고 이 폴더의 텍스트 자산만 LF로 맞춘다. 런타임 이름이 같아도 페이지 스크립트가 달라질 수 있으므로 재사용 HTML이 참조한 이전 스크립트의 지연 로딩 파일을 함께 보존한다. **기준** [다른 PC에서 데일리 실행](static-export.md#다른-pc에서-데일리-실행) · **근거** [빌드 설정 검사](../tests/static-build-tools.test.cjs) · [이전 차트 보존 회귀](../tests/static-portable-r2.test.cjs)
 
 ## L22 — Windows TLS 설정 전 OpenSSL 확인
 
@@ -203,3 +203,11 @@ Recharts의 키보드 이벤트와 Radix UI의 검색창·툴팁이 실패하면
 ## L29 — PostgreSQL 통합 검사와 정적 입력 대조
 
 검사 자료에서 재사용된 코드는 하나의 종목 ID에 날짜별 이름을 연결한다. 정적 입력의 공개 헤더는 추출과 대조에서 같은 `publicationHeads`를 사용하고 인접 순위의 로고 값도 서버 조회와 맞춘다. **기준** [종목 식별과 공개 결과](rules/data-temporal.md#보존할-저장조회-계약) · **근거** [임시 PostgreSQL 18.7 검증](next-upgrade-2026-12-27.md#postgresjs-440과-postgresql-187-검증)
+
+## L30 — Windows 전체 빌드에서 Next.js 종료 후 후보 조립 지연
+
+같은 HTML도 첫 읽기와 즉시 재조회에 걸리는 시간이 크게 달랐다. 조립과 게시 계획에서 최대 4개씩 읽는다. 같은 빌드 홈과 동결 입력으로 비교하고 추가 전수 검사의 실행 구간을 분리한다. **기준** [Windows 러너](windows-full-runner.md#이-pc의-설치-상태) · **근거** [후보 조립 시간 분석](static-bundler-review-2026-12-27.md#후보-조립-시간이-늘어난-원인) · [전 종목 재빌드](static-bundler-review-2026-12-27.md#기존-windows-러너에서-전-종목-재빌드)
+
+## L31 — Windows 빌드 홈의 pnpm 저장소
+
+기존 컴파일 작업 폴더에서 오프라인 의존성 복사가 실패하면 그 폴더의 `node_modules/.modules.yaml`에 기록된 `storeDir`과 러너의 `npm_config_store_dir`이 같은 저장소를 가리키는지 확인한다. **기준** [Windows 러너](windows-full-runner.md#이-pc의-설치-상태) · **근거** [전체 빌드 재실행](r2-capacity-2026-12-28.md#gzip-적용-후-전-종목-검증)

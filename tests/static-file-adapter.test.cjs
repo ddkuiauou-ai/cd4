@@ -49,6 +49,25 @@ test('reuse accepts adjusted snapshots and rejects nominal archives and legacy C
   assert.throws(check, /price columns/);
   write(directory, 'assets/past.json', { columns });
   assert.doesNotThrow(check);
+  const priceTable = { schemaVersion: 1, columns, rows: [] };
+  const combined = { schemaVersion: 1, tables: { prices: priceTable } };
+  write(directory, 'assets/price.json', combined);
+  assert.throws(check, /price columns/);
+  const withSelector = currentTable => write(directory, 'data/security/common.json', {
+    assets: { yearly: { prices: { archive: '/past.json', current: '/price.json', currentTable } } },
+  });
+  withSelector('per');
+  assert.throws(check, /price selector/);
+  withSelector('prices');
+  for (const malformed of [{ ...combined, schemaVersion: 2 }, { schemaVersion: 1, tables: {} },
+    { schemaVersion: 1, tables: { prices: { ...priceTable, schemaVersion: 2 } } }]) {
+    write(directory, 'assets/price.json', malformed);
+    assert.throws(check, /price table/);
+  }
+  write(directory, 'assets/price.json', { schemaVersion: 1, tables: { prices: { ...priceTable, columns: ['date', 'close'] } } });
+  assert.throws(check, /price columns/);
+  write(directory, 'assets/price.json', combined);
+  assert.doesNotThrow(check);
   fs.writeFileSync(csv, '\uFEFF범위,지표,단위,표시 참고 기준일,순위 기준일,파일 산출 시각');
   assert.throws(check, /CSV 형식/);
 });

@@ -6,8 +6,14 @@ const { linkPrivateInput } = require('./static-tools.cjs');
 
 const INDEX = 'history-packs.json';
 const SOURCES = 'history-sources.json';
+const PRICE_COLUMNS = ['date', 'open', 'high', 'low', 'close', 'volume', 'fvolume', 'transaction', 'rate', 'officialClose', 'shares'];
+const CAP_COLUMNS = ['date', 'marketcap', 'shares'];
 const PAIRS = [['per', 'eps'], ['pbr', 'bps'], ['div', 'dps']];
 const pairKey = (first, second) => [first, second].sort().join('|');
+
+function table(rows, columns, paired = false) {
+  return { schemaVersion: 1, columns, rows: rows.map(row => columns.map(key => paired && key.endsWith('Present') ? true : row[key] ?? null)) };
+}
 
 function readJson(file) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); }
@@ -38,17 +44,18 @@ function combinePair(left, first, right, second) {
     rows: [...dates.values()] };
 }
 
-function createHistoryPackIndex({ cutoff, companyCutoff, writer }) {
+function createHistoryPackIndex({ cutoff, companyCutoff, writer, inheritAsset }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(cutoff)) throw new Error('Published day required for yearly history');
   const currentStart = cutoff.slice(0, 4) + '-01-01';
   const entries = Object.create(null);
+  const cutoffFor = columns => columns.includes('totalMarketcap') ? companyCutoff ?? cutoff : cutoff;
 
-  function add(key, table, { original = key, pair, previousArchive, through } = {}) {
+  function add(key, table, { original = key, pair, previousArchive, through, collectCurrent } = {}) {
     if (Object.hasOwn(entries, key)) return entries[key];
     if (table?.schemaVersion !== 1 || !Array.isArray(table.columns) || !Array.isArray(table.rows)) return;
     const dateColumn = table.columns.indexOf('date');
     if (dateColumn < 0) return;
-    const limit = through ?? (table.columns.includes('totalMarketcap') ? companyCutoff ?? cutoff : cutoff);
+    const limit = through ?? cutoffFor(table.columns);
     const splitDay = limit.slice(0, 4) + '-01-01';
     const sorted = table.rows.every((row, index) => index === 0 || table.rows[index - 1][dateColumn] <= row[dateColumn])
       ? table.rows : [...table.rows].sort((left, right) => left[dateColumn].localeCompare(right[dateColumn]));
@@ -65,10 +72,14 @@ function createHistoryPackIndex({ cutoff, companyCutoff, writer }) {
         : writer.write({ schemaVersion: 1, columns: table.columns, rows });
     const bounds = rows => rows.length ? [rows[0][dateColumn], rows.at(-1)[dateColumn]] : undefined;
     const result = {
-      currentStart: splitDay, archive: previousArchive?.archive ?? writePart(archiveRows), current: writePart(currentRows), pair, cutoff: limit,
+      currentStart: splitDay, archive: previousArchive?.archive ?? writePart(archiveRows),
+      current: collectCurrent ? undefined : writePart(currentRows), pair, cutoff: limit,
       archiveDates: previousArchive?.archiveDates ?? bounds(archiveRows), currentDates: bounds(currentRows),
       latestDate: currentRows.at(-1)?.[dateColumn] ?? previousArchive?.archiveDates?.[1] ?? archiveRows.at(-1)?.[dateColumn],
     };
+    if (collectCurrent && currentRows.length) {
+      collectCurrent(result, { schemaVersion: 1, columns: table.columns, rows: currentRows });
+    }
     const close = table.columns.indexOf('close');
     const candles = ['open', 'high', 'low', 'close'].map(column => table.columns.indexOf(column));
     if (close >= 0 && candles.every(column => column >= 0)) {
@@ -80,11 +91,63 @@ function createHistoryPackIndex({ cutoff, companyCutoff, writer }) {
     return result;
   }
 
+  function nextPack(key, rows, columns, prior, { pair, through, collectCurrent } = {}) {
+    // A newly ended security leaves the shared current file once. Later days
+    // inherit its standalone parts, just as an independent full build would.
+    if (through && prior?.cutoff === through && !prior.currentTable) {
+      inheritAsset(prior.archive);
+      inheritAsset(prior.current);
+      return prior;
+    }
+    const splitYear = (through ?? cutoffFor(columns)).slice(0, 4);
+    const splitDay = splitYear + '-01-01';
+    const reuse = prior && (prior.currentStart === splitDay
+      || !prior.current && (!prior.archive || prior.archiveDates?.[1] < splitDay))
+      ? prior : undefined;
+    if (reuse) inheritAsset(reuse.archive);
+    return add(key, table(reuse ? rows.filter(row => row.date.startsWith(splitYear)) : rows, columns, Boolean(pair)),
+      { original: null, pair, previousArchive: reuse, through, collectCurrent });
+  }
+
+  function addCompany(id, rows, columns, prior) {
+    return nextPack(id + '/company', rows, columns, prior);
+  }
+
+  function addSecurity(id, { prices, marketcaps, metrics }, { prior, through } = {}) {
+    // Scope collection by security. Two securities may share a metric's bytes
+    // while their prices differ, so an individual table URL cannot identify it.
+    const tables = {}, references = [];
+    function series(field, rows, columns, previous, pair) {
+      const collectCurrent = through ? undefined : (pack, data) => {
+        tables[field] = data;
+        pack.currentTable = field;
+        references.push(pack);
+      };
+      return nextPack(id + '/' + field, rows, columns, previous, { pair, through, collectCurrent });
+    }
+    const yearly = {
+      prices: series('prices', prices, PRICE_COLUMNS, prior?.prices),
+      marketcap: series('marketcap', marketcaps, CAP_COLUMNS, prior?.marketcap),
+      metrics: {},
+    };
+    for (const [first, second] of PAIRS) {
+      const columns = ['date', first, first + 'State', first + 'Present', second, second + 'State', second + 'Present'];
+      const pack = series(first, metrics, columns, prior?.metrics?.[first], [first, second]);
+      yearly.metrics[first] = pack;
+      yearly.metrics[second] = pack;
+    }
+    if (references.length) {
+      const current = writer.write({ schemaVersion: 1, tables });
+      for (const pack of references) pack.current = current;
+    }
+    return yearly;
+  }
+
   function addPair(firstUrl, first, secondUrl, second, read) {
     const key = pairKey(firstUrl, secondUrl);
     return entries[key] ?? add(key, combinePair(read(firstUrl), first, read(secondUrl), second), { pair: [first, second] });
   }
-  return { add, addPair, entries, currentStart };
+  return { add, addPair, addSecurity, addCompany, entries, currentStart };
 }
 
 /** Older inputs have no lightweight history source index. Read only the assets object in each private record. */
@@ -176,4 +239,4 @@ function augmentDetailHistoryPacks({ input, output, previous }) {
   return output;
 }
 
-module.exports = { INDEX, SOURCES, PAIRS, pairKey, augmentDetailHistoryPacks, createHistoryPackIndex };
+module.exports = { INDEX, SOURCES, PRICE_COLUMNS, CAP_COLUMNS, PAIRS, pairKey, table, augmentDetailHistoryPacks, createHistoryPackIndex };

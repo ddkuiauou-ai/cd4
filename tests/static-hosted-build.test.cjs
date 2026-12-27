@@ -50,7 +50,43 @@ test('release fingerprints tolerate Git checkout line endings but still detect c
   assert.notEqual(sourceFingerprint(linux), full);
 });
 
-test('hosted planning builds the full inventory from changed bytes and verified baseline metadata', t => {
+test('assembly and planning read at most four HTML files at once and preserve hashes and references', async t => {
+  const input = scratch(t), output = path.join(input, 'out');
+  const pages = Array.from({ length: 9 }, (_, i) => i ? `/per/${i + 1}/` : '/');
+  const manifest = { assets: [], routes: pages.map(path => ({ path })) };
+  for (const name of ['company-marketcap', 'security-marketcap', 'security-per', 'security-pbr', 'security-eps',
+    'security-bps', 'security-div', 'security-dps']) {
+    write(input, `rankings/${name}.json`, JSON.stringify({ metric: name.split('-')[1], scopes: {} }));
+  }
+  write(output, 'robots.txt', `Sitemap: ${siteOrigin}/sitemap.xml`);
+  write(output, 'sitemap.xml', `<urlset>${pages.map(page => `<url><loc>${siteOrigin}${page}</loc></url>`).join('')}</urlset>`);
+  const expected = pages.map((page, i) => {
+    const key = page.slice(1) + 'index.html', chunk = `_next/static/chunks/chart-${i}.js`;
+    const html = `<script src="/${chunk}"></script>순위 ${i + 1}`;
+    write(output, key, html);
+    write(output, chunk, 'chart');
+    return { key, chunk, html };
+  });
+  const readFile = fs.promises.readFile;
+  let active = 0, peak = 0;
+  t.mock.method(fs.promises, 'readFile', async (file, ...args) => {
+    if (!file.endsWith('.html')) return readFile(file, ...args);
+    peak = Math.max(peak, ++active);
+    try { return await readFile(file, ...args); }
+    finally { active--; }
+  });
+  await assembleCandidate({ output, input, manifest, changed: pages });
+  assert.equal(peak, 4);
+  peak = 0;
+  const plan = await planRelease({ candidate: output, previous: null });
+  assert.equal(peak, 4);
+  for (const { key, chunk, html } of expected) {
+    assert.equal(plan.inventory.objects.find(item => item.key === key).sha256, hash(html));
+    assert.deepEqual(plan.documents[key], [chunk]);
+  }
+});
+
+test('hosted planning builds the full inventory from changed bytes and verified baseline metadata', async t => {
   const root = scratch(t), store = path.join(root, 'store'), first = path.join(root, 'first'), full = path.join(root, 'full'),
     hosted = path.join(root, 'hosted'), input = path.join(root, 'input');
   const history = table('{"old":"9007199254740993"}'), ranking = table('{"revision":"43"}');
@@ -69,9 +105,9 @@ test('hosted planning builds the full inventory from changed bytes and verified 
   write(first, history.path, '{"old":"9007199254740993"}');
   write(first, firstCsv, `\uFEFF기준일,종목코드\n${firstDay},005930`);
   write(first, rankingKey, firstRanking);
-  publishRelease({ candidate: first, root: store });
+  await publishRelease({ candidate: first, root: store });
   const previous = readRelease(store);
-  const documents = planRelease({ candidate: first, previous }).documents;
+  const { documents } = await planRelease({ candidate: first, previous });
 
   const manifest = { assets: [history, ranking], requiredFiles: [rankingKey, secondCsv, 'sitemap.xml'],
     routes: [{ path: '/' }, { path: '/security/KOSPI.005930/marketcap/' }] };
@@ -95,32 +131,32 @@ test('hosted planning builds the full inventory from changed bytes and verified 
   write(full, history.path, '{"old":"9007199254740993"}');
   write(full, ranking.path, '{"revision":"43"}');
   write(hosted, 'robots.txt', 'Sitemap: https://wrong.example/sitemap.xml');
-  assert.throws(() => assembleCandidate({ output: hosted, input, manifest, changed: ['/'], previous, previousDocuments: documents }),
+  await assert.rejects(assembleCandidate({ output: hosted, input, manifest, changed: ['/'], previous, previousDocuments: documents }),
     /robots.txt/);
   write(hosted, 'robots.txt', `Sitemap: ${siteOrigin}/sitemap.xml`);
-  const { retained } = assembleCandidate({ output: hosted, input, manifest, changed: ['/'], previous, previousDocuments: documents });
+  const { retained } = await assembleCandidate({ output: hosted, input, manifest, changed: ['/'], previous, previousDocuments: documents });
   assert.ok(retained.has(history.path));
   assert.ok(retained.has(detail));
   assert.ok(!fs.existsSync(path.join(hosted, history.path)));
   assert.ok(!fs.existsSync(path.join(hosted, detail)));
-  const plan = planRelease({ candidate: hosted, previous, retained });
-  const exact = planRelease({ candidate: full, previous });
+  const plan = await planRelease({ candidate: hosted, previous, retained });
+  const exact = await planRelease({ candidate: full, previous });
   assert.deepEqual(plan.inventory, exact.inventory);
   assert.deepEqual(plan.operations, exact.operations);
   assert.ok(plan.inventory.objects.some(record => record.key === firstCsv));
   assert.deepEqual(plan.operations.map(operation => operation.key),
     [ranking.path, secondCsv, rankingKey, 'index.html', 'sitemap.xml', 'stale/index.html']);
   write(full, oldChunk, 'different bytes under the same immutable URL');
-  assert.throws(() => planRelease({ candidate: full, previous }), { code: 'IMMUTABLE_OBJECT_COLLISION', key: oldChunk });
+  await assert.rejects(planRelease({ candidate: full, previous }), { code: 'IMMUTABLE_OBJECT_COLLISION', key: oldChunk });
   assert.equal(plan.operations.find(operation => operation.key === secondCsv).headers['x-market-row-count'], '1');
   assert.equal(plan.operations.find(operation => operation.key === rankingKey).headers['content-disposition'], 'attachment');
-  assert.throws(() => assembleCandidate({ output: hosted, input, manifest, changed: ['/'], previous, previousDocuments: {} }),
+  await assert.rejects(assembleCandidate({ output: hosted, input, manifest, changed: ['/'], previous, previousDocuments: {} }),
     /Missing checkpoint document/);
   const rollover = path.join(root, 'rollover'), compressedHtml = new Map();
   mergeHostedExport({ exported: hosted, output: rollover, compressedHtml, compressedDirectory: path.join(root, 'compressed-html') });
-  const assembled = assembleCandidate({ output: rollover, input, manifest, changed: ['/'], previous,
+  const assembled = await assembleCandidate({ output: rollover, input, manifest, changed: ['/'], previous,
     previousDocuments: documents, compressedHtml });
-  const compactPlan = planRelease({ candidate: rollover, previous, retained: assembled.retained, compressedHtml });
+  const compactPlan = await planRelease({ candidate: rollover, previous, retained: assembled.retained, compressedHtml });
   assert.deepEqual(compactPlan.inventory, exact.inventory);
   assert.deepEqual(compactPlan.operations, exact.operations);
 });
@@ -176,7 +212,7 @@ test('Windows retries a transient lock while moving the Next export', async t =>
   assert.equal(fs.readFileSync(path.join(destination, 'index.html'), 'utf8'), 'Full output');
 });
 
-test('year rollover compresses candidate HTML while preserving its public body, dependencies and headers', t => {
+test('year rollover compresses candidate HTML while preserving its public body, dependencies and headers', async t => {
   const root = scratch(t), full = path.join(root, 'full'), exported = path.join(root, 'batch'),
     output = path.join(root, 'out'), compressedDirectory = path.join(root, 'compressed-html');
   const chunk = '_next/static/chunks/release.js';
@@ -192,11 +228,11 @@ test('year rollover compresses candidate HTML while preserving its public body, 
   assert.deepEqual(entry.dependencies, [chunk]);
   assert.ok(fs.statSync(entry.file).size < entry.bytes);
   assert.equal(gunzipSync(fs.readFileSync(entry.file)).toString('utf8'), html);
-  const compact = planRelease({ candidate: output, previous: null, compressedHtml });
-  const exact = planRelease({ candidate: full, previous: null });
+  const compact = await planRelease({ candidate: output, previous: null, compressedHtml });
+  const exact = await planRelease({ candidate: full, previous: null });
   assert.deepEqual(compact.inventory, exact.inventory);
   assert.deepEqual(compact.operations, exact.operations);
   assert.deepEqual(compact.documents, exact.documents);
   write(output, 'index.html', html);
-  assert.throws(() => planRelease({ candidate: output, previous: null, compressedHtml }), /Invalid compressed candidate document/);
+  await assert.rejects(planRelease({ candidate: output, previous: null, compressedHtml }), /Invalid compressed candidate document/);
 });

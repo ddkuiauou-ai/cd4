@@ -258,8 +258,8 @@ async function compareCatalog(sql, snapshot) {
 test("PostgreSQL 18 installs row constraints and exercises the writer contract in an isolated local cluster", { timeout: 180_000 }, async (t) => {
   assert.notEqual(process.platform, "win32", "the isolated integration test requires Unix sockets");
   assert.match(process.versions.node, /^22\./, "run the integration test with the supported Node 22 runtime");
-  const [, nodeMinor, nodePatch] = process.versions.node.split(".").map(Number);
-  assert.ok(nodeMinor > 23 || (nodeMinor === 23 && nodePatch >= 3), "Node 22.23.3 or newer is required");
+  const [, nodeMinor] = process.versions.node.split(".").map(Number);
+  assert.ok(nodeMinor >= 24, "Node 22.24.0 or newer is required");
   const tools = findPostgresTools();
   assert.ok(tools, "PostgreSQL 18 initdb/pg_ctl are required; set CD_TEST_PG_BIN to their directory (the test never silently skips)");
   assert.ok(typeof process.getuid !== "function" || process.getuid() !== 0, "run initdb as a regular local user");

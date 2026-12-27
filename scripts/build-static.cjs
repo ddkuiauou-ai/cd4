@@ -2,7 +2,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { spawn, spawnSync } = require('node:child_process');
 const { ROOT, STAGE, OUT, WORKSPACE, MARKER, readJson, readManifest, writeJson, freeBytes, diskPreflight, sourceFingerprint, runtimeInfo,
-  linkPrivateInput } = require('./static-tools.cjs');
+  filesBelow, linkPrivateInput } = require('./static-tools.cjs');
 const { finalize } = require('./finalize-static.cjs');
 const { verifyStatic } = require('./verify-static.cjs');
 
@@ -117,6 +117,17 @@ function syncWorkspace({ projectRoot = ROOT, workspace = WORKSPACE, mirrorDepend
   const result = spawnSync('rsync', [...rsyncFlags, '--checksum', '--delete', '--filter=H /public/company-logos/', ...exclusions.map(name => `--exclude=/${name}`),
     rsyncPath(projectRoot), rsyncPath(workspace)], { encoding: 'utf8' });
   if (result.status !== 0) throw new Error(`Could not copy the static build workspace: ${result.stderr || result.error?.message || result.status}`);
+  // Turbopack hashes imported SVG bytes, and Next copies public files verbatim.
+  // Match the source fingerprint's LF convention in the compiler copy only.
+  for (const dir of ['app', 'components', 'public']) {
+    const root = path.join(workspace, dir);
+    for (const key of filesBelow(root)) {
+      if (!/\.(?:svg|xml|txt|html|webmanifest)$/.test(key)) continue;
+      const file = path.join(root, key);
+      const text = fs.readFileSync(file, 'utf8');
+      if (text.includes('\r\n')) fs.writeFileSync(file, text.replaceAll('\r\n', '\n'));
+    }
+  }
   const dependencyLink = path.join(workspace, 'node_modules');
   const dependencies = fs.realpathSync(path.join(projectRoot, 'node_modules'));
   const existing = fs.lstatSync(dependencyLink, { throwIfNoEntry: false });
@@ -124,8 +135,7 @@ function syncWorkspace({ projectRoot = ROOT, workspace = WORKSPACE, mirrorDepend
     throw new Error('Static workspace has an unexpected node_modules path');
   }
   if (mirrorDependencies) {
-    // Relative pnpm paths keep Webpack module IDs independent of the checkout
-    // and release directory's relationship. Link regular files when possible.
+    // Keep all dependencies inside the Turbopack root on every release runner.
     if (existing?.isSymbolicLink()) fs.unlinkSync(dependencyLink);
     else if (existing && !existing.isDirectory()) throw new Error('Static workspace has an unexpected node_modules path');
     fs.mkdirSync(dependencyLink, { recursive: true });

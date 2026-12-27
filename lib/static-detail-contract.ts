@@ -26,6 +26,8 @@ export interface StaticDetailAssets {
 export type YearlyHistory = {
   archive?: string;
   current?: string;
+  /** Only the current security file contains multiple tables. */
+  currentTable?: 'prices' | 'marketcap' | 'per' | 'pbr' | 'div';
   currentStart?: string;
   archiveDates?: [string, string];
   currentDates?: [string, string];

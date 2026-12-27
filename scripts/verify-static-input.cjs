@@ -27,11 +27,19 @@ function assertReusableStaticInput(directory, manifest) {
     const id = manifest.securityAliases[code] ?? code;
     const { assets } = read(`data/security/${id}.json`);
     const prices = assets.yearly?.prices;
+    if (prices?.currentTable !== undefined && (!prices.current || prices.currentTable !== 'prices')) {
+      throw new Error('Invalid current price selector');
+    }
     const files = [assets.prices, prices?.archive, prices?.current].filter(Boolean);
     if (!files.length) continue;
     for (const file of files) {
-      const { columns } = read(path.join('assets', file));
-      if (!['close', 'officialClose', 'shares'].every(column => columns.includes(column))) {
+      const data = read(path.join('assets', file));
+      const bundled = file === prices?.current && prices.currentTable === 'prices';
+      const table = bundled ? data?.tables?.prices : data;
+      if (bundled && (data?.schemaVersion !== 1 || table?.schemaVersion !== 1 || !Array.isArray(table.rows))) {
+        throw new Error('Invalid current price table');
+      }
+      if (!Array.isArray(table?.columns) || !['close', 'officialClose', 'shares'].every(column => table.columns.includes(column))) {
         throw new Error('Incompatible adjusted price columns');
       }
     }

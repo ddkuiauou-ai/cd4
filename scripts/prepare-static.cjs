@@ -3,7 +3,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { gzipSync } = require('node:zlib');
 const { createStaticAliases } = require('./static-aliases.cjs');
-const { createHistoryPackIndex, PAIRS } = require('./prepare-static-detail-history-packs.cjs');
+const { createHistoryPackIndex, table, PRICE_COLUMNS, CAP_COLUMNS } = require('./prepare-static-detail-history-packs.cjs');
 const { createStaticAssetWriter } = require('./static-asset-writer.cjs');
 process.env.STATIC_PREPARING = '1';
 process.env.NODE_ENV = 'production';
@@ -72,9 +72,6 @@ const assetWriter = createStaticAssetWriter(path.join(work, 'assets'),
 const assets = assetWriter.assets;
 // Entity labels describe call sites only; identical payload bytes always share one URL.
 const asset = (_label, value, extension = 'json') => assetWriter.write(value, extension);
-function table(rows, columns, paired = false) {
-  return { schemaVersion: 1, columns, rows: rows.map(row => columns.map(key => paired && key.endsWith('Present') ? true : row[key] ?? null)) };
-}
 const listedOrder = (a, b) => Number(b.delistingDate == null) - Number(a.delistingDate == null)
   || a.exchange.localeCompare(b.exchange) || a.ticker.localeCompare(b.ticker) || a.securityId.localeCompare(b.securityId);
 const readSecurity = id => JSON.parse(readPrivateJsonText(path.join(work, `data/security/${id}.json`)));
@@ -250,9 +247,8 @@ async function extract(tx, started, generatedAt) {
   const batchStarted = performance.now();
   const publicationDay = businessDate(secPub?.asOf);
   const year = publicationDay?.slice(0, 4);
-  const companyYear = businessDate((coPub ?? secPub)?.asOf)?.slice(0, 4);
   const packs = indexed && year ? createHistoryPackIndex({ cutoff: publicationDay,
-    companyCutoff: businessDate(coPub?.asOf), writer: assetWriter }) : null;
+    companyCutoff: businessDate(coPub?.asOf), writer: assetWriter, inheritAsset }) : null;
   const priorAssets = new Map((oldManifest?.assets ?? []).map(entry => ['/' + entry.path, entry]));
   const inheritedAssets = new Map();
   function inheritAsset(url) {
@@ -268,20 +264,6 @@ async function extract(tx, started, generatedAt) {
       if (error.code === 'EXDEV') fs.copyFileSync(path.join(previous, 'assets', entry.path), target, fs.constants.COPYFILE_EXCL);
       else if (error.code !== 'EEXIST') throw error;
     }
-  }
-  function nextPack(key, rows, columns, prior, { pair, through, splitYear = through?.slice(0, 4) ?? year } = {}) {
-    if (dayPlan && through && prior?.cutoff === through) {
-      inheritAsset(prior.archive);
-      inheritAsset(prior.current);
-      return prior;
-    }
-    const splitDay = splitYear + '-01-01';
-    const reuse = dayPlan && prior && (prior.currentStart === splitDay
-      || !prior.current && (!prior.archive || prior.archiveDates?.[1] < splitDay))
-      ? prior : undefined;
-    if (reuse) inheritAsset(reuse.archive);
-    return packs.add(key, table(reuse ? rows.filter(row => row.date.startsWith(splitYear)) : rows, columns, Boolean(pair)),
-      { original: null, pair, previousArchive: reuse, through });
   }
   function persistHistory(id, archive, companyCaps, priorParts) {
     const prefix = 'data/security-history/' + digest(id).slice(0, 32);
@@ -382,26 +364,17 @@ async function extract(tx, started, generatedAt) {
 
       const oldYearly = oldFiles.get(id)?.assets.yearly;
       const detailPrices = adjustedDetailPrices(archive.prices, archive.marketcaps);
-      const priceColumns = ['date','open','high','low','close','volume','fvolume','transaction','rate','officialClose','shares'];
-      const capColumns = ['date','marketcap','shares'];
       const through = packs && !listed.has(id) ? archivedSecurityThrough(security, publicationDay,
         Object.values(archive).map(rows => rows.at(-1)?.date)) : undefined;
       if (through) privateDigests.archivedSecurities.push(id);
       let refs;
       if (packs) {
-        const paired = {};
-        for (const [first, second] of PAIRS) {
-          const columns = ['date', first, first + 'State', first + 'Present', second, second + 'State', second + 'Present'];
-          const pack = nextPack(id + '/' + first, archive.metrics, columns, oldYearly?.metrics?.[first], { pair: [first, second], through });
-          paired[first] = pack; paired[second] = pack;
-        }
-        refs = { yearly: { prices: nextPack(id + '/price', detailPrices, priceColumns, oldYearly?.prices, { through }),
-          marketcap: nextPack(id + '/marketcap', archive.marketcaps, capColumns, oldYearly?.marketcap, { through }), metrics: paired },
-          historyCutoff: through };
+        refs = { yearly: packs.addSecurity(id, { prices: detailPrices, marketcaps: archive.marketcaps, metrics: archive.metrics },
+          { prior: oldYearly, through }), historyCutoff: through };
       } else {
         refs = {
-          prices: asset(`security/${id}/prices`, table(detailPrices, priceColumns)),
-          marketcap: asset(`security/${id}/marketcap`, table(archive.marketcaps, capColumns)), metrics: {},
+          prices: asset(`security/${id}/prices`, table(detailPrices, PRICE_COLUMNS)),
+          marketcap: asset(`security/${id}/marketcap`, table(archive.marketcaps, CAP_COLUMNS)), metrics: {},
         };
         for (const metric of metrics.filter(metric => metric !== 'marketcap')) refs.metrics[metric] = asset(`security/${id}/${metric}`,
           table(archive.metrics, ['date', metric, `${metric}State`]));
@@ -500,8 +473,8 @@ async function extract(tx, started, generatedAt) {
     if (packs) {
       const refreshCompany = active.some(member => historyRefresh.has(member.securityId));
       const priorCompanyIndex = dayPlan && oldManifest.separatedCompanyAssets && !refreshCompany ? priorCompanyAssets[id] : undefined;
-      refs = { yearly: { companyHistory: active.length || registeredHistory.length ? nextPack(id + '/company', registeredHistory,
-        companyColumns, priorCompanyIndex?.yearly?.companyHistory, { splitYear: companyYear }) : {},
+      refs = { yearly: { companyHistory: active.length || registeredHistory.length ? packs.addCompany(id, registeredHistory,
+        companyColumns, priorCompanyIndex?.yearly?.companyHistory) : {},
         prices: representativeAssets?.yearly?.prices } };
       if (active.length > 1) refs.memberDividends = Object.fromEntries(active.map(({securityId}) => {
         const { period, assets } = sources.get(securityId);

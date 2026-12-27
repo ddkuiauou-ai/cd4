@@ -37,8 +37,8 @@ test('a killed publisher leaves the last release active and reuses already store
   generate(first, { 'index.html': 'first', 'obsolete/index.html': 'obsolete',
     'downloads/market/2026-10-08.csv': '\uFEFF기준일,종목코드\n2026-10-08,005930' });
   generate(second, { 'index.html': 'second', 'added/index.html': 'new' });
-  const initial = publishRelease({ root: store, candidate: first });
-  const target = publishRelease({ root: store, candidate: second, dryRun: true });
+  const initial = await publishRelease({ root: store, candidate: first });
+  const target = await publishRelease({ root: store, candidate: second, dryRun: true });
   assert.deepEqual(target.changedKeys, ['added/index.html', 'index.html']);
   assert.deepEqual(target.deletedKeys, ['obsolete/index.html']);
   assert.equal(target.pointerWrites, 0);
@@ -49,7 +49,7 @@ test('a killed publisher leaves the last release active and reuses already store
     publishRelease({ root: process.argv[2], candidate: process.argv[3], beforeCommit() {
       process.stdout.write('stored');
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0);
-    } });
+    } }).catch(error => { console.error(error); process.exitCode = 1; });
   `;
   const child = spawn(process.execPath, ['-e', script, require.resolve('../scripts/static-release-store.cjs'), store, second],
     { stdio: ['ignore', 'pipe', 'inherit'] });
@@ -60,26 +60,26 @@ test('a killed publisher leaves the last release active and reuses already store
   await once(child, 'exit');
   assert.equal(readRelease(store).releaseId, initial.releaseId);
 
-  const repeated = publishRelease({ root: store, candidate: second });
+  const repeated = await publishRelease({ root: store, candidate: second });
   assert.equal(repeated.releaseId, target.releaseId);
   assert.equal(repeated.pointerWrites, 1);
   assert.equal(repeated.objectWrites, 0);
-  assert.throws(() => publishRelease({ root: store, candidate: first, expectedPrevious: initial.releaseId }), /candidate build base/);
+  await assert.rejects(publishRelease({ root: store, candidate: first, expectedPrevious: initial.releaseId }), /candidate build base/);
   const building = acquireStoreLock(store, 'build');
   assert.throws(() => acquireStoreLock(store, 'build'), { code: 'RELEASE_LOCK_BUSY' });
   building();
   const committed = readRelease(store);
   assert.ok(committed.objects.has('downloads/market/2026-10-08.csv'));
   assert.ok(!committed.objects.has('obsolete/index.html'));
-  const noop = publishRelease({ root: store, candidate: second, expectedPrevious: initial.releaseId });
+  const noop = await publishRelease({ root: store, candidate: second, expectedPrevious: initial.releaseId });
   assert.deepEqual([noop.changedKeys, noop.deletedKeys, noop.objectWrites, noop.pointerWrites], [[], [], 0, 0]);
 
   const currentBlob = blob(store, committed.objects.get('index.html').sha256);
   fs.writeFileSync(currentBlob, 'broken');
-  assert.throws(() => publishRelease({ root: store, candidate: second }), /digest mismatch/);
+  await assert.rejects(publishRelease({ root: store, candidate: second }), /digest mismatch/);
   assert.equal(readRelease(store).releaseId, repeated.releaseId);
   generate(second, { 'manifest.json': '{}' });
-  assert.throws(() => publishRelease({ root: store, candidate: second }), /Unexpected public JSON/);
+  await assert.rejects(publishRelease({ root: store, candidate: second }), /Unexpected public JSON/);
 });
 
 test('object-only preview serves stable keys, typed assets and actual public text', async t => {
@@ -94,7 +94,7 @@ test('object-only preview serves stable keys, typed assets and actual public tex
     '_next/static/chunks/app.js': 'App()', [asset('{}')]: '{}',
     'downloads/market/2026-10-08.csv': '\uFEFF기준일,종목코드\n2026-10-08,005930',
   });
-  const result = publishRelease({ root: store, candidate });
+  const result = await publishRelease({ root: store, candidate });
   assert.equal(result.changedKeys.length, 8);
   server = createReleaseServer({ root: store, requestLog: log });
   server.listen(0, '127.0.0.1');
@@ -129,7 +129,7 @@ test('object-only preview serves stable keys, typed assets and actual public tex
   assert.equal(warn.mock.callCount(), 1);
 });
 
-test('ordered forward and rollback key replay keeps linked data available, with bounded retention', t => {
+test('ordered forward and rollback key replay keeps linked data available, with bounded retention', async t => {
   const dir = sandbox(t), root = path.join(dir, 'store'), first = path.join(dir, 'first'), second = path.join(dir, 'second'),
     third = path.join(dir, 'third'), fourth = path.join(dir, 'fourth');
   const historyFirst = asset('{"close":"1"}');
@@ -145,7 +145,7 @@ test('ordered forward and rollback key replay keeps linked data available, with 
   create(second, historySecond, '{"close":"2"}');
   create(third, historyThird, '{"close":"3"}');
   create(fourth, historyThird, '{"close":"3"}', { 'new/index.html': 'changed HTML' });
-  const initial = publishRelease({ root, candidate: first });
+  const initial = await publishRelease({ root, candidate: first });
   const replay = new Map();
   function run(operations) {
     for (const operation of operations) {
@@ -159,7 +159,7 @@ test('ordered forward and rollback key replay keeps linked data available, with 
     }
   }
   run(initial.operations);
-  const next = publishRelease({ root, candidate: second });
+  const next = await publishRelease({ root, candidate: second });
   assert.deepEqual(next.operations.map(op => op.key), [historySecond, 'index.html', 'sitemap.xml', 'retired/index.html']);
   run(next.operations);
   assert.ok(replay.has(historyFirst));
@@ -170,21 +170,21 @@ test('ordered forward and rollback key replay keeps linked data available, with 
   assert.ok(replay.has('retired/index.html'));
   assert.equal(replay.get('index.html'), readRelease(root).objects.get('index.html').sha256);
   assert.equal(rollback.pointerWrites, 1);
-  const reapply = publishRelease({ root, candidate: second });
+  const reapply = await publishRelease({ root, candidate: second });
   run(reapply.operations);
   assert.equal(reapply.releaseId, next.releaseId);
-  const onward = publishRelease({ root, candidate: third });
+  const onward = await publishRelease({ root, candidate: third });
   run(onward.operations);
   assert.ok(onward.deletedKeys.includes(historyFirst));
   assert.ok(fs.existsSync(blob(root, next.operations.find(op => op.key === historySecond).sha256)));
   assert.ok(readRelease(root).objects.has(listed));
-  const clean = publishRelease({ root, candidate: fourth });
+  const clean = await publishRelease({ root, candidate: fourth });
   run(clean.operations);
   assert.ok(clean.deletedKeys.includes(historySecond));
   assert.equal(fs.readdirSync(path.join(root, 'releases')).length, 2);
 });
 
-test('planned PUT counts include equal-byte aliases and cleanup preserves proven release dependencies', t => {
+test('planned PUT counts include equal-byte aliases and cleanup preserves proven release dependencies', async t => {
   const dir = sandbox(t), root = path.join(dir, 'store'), secondary = path.join(dir, 'other'), base = path.join(dir, 'runs');
   const runs = Object.fromEntries(['active', 'prior', 'orphan', 'pending', 'referenced', 'unmarked'].map(name => [
     name, path.join(base, 'release-' + name),
@@ -194,13 +194,13 @@ test('planned PUT counts include equal-byte aliases and cleanup preserves proven
   markReleaseRun(runs.pending, secondary, 'candidate', [path.join(runs.referenced, 'source')]);
   generate(path.join(runs.prior, 'out'), { 'index.html': 'same', 'alias-a/index.html': 'same', 'alias-b/index.html': 'same' });
   generate(path.join(runs.active, 'out'), { 'index.html': 'new' });
-  const first = publishRelease({ candidate: path.join(runs.prior, 'out'), root });
+  const first = await publishRelease({ candidate: path.join(runs.prior, 'out'), root });
   assert.equal(first.putKeys, 3);
   assert.equal(first.putBytes, 12);
   assert.equal(first.objectWrites, 1);
   assert.equal(first.bytesWritten, 4);
   writeReleaseBuildState(root, first.releaseId, { source: path.join(runs.prior, 'source') });
-  const second = publishRelease({ candidate: path.join(runs.active, 'out'), root });
+  const second = await publishRelease({ candidate: path.join(runs.active, 'out'), root });
   writeReleaseBuildState(root, second.releaseId, { candidateOut: path.join(runs.active, 'out') });
   assert.equal(second.deleteKeys, 2);
   const plan = cleanReleaseRuns({ store: root, dryRun: true, base });

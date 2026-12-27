@@ -123,6 +123,54 @@ test('PBR source membership and states survive missing BPS dependencies and para
   }finally{restore();}
 });
 
+test('current security tables share a single download without mixing price, paired metrics or past years', async () => {
+  const pack = currentTable => ({ current: '/stock', currentTable, currentStart: '2026-01-01' });
+  const pair = { ...pack('per'), archive: '/archive', pair: ['per', 'eps'] };
+  const yearly = { prices: pack('prices'), marketcap: pack('marketcap'), metrics: { per: pair, eps: pair } };
+  const files = {
+    '/archive': table(['date', 'per', 'perPresent'], [['2025-12-30', '15.000', true]]),
+    '/stock': { schemaVersion: 1, tables: {
+      prices: table(['date', 'close'], [['2026-01-02', '9007199254740993']]),
+      marketcap: table(['date', 'marketcap'], [['2026-01-02', '9007199254740993123456']]),
+      per: table(['date', 'per', 'perPresent', 'eps', 'epsPresent', 'epsState'], [
+        ['2026-01-02', '0', true, null, true, 'source_missing'],
+        ['2026-01-05', null, false, '-1.20', true, 'provided'],
+      ]),
+    } },
+  };
+  const requests = [];
+  const restore = replaceGlobals({ fetch: async url => {
+    requests.push(url);
+    return { ok: true, json: async () => files[url] };
+  } });
+  try {
+    const { loadStaticDetailData, loadYearlyHistory } = loader()('lib/static-data.ts');
+    const current = metric => loadStaticDetailData({ yearly }, metric, false, true, { start: '2026-01-01' });
+    const [per, eps, cap] = await Promise.all(['per', 'eps', 'marketcap'].map(current));
+    assert.deepEqual(requests, ['/stock']);
+    assert.deepEqual(per.sourceHistory.map(row => row.per), ['0']);
+    assert.deepEqual(eps.sourceHistory.map(row => [row.eps, row.epsState]), [[null, 'source_missing'], ['-1.20', 'provided']]);
+    assert.equal(cap.sourceHistory[0].marketcap, '9007199254740993123456');
+    assert.equal(per.prices[0].close, '9007199254740993');
+    assert.deepEqual((await loadYearlyHistory(pair, { end: '2025-12-31' })).map(row => row.per), ['15.000']);
+    const csv = await loadStaticDetailData({ yearly }, 'per');
+    assert.deepEqual(csv.sourceHistory.map(row => row.per), ['15.000', '0']);
+    assert.deepEqual(requests, ['/stock', '/archive']);
+  } finally { restore(); }
+});
+
+test('a missing or invalid table does not leave a failed current file cached', async () => {
+  const files = [{}, { prices: table(['date'], [[]]) }, { prices: table(['date'], [['2026-01-02']]) }];
+  const restore = replaceGlobals({ fetch: async () => ({ ok: true, json: async () => ({ schemaVersion: 1, tables: files.shift() }) }) });
+  try {
+    const { loadYearlyHistory } = loader()('lib/static-data.ts');
+    const read = () => loadYearlyHistory({ current: '/retry-stock', currentTable: 'prices' });
+    await assert.rejects(read(), /필요한 표/);
+    await assert.rejects(read(), /열 개수/);
+    assert.deepEqual(await read(), [{ date: '2026-01-02' }]);
+  } finally { restore(); }
+});
+
 test('PER period and CSV reuse the yearly metric files and load the independent price files on demand', async () => {
   const perHistory = {
     metric: { archive: '/per-before', current: '/per-current', currentStart: '2026-01-01' },

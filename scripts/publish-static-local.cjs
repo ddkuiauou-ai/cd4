@@ -5,7 +5,7 @@ const { STAGE, readJson, writeJson } = require('./static-tools.cjs');
 const { publishRelease, rollbackRelease, releaseBuildState, writeReleaseBuildState } = require('./static-release-store.cjs');
 const { RUNS, markReleaseRun } = require('./clean-static-release.cjs');
 
-try {
+async function main() {
   const { values } = parseArgs({ options: { candidate: { type: 'string' }, store: { type: 'string' },
     'dry-run': { type: 'boolean' }, rollback: { type: 'boolean' }, 'replace-base': { type: 'boolean' }, report: { type: 'string' } } });
   if (Boolean(values.candidate) === Boolean(values.rollback)) {
@@ -18,7 +18,7 @@ try {
     throw new Error('Sample candidate must be confined to an isolated .static-build/fixture-* store');
   }
   if (values['replace-base'] && candidateState?.mode !== 'full') throw new Error('--replace-base requires a staged full build');
-  const report = values.rollback ? rollbackRelease(options) : publishRelease({ ...options, candidate: values.candidate,
+  const report = values.rollback ? rollbackRelease(options) : await publishRelease({ ...options, candidate: values.candidate,
     expectedPrevious: values['replace-base'] ? undefined : candidateState?.baseReleaseId,
     beforeCommit(pending) {
       if (candidateState) writeReleaseBuildState(options.root, pending.releaseId, candidateState);
@@ -37,4 +37,6 @@ try {
     putKeys: report.putKeys, putBytes: report.putBytes, deleteKeys: report.deleteKeys,
     objectWrites: report.objectWrites, bytesWritten: report.bytesWritten, pointerWrites: report.pointerWrites,
   }));
-} catch (error) { console.error(error.message); process.exitCode = 1; }
+}
+
+main().catch(error => { console.error(error.message); process.exitCode = 1; });

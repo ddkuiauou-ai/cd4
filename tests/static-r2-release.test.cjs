@@ -5,6 +5,8 @@ const os = require('node:os');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { createServer } = require('node:http');
+const { gunzipSync } = require('node:zlib');
 const { siteOrigin } = require('../config/site-origin.cjs');
 const { releaseRunFixtures } = require('./helpers/release-run-fixtures.cjs');
 
@@ -35,11 +37,12 @@ function memoryR2() {
       values.set(key, { value: structuredClone(value), etag: newTag });
       return newTag;
     },
-    async putObject(bucket, object, file) {
+    async putObject(bucket, object, raw) {
       assert.equal(bucket, config.publicBucket);
       if (failKey === object.key) throw Error('simulated transport outage');
       puts.push(object.key);
-      publicKeys.set(object.key, { body: fs.readFileSync(file, 'utf8'), headers: object.headers });
+      publicKeys.set(object.key, { body: raw.toString('utf8'), headers: object.headers });
+      return raw.length;
     },
     async deleteKeys(bucket, keys) {
       assert.equal(bucket, config.publicBucket);
@@ -85,6 +88,7 @@ test('durable R2 full, delta, resumable batch and independent verify/promotion w
   const first = await run('full', candidate(day7, '7', calls));
   assert.equal(calls[0].input, undefined);
   assert.equal(first.putKeys, 3);
+  assert.equal(first.uploadedBytes, first.putBytes);
   assert.equal(first.deleteKeys, 0);
   assert.deepEqual(mock.deletes, []);
   assert.ok(mock.publicKeys.has('security/unrelated/per/index.html'));
@@ -105,6 +109,7 @@ test('durable R2 full, delta, resumable batch and independent verify/promotion w
   const daily = await run('resume', null);
   assert.deepEqual(mock.puts.slice(preResume), ['index.html']);
   assert.equal(daily.putKeys, 2);
+  assert.equal(daily.uploadedBytes, Buffer.byteLength('<p>8</p>'));
   assert.ok(mock.publicKeys.has(`downloads/market/${day7}.csv`));
   assert.equal(mock.publicKeys.get('index.html').body, '<p>8</p>');
 
@@ -126,6 +131,71 @@ test('durable R2 full, delta, resumable batch and independent verify/promotion w
   assert.equal(mock.publicKeys.get('index.html').body, '<p>corrected</p>');
   assert.ok(mock.publicKeys.has('keep.bin'));
   await assert.rejects(run('promote', null, { candidateId: stale.candidateId }), /base is stale/);
+});
+
+test('full and daily sign the stored gzip bytes and read back the original files and candidate IDs', async t => {
+  const objects = new Map();
+  // Use real fetch over loopback so GETs are decoded exactly as they are on the runner.
+  const server = createServer(async (req, res) => {
+    if (req.url.includes('?')) return res.end('<ListBucketResult></ListBucketResult>');
+    if (req.method === 'PUT') {
+      const chunks = [];
+      for await (const chunk of req) chunks.push(chunk);
+      const body = Buffer.concat(chunks);
+      const etag = '"' + createHash('sha256').update(body).digest('hex') + '"';
+      objects.set(req.url, { body, headers: req.headers, etag });
+      // Simulate a retried conditional write after registration succeeded.
+      if (req.url.includes('/candidates/')) res.statusCode = 412;
+      res.setHeader('etag', etag);
+      return res.end();
+    }
+    const stored = objects.get(req.url);
+    if (!stored) return res.writeHead(404).end('<Error><Code>NoSuchKey</Code></Error>');
+    res.setHeader('etag', stored.etag);
+    for (const key of ['content-type', 'content-encoding']) {
+      if (stored.headers[key]) res.setHeader(key, stored.headers[key]);
+    }
+    res.end(stored.body);
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const endpoint = new URL('http://127.0.0.1:' + server.address().port);
+  const client = createR2Client({ ...config, endpoint, accessKey: 'fake', secret: 'fake' });
+  const store = path.join(home, 'gzip');
+  for (const [mode, day] of [['full', '2026-10-07'], ['daily', '2026-10-08']]) {
+    const html = '<p>' + day.repeat(200) + '</p>';
+    const json = JSON.stringify({ date: day, codes: Array(100).fill('005930') });
+    const csv = '\uFEFF기준일,종목코드\n' + (day + ',005930\n').repeat(100);
+    const result = await deploy({ mode, store, commit, day }, { client, config, async build(options) {
+      const report = await candidate(day, day.repeat(200), [])(options);
+      fs.writeFileSync(path.join(report.output, 'search-data.json'), json);
+      fs.writeFileSync(path.join(report.output, 'downloads/market', day + '.csv'), csv);
+      fs.writeFileSync(path.join(report.output, '404.html'), '404');
+      return report;
+    } });
+    const key = 'cd-release/candidates/' + result.candidateId + '.json';
+    const { value } = await client.getJson(config.stateBucket, key, { forUpdate: false });
+    assert.equal(signature(value), result.candidateId);
+    assert.equal(value.mode, mode);
+    assert.equal(objects.get('/private-test/' + key).headers['content-encoding'], 'gzip');
+    assert.equal(objects.get('/private-test/' + stateFile).headers['content-encoding'], undefined);
+    assert.equal(objects.get('/public-test/404.html').headers['content-encoding'], undefined);
+    assert.equal(result.putKeys, mode === 'full' ? 5 : 3);
+    assert.equal(result.uploadedBytes, value.operations.reduce((sum, op) => sum + objects.get('/public-test/' + op.key).body.length, 0));
+    assert.ok(result.uploadedBytes < result.putBytes);
+    const market = 'downloads/market/' + day + '.csv';
+    for (const [name, original] of [['index.html', html], ['search-data.json', json], [market, csv]]) {
+      const { body, headers } = objects.get('/public-test/' + name);
+      assert.equal(headers['content-encoding'], 'gzip');
+      assert.match(headers.authorization, /SignedHeaders=[^,]*content-encoding/);
+      assert.equal(headers['x-amz-content-sha256'], createHash('sha256').update(body).digest('hex'));
+      assert.deepEqual(gunzipSync(body), Buffer.from(original));
+      const row = value.inventory.objects.find(object => object.key === name);
+      assert.equal(row.headers['content-encoding'], undefined);
+      assert.equal((await client.verifyObject(config.publicBucket, row)).sha256Matches, true);
+    }
+    assert.equal(objects.get('/public-test/' + market).headers['x-amz-meta-market-reference-date'], day);
+  }
 });
 
 test('active comparison and R2 S3 transport without network', async () => {

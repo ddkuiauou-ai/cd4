@@ -132,7 +132,18 @@ function retainRollbackDependencies(target, interrupted) {
   return { inventory, objects, releaseId: jsonHash(inventory) };
 }
 
-function planRelease({ candidate, root, previous = readRelease(root), retained = new Map(), previousDocuments, compressedHtml }) {
+// Bound open HTML files and memory while keeping the original traversal order.
+async function forEachCandidateFile(directory, keys, visit) {
+  const batchSize = 4;
+  for (let i = 0; i < keys.length; i += batchSize) {
+    const batch = keys.slice(i, i + batchSize);
+    const bodies = await Promise.all(batch.map(key =>
+      key.endsWith('.html') ? fs.promises.readFile(path.join(directory, key)) : null));
+    batch.forEach((key, index) => visit(key, bodies[index]));
+  }
+}
+
+async function planRelease({ candidate, root, previous = readRelease(root), retained = new Map(), previousDocuments, compressedHtml }) {
   const input = fs.realpathSync(candidate);
   const objects = new Map();
   const sources = new Map();
@@ -142,11 +153,9 @@ function planRelease({ candidate, root, previous = readRelease(root), retained =
     documents[key] = [...new Set(assets)].sort(order);
     for (const asset of documents[key]) dependencies.add(relativeFile(asset));
   }
-  for (const key of filesBelow(input)) {
-    relativeFile(key);
-    if (!classifyKey(key)) continue;
+  const keys = filesBelow(input).filter(key => classifyKey(relativeFile(key)));
+  await forEachCandidateFile(input, keys, (key, html) => {
     const file = path.join(input, key);
-    const html = key.endsWith('.html') ? fs.readFileSync(file) : null;
     const hash = html ? createHash('sha256').update(html).digest('hex') : sha256(file);
     if (hashedData.test(key) && !hash.startsWith(path.basename(key, path.extname(key)))) {
       throw new Error(`Content-addressed filename does not match its bytes: ${key}`);
@@ -161,7 +170,7 @@ function planRelease({ candidate, root, previous = readRelease(root), retained =
     objects.set(key, object);
     sources.set(hash, file);
     if (html) rememberDependencies(key, documentAssetKeys(html.toString('utf8')));
-  }
+  });
   for (const [key, entry] of compressedHtml ?? []) {
     if (!relativeFile(key).endsWith('.html') || !classifyKey(key) || objects.has(key)
       || !digestSyntax.test(entry.sha256) || !Number.isSafeInteger(entry.bytes) || entry.bytes < 0) {
@@ -177,23 +186,21 @@ function planRelease({ candidate, root, previous = readRelease(root), retained =
     if (key.endsWith('.html')) rememberDependencies(key, assets);
   }
   if (!objects.has('index.html')) throw new Error('Candidate output is missing index.html');
-  // A reused page can load charts through an older Webpack runtime. Its lazy
-  // chunks aren't named in HTML. Keep one file list per live runtime, not per page.
-  const compilerAsset = key => key.startsWith('_next/static/');
-  const emitted = [...objects.keys()].filter(compilerAsset);
-  for (const runtime of dependencies) {
-    if (!runtime.startsWith('_next/static/chunks/webpack-')) continue;
-    if (emitted.includes(runtime)) {
-      documents[runtime] = emitted;
-    } else if (previousDocuments) {
-      const bundle = previousDocuments[runtime] ?? [...previous.active].filter(compilerAsset);
-      if (!Array.isArray(bundle) || !bundle.includes(runtime)) throw new Error(`Missing checkpoint runtime: ${runtime}`);
+  // Turbopack can reuse a runtime name while changing page scripts. A script
+  // still referenced by old HTML needs its lazy charts until that HTML is replaced.
+  if (previousDocuments) {
+    const compilerAsset = key => key.startsWith('_next/static/');
+    const oldScripts = [...dependencies].filter(key => compilerAsset(key) && key.endsWith('.js') && !objects.has(key));
+    let priorFiles;
+    for (const script of oldScripts) {
+      const bundle = previousDocuments[script] ?? (priorFiles ??= [...previous.active].filter(compilerAsset));
+      if (!Array.isArray(bundle) || !bundle.includes(script)) throw new Error(`Missing checkpoint script: ${script}`);
       for (const key of bundle) {
         const old = previous.objects.get(key);
         if (!old || !previous.active.has(key) || !compilerAsset(key)) throw new Error(`Invalid checkpoint chunk: ${key}`);
         if (!objects.has(key)) objects.set(key, old);
       }
-      documents[runtime] = bundle;
+      documents[script] = bundle;
     }
   }
   const activeKeys = [...objects.keys()].sort(order);
@@ -306,14 +313,14 @@ function withReleaseLock(root, task) {
   finally { release(); }
 }
 
-function publishRelease({ candidate, root, dryRun = false, beforeCommit, expectedPrevious }) {
+async function publishRelease({ candidate, root, dryRun = false, beforeCommit, expectedPrevious }) {
   const input = fs.realpathSync(candidate);
   const output = fs.existsSync(root) ? fs.realpathSync(root) : path.resolve(root);
   if (input === output || input.startsWith(output + path.sep) || output.startsWith(input + path.sep)) {
     throw new Error('Candidate and object store must be separate directories');
   }
   const initial = readRelease(output);
-  const plan = planRelease({ candidate: input, root: output, previous: initial });
+  const plan = await planRelease({ candidate: input, root: output, previous: initial });
   if (expectedPrevious !== undefined && (initial?.releaseId ?? null) !== expectedPrevious && initial?.releaseId !== plan.releaseId) {
     throw new Error('Current release differs from the candidate build base; rebuild before publishing');
   }
@@ -387,4 +394,4 @@ function documentAssetKeys(html) {
 }
 
 module.exports = { blob, jsonHash, operationPhase, keyOperations, readRelease, releaseBuildState, writeReleaseBuildState,
-  planRelease, publishRelease, rollbackRelease, acquireStoreLock, documentAssetKeys, operationReport, isRsc };
+  planRelease, publishRelease, rollbackRelease, acquireStoreLock, documentAssetKeys, forEachCandidateFile, operationReport, isRsc };

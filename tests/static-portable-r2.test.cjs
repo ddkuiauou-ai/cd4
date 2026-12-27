@@ -69,12 +69,13 @@ function memoryR2() {
     async *listPortableKeys() {
       yield* [...metadata.keys(), ...privateObjects.keys()].filter(key => key.startsWith('cd-release/portable/'));
     },
-    async putObject(bucket, object, file) {
+    async putObject(bucket, object, raw) {
       assert.equal(bucket, config.publicBucket);
       if (mock.failPublic === object.key) throw new Error('public staged PUT failed');
-      publicObjects.set(object.key, fs.readFileSync(file, 'utf8'));
+      publicObjects.set(object.key, raw.toString('utf8'));
       publicHeaders.set(object.key, object.headers);
       publicWrites.push(object.key);
+      return raw.length;
     },
     async deleteKeys(bucket, keys) {
       const objects = bucket === config.stateBucket ? privateObjects : publicObjects;
@@ -87,7 +88,7 @@ function memoryR2() {
   return mock;
 }
 
-function fixture(day, revision, options, previousRelease = options.previousRelease, stage) {
+async function fixture(day, revision, options, previousRelease = options.previousRelease, stage) {
   const run = createRun();
   const output = path.join(run, 'out');
   const source = path.join(run, 'source');
@@ -108,7 +109,7 @@ function fixture(day, revision, options, previousRelease = options.previousRelea
   fs.writeFileSync(path.join(output, 'index.html'), `<p>${revision}</p>`);
   fs.writeFileSync(path.join(output, 'robots.txt'), 'User-agent: *');
   fs.writeFileSync(path.join(output, 'downloads/market', day + '.csv'), `\uFEFF기준일,종목코드\n${day},005930`);
-  const plan = planRelease({ candidate: output, previous: previousRelease, ...stage?.(output) });
+  const plan = await planRelease({ candidate: output, previous: previousRelease, ...stage?.(output) });
   const state = { source, day, sourceCode: 'f'.repeat(64), routes: { '/': revision }, documents: plan.documents,
     buildId: 'b'.repeat(64), snapshotId: day, candidateOut: output, packInput: source, mode: 'full', sample: false,
     baseReleaseId: previousRelease?.releaseId ?? null };
@@ -132,7 +133,7 @@ test('the owning Mac can safely claim an exact registered full candidate before 
   const first = await run('full', {}, { build: options => fixture(firstDay, '1000', options) });
   let saved;
   mock.failClaim = true;
-  await assert.rejects(run('full', {}, { build: options => (saved = fixture(secondDay, '1001', options)) }),
+  await assert.rejects(run('full', {}, { build: async options => (saved = await fixture(secondDay, '1001', options)) }),
     { code: 'R2_CONFLICT', message: 'R2 private state changed concurrently (claim)' });
   mock.failClaim = false;
   const candidates = [...mock.metadata].filter(([key]) => key.startsWith('cd-release/candidates/'));
@@ -223,10 +224,11 @@ test('a registered Windows full candidate is recovered by its Windows runner', a
   assert.equal(mock.metadata.get(CURRENT).value.current.candidateId, candidateId);
 });
 
-test('Windows full to clean Linux dailies keeps lazy chart chunks only while their runtime is needed', async () => {
+for (const bundler of ['turbopack', 'webpack']) test(`Windows full to clean Linux dailies keeps lazy ${bundler} charts only while needed`, async () => {
   const mock = memoryR2();
   const detail = 'company/KOSPI.005930/marketcap/index.html';
-  const runtime = name => `_next/static/chunks/webpack-${name}.js`;
+  const runtime = name => `_next/static/chunks/${bundler === 'turbopack' ? 'turbopack-shared' : 'webpack-' + name}.js`;
+  const entry = name => `_next/static/chunks/${name}.js`;
   const chart = name => `_next/static/chunks/1304.${name}.js`;
   const run = (day, name, reuse) => {
     const full = day === firstDay;
@@ -241,9 +243,10 @@ test('Windows full to clean Linux dailies keeps lazy chart chunks only while the
             fs.mkdirSync(path.dirname(file), { recursive: true });
             fs.writeFileSync(file, body);
           };
-          const html = `<script src="/${runtime(name)}"></script>`;
+          const html = `<script src="/${runtime(name)}"></script><script src="/${entry(name)}"></script>`;
           write('index.html', day + html);
-          write(runtime(name), `load("/${chart(name)}")`);
+          write(runtime(name), 'runtime');
+          write(entry(name), `load("/${chart(name)}")`);
           write(chart(name), name);
           if (!reuse) write(detail, html);
           return { previousDocuments, retained: reuse ? new Map([[detail, previousDocuments[detail]]]) : undefined };
@@ -256,15 +259,16 @@ test('Windows full to clean Linux dailies keeps lazy chart chunks only while the
   await run(secondDay, 'bbb', true);
   await run(thirdDay, 'ccc', true);
   assert.equal(mock.publicObjects.get(chart('aaa')), 'aaa');
-  assert.ok(mock.publicObjects.get(detail).includes(runtime('aaa')));
-  assert.ok(!mock.publicWrites.slice(writes).some(key => [detail, runtime('aaa'), chart('aaa')].includes(key)));
+  assert.ok(mock.publicObjects.get(detail).includes(entry('aaa')));
+  assert.ok(!mock.publicWrites.slice(writes).some(key => [detail, runtime('aaa'), entry('aaa'), chart('aaa')].includes(key)));
   await run('2026-11-30', 'ddd', true);
   assert.ok(!mock.publicObjects.has(chart('bbb')), 'unrelated compiler outputs must not accumulate');
   await run('2026-12-01', 'ddd', false);
   assert.ok(mock.publicObjects.has(chart('aaa')), 'preserve the previous release for one transition');
   await run('2026-12-02', 'ddd', true);
   assert.ok(!mock.publicObjects.has(chart('aaa')));
-  assert.ok(!mock.publicObjects.has(runtime('aaa')));
+  assert.ok(!mock.publicObjects.has(entry('aaa')));
+  assert.equal(mock.publicObjects.has(runtime('aaa')), bundler === 'turbopack');
   assert.equal(mock.publicObjects.get(chart('ddd')), 'ddd');
 });
 
@@ -414,7 +418,7 @@ test('a year rollover publishes raw HTML from compressed staging and retains exa
   let staged;
   const build = corrupt => async options => {
     const { previousRelease } = await options.portable.restoreSource();
-    staged = fixture(newYear, '1001', options, previousRelease);
+    staged = await fixture(newYear, '1001', options, previousRelease);
     const index = path.join(staged.output, 'index.html');
     const raw = fs.readFileSync(index);
     const file = path.join(staged.run, 'compressed-html', 'index.html.gz');

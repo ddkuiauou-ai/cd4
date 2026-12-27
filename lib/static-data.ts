@@ -3,18 +3,22 @@ import type { DetailMetric } from './detail-presentation';
 import { pairedMetric, type StaticDetailAssets, type YearlyHistory } from './static-detail-contract';
 
 export type StaticDataRow = Record<string, unknown>;
-const inFlight = new Map<string, Promise<StaticDataRow[]>>();
-const completed = new Map<string, {request: Promise<StaticDataRow[]>; rowCount: number}>();
+type FileRequest = {
+  tables: Promise<Map<string, StaticDataRow[]>>;
+  selections: Map<string, Promise<StaticDataRow[]>>;
+};
+const inFlight = new Map<string, FileRequest>();
+const completed = new Map<string, {request: FileRequest; rowCount: number}>();
 const MAX_CACHED_TABLES = 64;
 const MAX_CACHED_ROWS = 100_000;
 let cachedRows = 0;
 
-function rememberCompleted(url: string, request: Promise<StaticDataRow[]>, rows: StaticDataRow[]) {
+function rememberCompleted(url: string, request: FileRequest, rowCount: number) {
   // A large table remains usable by its current consumer without displacing
   // every smaller history or being retained beyond the cache's row budget.
-  if (rows.length > MAX_CACHED_ROWS) return;
-  completed.set(url, {request, rowCount: rows.length});
-  cachedRows += rows.length;
+  if (rowCount > MAX_CACHED_ROWS) return;
+  completed.set(url, {request, rowCount});
+  cachedRows += rowCount;
   while (completed.size > MAX_CACHED_TABLES || cachedRows > MAX_CACHED_ROWS) {
     const oldest = completed.entries().next().value;
     if (!oldest) break;
@@ -37,8 +41,7 @@ export function decodeStaticTable(value: unknown): StaticDataRow[] {
   });
 }
 
-/** Content-hashed URLs share a request across charts, navigation and downloads. */
-export function loadStaticRows(url: string): Promise<StaticDataRow[]> {
+function loadFile(url: string): FileRequest {
   const cached = completed.get(url);
   if (cached) {
     completed.delete(url); completed.set(url, cached);
@@ -46,18 +49,44 @@ export function loadStaticRows(url: string): Promise<StaticDataRow[]> {
   }
   const existing = inFlight.get(url);
   if (existing) return existing;
-  const request = fetch(url).then(async response => {
+  const tables = fetch(url).then(async response => {
     if (!response.ok) throw new Error('이력 자료를 불러오지 못했습니다.');
-    return decodeStaticTable(await response.json());
+    const file = await response.json();
+    if (file?.schemaVersion === 1 && file.tables && typeof file.tables === 'object' && !Array.isArray(file.tables)) {
+      return new Map(Object.entries(file.tables).map(([key, table]) => [key, decodeStaticTable(table)]));
+    }
+    return new Map([['', decodeStaticTable(file)]]);
   });
+  const request: FileRequest = { tables, selections: new Map() };
   inFlight.set(url, request);
   // Pending requests are never evicted; failures never poison retries. Completed
   // tables use LRU limits so long browsing sessions release old decoded histories.
-  void request.then(rows => {
+  void tables.then(decoded => {
     inFlight.delete(url);
-    rememberCompleted(url, request, rows);
+    rememberCompleted(url, request, [...decoded.values()].reduce((count, rows) => count + rows.length, 0));
   }, () => { inFlight.delete(url); });
   return request;
+}
+
+/** One request per immutable URL, one decoded result per table. */
+export function loadStaticRows(url: string, key = ''): Promise<StaticDataRow[]> {
+  const file = loadFile(url);
+  const existing = file.selections.get(key);
+  if (existing) return existing;
+  const result = file.tables.then(tables => {
+    const rows = tables.get(key);
+    if (!rows) {
+      const cached = completed.get(url);
+      if (cached?.request === file) {
+        cachedRows -= cached.rowCount;
+        completed.delete(url);
+      }
+      throw new Error('이력 자료에 필요한 표가 없습니다.');
+    }
+    return rows;
+  });
+  file.selections.set(key, result);
+  return result;
 }
 
 /** Keep the primary metric's dates and preserve both publication states. */
@@ -72,13 +101,13 @@ export function combineStaticMetricRows(primary: StaticDataRow[], dependency: St
 
 export type HistoryWindow = { start?: string; end?: string };
 
-export async function loadYearlyHistory({ archive, current, archiveDates, currentDates, currentStart }: YearlyHistory,
+export async function loadYearlyHistory({ archive, current, currentTable, archiveDates, currentDates, currentStart }: YearlyHistory,
   { start, end }: HistoryWindow = {}) {
   if (start && end && start > end) return [];
   const intersects = (dates: [string, string]) => (!start || start <= dates[1]) && (!end || end >= dates[0]);
   const [priorYears, thisYear] = await Promise.all([
     archive && (archiveDates ? intersects(archiveDates) : !currentStart || !start || start < currentStart) ? loadStaticRows(archive) : [],
-    current && (currentDates ? intersects(currentDates) : !currentStart || !end || end >= currentStart) ? loadStaticRows(current) : [],
+    current && (currentDates ? intersects(currentDates) : !currentStart || !end || end >= currentStart) ? loadStaticRows(current, currentTable) : [],
   ]);
   return [...priorYears, ...thisYear];
 }

@@ -190,7 +190,7 @@ function build() {
     ...detailMetrics.map(metric => `app/security/[secCode]/${metric}/page.tsx`)];
   if (arena) routes.push('app/(market)/page.tsx', 'app/dashboard/page.tsx',
     'app/ranking-data/companies-marketcap.csv/route.ts', 'app/downloads/market/[file]/route.ts');
-  const result = spawnSync(process.execPath, [require.resolve('next/dist/bin/next'), 'build', '--webpack',
+  const result = spawnSync(process.execPath, [require.resolve('next/dist/bin/next'), 'build', '--turbopack',
     '--debug-build-paths=' + routes.join(',')], { cwd: workspace, stdio: 'inherit',
     env: { ...process.env, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1', NEXT_OUTPUT_MODE: 'export',
       NEXT_PUBLIC_STATIC_DOCUMENTS: '1', STATIC_SNAPSHOT_DIR: input, STATIC_BUILD_PROJECT_ROOT: ROOT, STATIC_BUILD_CPUS: '2' } });

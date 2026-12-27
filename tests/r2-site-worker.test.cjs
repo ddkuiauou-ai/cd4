@@ -2,21 +2,26 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const test = require('node:test');
+const { gzipSync, gunzipSync } = require('node:zlib');
 
 const worker = import('../workers/r2-site.mjs').then(module => module.default);
 const host = 'https://cd4.example.workers.dev';
 const per = 'security/KOSPI.005930/per/index.html';
 const csv = 'downloads/market/2026-10-08.csv';
 const chunk = '_next/static/chunks/app/security/[secCode]/per/page-8af8a31ea6.js';
+const turboChunk = '_next/static/chunks/08~part.js';
+const favicon = '_next/static/media/favicon.28o0ey6-qcaln.ico';
 const pack = 'static-data/shared/24/2400872f0ac2098651aa.json';
 const tag = '"object-etag"';
 
-function fixture() {
+function fixture({ gzip = false } = {}) {
   const objects = new Map([
     ['index.html', ['root', { 'content-type': 'text/html; charset=utf-8' }]],
     [per, ['PER', { 'cache-control': 'public, max-age=0, must-revalidate' }]],
     ['security/NYSE.BRK.B/per/index.html', ['PER', {}]],
     [chunk, ['script', {}]],
+    [turboChunk, ['script', {}]],
+    [favicon, ['icon', {}]],
     [pack, ['[]', {}]],
     [csv, ['\uFEFFheader\nrow', {
       'content-type': 'text/csv; charset=utf-8',
@@ -33,9 +38,12 @@ function fixture() {
     const record = objects.get(key);
     if (!record) return null;
     const [text, metadata, customMetadata] = record;
-    const bytes = new TextEncoder().encode(text);
+    const bytes = gzip ? gzipSync(text) : Buffer.from(text);
     const object = { httpEtag: tag, size: bytes.length, customMetadata,
-      writeHttpMetadata(headers) { for (const [name, value] of Object.entries(metadata)) headers.set(name, value); } };
+      writeHttpMetadata(headers) {
+        for (const [name, value] of Object.entries(metadata)) headers.set(name, value);
+        if (gzip) headers.set('content-encoding', 'gzip');
+      } };
     if (operation === 'get' && condition !== '*' && !condition?.split(',').some(value => value.trim().replace(/^W\//, '') === tag)) {
       object.body = new Response(bytes).body;
     }
@@ -45,7 +53,11 @@ function fixture() {
     head: async key => read('head', key),
     get: async (key, opts) => read('get', key, opts?.onlyIf?.get('if-none-match') ?? undefined),
   } };
-  return { requests, async request(route, init) { return (await worker).fetch(new Request(host + route, init), env); } };
+  return { requests, async request(route, init, cf) {
+    const input = new Request(host + route, init);
+    input.cf = cf;
+    return (await worker).fetch(input, env);
+  } };
 }
 
 test('Workers Builds configuration binds only the public R2 bucket and keeps workers.dev enabled', () => {
@@ -79,14 +91,15 @@ test('allowlisted JSON, dated CSV, sitemap and encoded chunk paths resolve to ex
   for (const [key, type] of [
     [pack, 'application/json; charset=utf-8'], ['search-data.json', 'application/json; charset=utf-8'],
     [csv, 'text/csv; charset=utf-8'], ['sitemaps/core-0/sitemap.xml', 'application/xml; charset=utf-8'],
-    [chunk, 'text/javascript; charset=utf-8'],
+    [chunk, 'text/javascript; charset=utf-8'], [turboChunk, 'text/javascript; charset=utf-8'],
+    [favicon, 'image/x-icon'],
   ]) {
     const encoded = key.replace('[secCode]', '%5BsecCode%5D');
     const result = await request('/' + encoded + '?v=1');
     assert.equal(result.status, 200);
     assert.equal(result.headers.get('content-type'), type);
     assert.equal(requests.at(-1).key, key);
-    assert.equal(result.headers.get('cache-control'), key === pack || key === chunk
+    assert.equal(result.headers.get('cache-control'), key === pack || key.startsWith('_next/static/')
       ? 'public, max-age=31536000, immutable' : 'public, max-age=0, must-revalidate');
     if (key === csv) {
       assert.equal(result.headers.get('content-disposition'), 'attachment; filename="market-2026-10-08.csv"');
@@ -94,6 +107,62 @@ test('allowlisted JSON, dated CSV, sitemap and encoded chunk paths resolve to ex
       assert.equal(result.headers.get('x-market-row-count'), '1');
       assert.equal(result.headers.get('x-private'), null);
       assert.deepEqual([...new Uint8Array(await result.arrayBuffer()).slice(0, 3)], [239, 187, 191]);
+    }
+  }
+});
+
+test('gzip HTML, JSON and CSV stream directly from the original keys with their original MIME types', async () => {
+  const { request, requests } = fixture({ gzip: true });
+  for (const [route, key, type, text] of [
+    ['/security/KOSPI.005930/per/', per, 'text/html', 'PER'],
+    ['/' + pack, pack, 'application/json', '[]'],
+    ['/' + csv, csv, 'text/csv', '\uFEFFheader\nrow'],
+  ]) {
+    const result = await request(route, { headers: { 'accept-encoding': 'br, gzip;q=0.8, deflate' } });
+    assert.equal(requests.at(-1).key, key);
+    assert.equal(result.status, 200);
+    assert.equal(result.headers.get('vary'), 'Accept-Encoding');
+    assert.equal(result.headers.get('content-encoding'), 'gzip');
+    assert.equal(result.headers.get('content-type'), type + '; charset=utf-8');
+    assert.equal(result.headers.get('etag'), tag);
+    if (key === csv) {
+      assert.equal(result.headers.get('content-disposition'), 'attachment; filename="market-2026-10-08.csv"');
+      assert.equal(result.headers.get('x-market-row-count'), '1');
+    }
+    const bytes = Buffer.from(await result.arrayBuffer());
+    assert.equal(Number(result.headers.get('content-length')), bytes.length);
+    assert.deepEqual(gunzipSync(bytes), Buffer.from(text));
+  }
+  assert.equal(requests.length, 3);
+});
+
+test('gzip objects stream as identity for incompatible clients, respecting the original Cloudflare request', async () => {
+  const { request, requests } = fixture({ gzip: true });
+  for (const [encoding, cf] of [
+    [null], ['identity'], ['br, *;q=1, gzip;q=0'], ['gzip, br', { clientAcceptEncoding: 'identity' }],
+  ]) {
+    const result = await request('/' + pack, { headers: encoding ? { 'accept-encoding': encoding } : {} }, cf);
+    assert.equal(result.headers.get('vary'), 'Accept-Encoding');
+    assert.equal(result.headers.get('content-encoding'), null);
+    assert.equal(result.headers.get('content-length'), null);
+    assert.equal(result.headers.get('etag'), 'W/' + tag);
+    assert.deepEqual(await result.json(), []);
+  }
+  for (const encoding of ['identity', 'gzip']) {
+    const headers = { 'accept-encoding': encoding };
+    const head = await request('/' + pack, { method: 'HEAD', headers });
+    assert.equal(requests.at(-1).operation, 'head');
+    assert.equal(head.body, null);
+    assert.equal(head.headers.has('content-length'), encoding === 'gzip');
+    headers['if-none-match'] = head.headers.get('etag');
+    for (const method of ['GET', 'HEAD']) {
+      const response = await request('/' + pack, { method, headers });
+      assert.equal(response.status, 304);
+      assert.equal(response.body, null);
+      assert.equal(response.headers.get('content-length'), null);
+      assert.equal(response.headers.get('vary'), 'Accept-Encoding');
+      assert.equal(response.headers.get('etag'), head.headers.get('etag'));
+      assert.equal(response.headers.get('content-encoding'), encoding === 'gzip' ? 'gzip' : null);
     }
   }
 });

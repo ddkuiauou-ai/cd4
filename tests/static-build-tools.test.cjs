@@ -13,17 +13,21 @@ const { createStaticServer, headerRules, negotiatedEncoding } = require('../scri
 const { resourceSummary, phaseTimings, syncWorkspace, publishOutput, verifyAndPublishOutput, selectBuildSettings, runNodeStage } = require('../scripts/build-static.cjs');
 const { selectCandidate, inputFingerprint, hashFiles, copyCache, diskFailure } = require('../scripts/benchmark-static.cjs');
 
-test('release module identifiers ignore runner paths inside encoded Flight imports', () => {
-  const { releaseRequestNormalizer } = require('./helpers/business-page-loader.cjs').createBusinessPageLoader().load('next.config.ts');
-  function moduleName(root, sep, file = 'chart.tsx') {
-    const absolute = [root, 'components', file].join(sep);
-    const query = encodeURIComponent(JSON.stringify({ request: absolute, ids: ['default'] }));
-    return releaseRequestNormalizer(root)([root, 'loaders', 'next-flight-client-entry-loader.js?modules=' + query].join(sep));
+test('release builds use a stable build ID and a self-contained Turbopack root', async () => {
+  const env = { NEXT_OUTPUT_MODE: 'export', STATIC_RELEASE_BUILD_ID: 'f'.repeat(64),
+    STATIC_BUILD_PROJECT_ROOT: path.join(os.tmpdir(), 'isolated compiler') };
+  const before = Object.fromEntries(Object.keys(env).map(name => [name, process.env[name]]));
+  try {
+    Object.assign(process.env, env);
+    const config = require('./helpers/business-page-loader.cjs').createBusinessPageLoader().load('next.config.ts').default('phase-production-build');
+    assert.equal(await config.generateBuildId(), env.STATIC_RELEASE_BUILD_ID);
+    assert.equal(config.turbopack.root, env.STATIC_BUILD_PROJECT_ROOT);
+    assert.equal(config.experimental.turbopackFileSystemCacheForBuild, true);
+  } finally {
+    for (const [name, value] of Object.entries(before)) {
+      if (value === undefined) delete process.env[name]; else process.env[name] = value;
+    }
   }
-  const linux = moduleName('/tmp/build', '/');
-  assert.equal(moduleName('C:\\runner A\\cd4', '\\'), linux);
-  assert.equal(moduleName('D:\\cd4', '\\'), linux);
-  assert.notEqual(moduleName('/tmp/build', '/', 'other.tsx'), linux);
 });
 
 function fixture() {
@@ -159,7 +163,9 @@ test('workspace copying preserves only its compiler cache and leaves source and 
   try {
     data.write(projectRoot, 'app/page.tsx', 'current source');
     data.write(projectRoot, 'public/company-logos/local/logo.webp', 'local');
-    data.write(projectRoot, 'public/icon.svg', 'brand');
+    data.write(projectRoot, 'public/icon.svg', 'brand\r\n');
+    data.write(projectRoot, 'components/dragon.svg', '<svg>\r\n</svg>');
+    data.write(projectRoot, 'public/copy.png', 'binary\r\n');
     data.write(workspace, 'public/company-logos/old/logo.webp', 'stale');
     data.write(projectRoot, 'node_modules/dependency/index.js', 'dependency');
     data.write(projectRoot, '.env.local', 'private');
@@ -172,7 +178,10 @@ test('workspace copying preserves only its compiler cache and leaves source and 
     assert.equal(fs.readFileSync(path.join(workspace, 'app/page.tsx'), 'utf8'), 'current source');
     assert.ok(!fs.existsSync(path.join(workspace, 'public/company-logos')));
     assert.equal(fs.readFileSync(path.join(projectRoot, 'public/company-logos/local/logo.webp'), 'utf8'), 'local');
-    assert.equal(fs.readFileSync(path.join(workspace, 'public/icon.svg'), 'utf8'), 'brand');
+    assert.equal(fs.readFileSync(path.join(workspace, 'public/icon.svg'), 'utf8'), 'brand\n');
+    assert.equal(fs.readFileSync(path.join(workspace, 'components/dragon.svg'), 'utf8'), '<svg>\n</svg>');
+    assert.equal(fs.readFileSync(path.join(projectRoot, 'components/dragon.svg'), 'utf8'), '<svg>\r\n</svg>');
+    assert.equal(fs.readFileSync(path.join(workspace, 'public/copy.png'), 'utf8'), 'binary\r\n');
     assert.equal(fs.readFileSync(path.join(workspace, '.next/cache/cache.bin'), 'utf8'), 'workspace cache');
     assert.equal(fs.readFileSync(path.join(projectRoot, '.next/cache/cache.bin'), 'utf8'), 'root cache');
     assert.equal(fs.readFileSync(path.join(projectRoot, 'out/index.html'), 'utf8'), 'root output');

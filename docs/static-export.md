@@ -26,7 +26,18 @@ CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다
 
 **빌드 환경.** `daily`와 `verify`는 마지막 성공 앱 커밋을 사용하고 배포 도구는 신뢰된 `main`에서 실행한다. 모든 러너는 인증서 검증 TLS로 업무 DB를 조회한다. Mac의 빌드 홈은 `~/.local/state/cd4-r2`, Ubuntu는 `RUNNER_TEMP/cd4-r2`이며, Windows는 러너를 시작할 때 전용 경로를 지정한다. 전체 후보를 재개할 파일은 해당 PC의 빌드 홈에 있고, 비공개 버킷의 참조가 끝난 복구 묶음은 최소 12시간 유예 후 정리한다. [Windows 운영 러너 설정](windows-full-runner.md#운영-풀에서-windows-선택) · [검증 규칙](rules/verification.md#실행-환경) · [복구 자료 관리](../scripts/static-portable-r2.cjs)
 
+### R2 저장과 압축
+
+[게시 도구](../scripts/deploy-static-r2.cjs)는 전체·데일리·재개에서 같은 [R2 클라이언트](../scripts/static-r2-client.cjs)를 쓴다. 공개 HTML·JSON·CSV와 비공개 후보 명세(`cd-release/candidates/<id>.json`)를 PUT 직전에 gzip 레벨 6으로 압축한다. 더 작을 때만 기존 키에 `Content-Encoding: gzip`을 붙여 한 벌을 저장한다. 상태 포인터와 복구용 참조는 원문으로 유지하고 이미 압축된 복구 묶음은 그대로 둔다. 기존 원문 명세도 읽을 수 있다.
+
+- 로컬 후보와 변경 판정, 파일 주소, 릴리스 ID, `smoke` 대조에는 원문을 사용한다. PUT 서명은 실제 전송 본문으로 계산한다. 공개 PUT 계획의 `putBytes`는 원문 합계다. 게시가 끝나면 `uploadedBytes`에 이번 실행에서 성공한 공개 PUT 본문 합계를 기록한다. 재개할 때는 남은 구간만 집계하며 재시도·비공개 객체는 제외한다.
+- [Worker](../workers/r2-site.mjs)는 gzip을 받는 방문자에게 저장한 본문을 그대로 보내고 필요한 경우 압축을 풀어 보낸다. 기존 주소·콘텐츠 유형·CSV 다운로드 이름을 유지한다. 전환 시 이 Worker를 먼저 반영하고 `full`을 게시한 뒤 `smoke`로 확인한다. [용량 실측](r2-capacity-2026-12-28.md)
+
 ### 다른 PC에서 데일리 실행
+
+전체와 데일리 모두 [Turbopack으로 빌드](../scripts/build-static-release.cjs)한다. 컴파일 폴더 안에 소스와 의존성을 함께 두고 이 폴더를 Turbopack의 루트로 지정한다. 같은 소스는 같은 빌드 ID를 쓴다. Windows 전체 러너는 최대 6개 작업자, Ubuntu 데일리는 기본 4개를 사용한다.
+
+**이번 변경의 첫 배포는 `full`로 실행한다.** [도구 버전](rules/verification.md#실행-환경)을 전체·데일리 양쪽에 맞추고 과거 `--input`을 지정하지 않고 새로 추출한다. 기존 Webpack 앱은 이전 Node·pnpm 버전을 요구하며 이전 동결본에는 종목별 당해 묶음이 없다. 새 버전을 운영에 반영한 뒤 첫 예약 데일리 전에 전체 게시를 완료한다.
 
 GitHub Actions에서 `full`을 완료하면 평일 `daily`가 다른 러너에서 자동으로 이어진다. 수동으로 두 PC를 쓸 때도 폴더를 복사할 필요가 없다. 같은 사이트 버킷과 비공개 상태 버킷, 같은 업무 DB와 TLS 설정을 사용한다. 각 PC의 `STATIC_RELEASE_HOME`은 체크아웃 밖의 전용 폴더로 지정한다.
 
@@ -48,8 +59,9 @@ GitHub Actions에서 `full`을 완료하면 평일 `daily`가 다른 러너에�
 
 - 전체 빌드는 PostgreSQL 읽기 전용 스냅숏에서 공식 값·순위·이력을 동결한다. Next.js는 파일 입력으로 페이지와 메타데이터를 렌더링한다. 종목별 대표 주소는 시장과 종목코드를 포함한다. 예를 들어 [삼성전자 PER](https://cd4.craigchoi-ktnet.workers.dev/security/KOSPI.005930/per/)은 `security/KOSPI.005930/per/index.html` 한 개다. 내부 이름·코드 조회용 매핑은 비공개 입력이다. 회사는 대표 보통주의 시장·코드, 보통주가 없으면 해당 우선주의 시장·코드를 쓴다.
 - 새 거래일에는 상장 종목 지표와 랭킹을 HTML로 갱신한다. 상폐 종목과 상장 종목이 없는 기업은 공개 내용·링크·이력 파일이 같으면 기존 HTML을 재사용한다. 상폐 종목도 같은 기업의 상장 종목을 통해 표시 정보가 바뀌면 다시 만든다. [재사용 대상](../lib/static-build/archived-detail.ts) · [렌더 경로 결정](../scripts/static-render-plan.cjs)
-- 첫 HTML은 제목·현재값·기본 분석 등 검색과 첫 화면에 필요한 내용을 담는다. 차트·기간 분석·전체 이력 CSV는 종목과 자료 종류별 공유 JSON을 읽는다. 재무·배당 상세는 연도별 기록도 HTML에 표시하고 시총 상세의 연도별 표는 이력을 읽은 뒤 채운다. 금융 값·큰 정수·revision은 문자열로 유지한다.
+- 첫 HTML은 제목·현재값·기본 분석 등 검색과 첫 화면에 필요한 내용을 담는다. 차트·기간 분석·전체 이력 CSV는 같은 이력 JSON을 읽는다. 재무·배당 상세는 연도별 기록도 HTML에 표시하고 시총 상세의 연도별 표는 이력을 읽은 뒤 채운다. 금융 값·큰 정수·revision은 문자열로 유지한다.
 - 이력 JSON은 과거 연도와 기준일이 속한 달력 연도로 나눈다. 다음 연도로 넘어가는 첫 갱신에 전년도 자료를 과거 묶음에 반영한다. 상장기가 끝난 이력은 마지막 상장 연도에 맞춘다. 내용이 같은 자료는 해시 주소를 공유한다. [이력 묶음 생성](../scripts/prepare-static-detail-history-packs.cjs)
+- R2용 동결 입력은 상장 종목마다 기준 연도의 주가·시총·PER/EPS·PBR/BPS·배당수익률/DPS 중 관측이 있는 표를 JSON 한 파일에 담는다. [브라우저](../lib/static-data.ts)는 같은 URL 요청을 공유하고 `currentTable`로 표를 고른다. 기업 대표 가격과 구성 종목 배당도 같은 파일을 사용한다. 과거 연도·상장 종료 종목·기업 합산은 독립 표를 유지한다.
 - 수정주가 도입 시 기존 가격 묶음에는 수정 OHLC와 상장주식수 등이 없으므로 첫 적용 전에 전체 입력을 한 번 새로 추출한다. 이후 과거 수정주가의 소급 변경은 해당 종목의 과거 묶음에 반영한다. 상세의 차트와 CSV는 같은 가격 JSON을 사용한다.
 - 순위 CSV는 지표와 공개 범위 전체, 종목 상세 CSV는 선택한 상장기의 제공 이력 전체를 담는다. [다운로드 열](../DESIGN.md#buttons-and-csv)은 순위 여섯 열과 지표 이력 세 열이다. 일반 `/ranking-data/*.csv`는 기본 범위를 제공하고 다른 `scope`·`revision`은 정적 명세와 해당 해시 파일을 쓴다. 시장 전체 CSV는 `/downloads/market/YYYY-MM-DD.csv`에서 해당일 상장 종목을 제공한다. 날짜·종목코드 앞자리 0·정확한 값·행 수·UTF-8 BOM을 보존한다.
 - 내부 링크·canonical·사이트맵은 같은 대표 경로를 쓴다. 검색 목록은 공개일의 상장 종목, 상세와 사이트맵은 상폐 종목까지 포함한다. [상장기와 검색](security-lifecycle-contract-2026-10-13.md#웹-조회) · [크롤링 규칙](../app/robots.ts)

@@ -1,4 +1,5 @@
 const fs = require('node:fs');
+const { hash } = require('node:crypto');
 const path = require('node:path');
 const { parseArgs } = require('node:util');
 const { execFileSync } = require('node:child_process');
@@ -168,6 +169,7 @@ async function executePending({ client, config, entry, descriptor, candidate, te
     relativeFile(operation.key);
     if (operation.action !== 'retire' && (operation.action !== 'put' || !digest.test(operation.sha256))) throw new Error('Invalid R2 key operation');
   }
+  let uploadedBytes = 0;
   for (let index = pending.next; index < ordered.length; index++) {
     const group = ordered[index];
     if (group.phase === 4) await client.deleteKeys(config.publicBucket, group.operations.map(operation => operation.key));
@@ -178,10 +180,12 @@ async function executePending({ client, config, entry, descriptor, candidate, te
           root: restored, run: descriptor.run, temporary });
         await bounded(group.operations, concurrency, async operation => {
           const file = path.join(candidate || restored, ...operation.key.split('/'));
-          if (fs.statSync(file).size !== operation.bytes || sha256(file) !== operation.sha256) {
+          const raw = await fs.promises.readFile(file);
+          if (raw.length !== operation.bytes || hash('sha256', raw) !== operation.sha256) {
             throw new Error(`Candidate object changed: ${operation.key}`);
           }
-          await client.putObject(config.publicBucket, operation, file);
+          const bytes = await client.putObject(config.publicBucket, operation, raw);
+          uploadedBytes += bytes;
         });
       } finally { if (restored) fs.rmSync(restored, { recursive: true, force: true }); }
     }
@@ -192,7 +196,7 @@ async function executePending({ client, config, entry, descriptor, candidate, te
     ...(descriptor.portable && { portable: descriptor.portable.head }) };
   const completed = { version: 1, current, previous: value.current, pending: null };
   await putPointer(client, config, completed, etag, 'commit');
-  return completed;
+  return uploadedBytes;
 }
 
 function previousRelease(current, descriptor) {
@@ -313,7 +317,7 @@ async function verifyFullRecovery({ client, config, descriptor, id, current, sto
   const baseline = previousRelease(current, await checkActiveInventory(client, config, current));
   await checkPortableRecovery(client, config, id, descriptor, source, state, manifest);
   let plan;
-  try { plan = planRelease({ candidate: output, previous: baseline }); }
+  try { plan = await planRelease({ candidate: output, previous: baseline }); }
   catch { throw new Error('Owning runner could not verify the full candidate output'); }
   if (plan.releaseId !== descriptor.releaseId || jsonHash(fullOperations(plan)) !== jsonHash(descriptor.operations)
     || jsonHash(plan.operations) !== jsonHash(report.operations)) {
@@ -321,11 +325,11 @@ async function verifyFullRecovery({ client, config, descriptor, id, current, sto
   }
 }
 
-function adoptLocal(store, descriptor) {
+async function adoptLocal(store, descriptor) {
   const run = path.join(RUNS, descriptor.run);
   const candidate = path.join(run, 'out');
   const state = readJson(path.join(run, 'build-state.json'));
-  const result = publishRelease({ candidate, root: store, expectedPrevious: descriptor.base,
+  const result = await publishRelease({ candidate, root: store, expectedPrevious: descriptor.base,
     beforeCommit({ releaseId }) {
       if (releaseId !== descriptor.releaseId) throw new Error('Local candidate diverges from the R2 release');
       writeReleaseBuildState(store, releaseId, state);
@@ -415,7 +419,7 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
     if (mode === 'resume' && !entry.value.pending && !targetedResume) {
       if (!current) return { mode, ...plannedCounts([]) };
       if (!current.portable && readRelease(store)?.releaseId !== current.releaseId) {
-        adoptLocal(store, await checkActiveInventory(client, config, current));
+        await adoptLocal(store, await checkActiveInventory(client, config, current));
       }
       return { mode, releaseId: current.releaseId, ...plannedCounts([]) };
     }
@@ -461,7 +465,7 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
       if (report.unchanged) return { mode, releaseId: base, day: current?.day,
         reason: report.reason, ...(report.key && { publicationKey: report.key }), ...plannedCounts([]) };
       if (!daySyntax.test(report.day)) throw new Error('R2 publication requires a valid frozen business day');
-      const plan = report.plan ?? planRelease({ candidate: report.output, root: store, previous: baseline });
+      const plan = report.plan ?? await planRelease({ candidate: report.output, root: store, previous: baseline });
       const diff = compareActive(baseline?.inventory, plan.inventory);
       if (mode === 'verify' && !diff.changed.length && !diff.removed.length) {
         markReleaseRun(report.run, store, 'unchanged');
@@ -503,15 +507,15 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
         ...(descriptor.portable && { portable: true }) } };
       entry = { value, etag: await putPointer(client, config, value, entry.etag, 'claim') };
     }
-    await executePending({ client, config, entry, descriptor, candidate, temporary: candidate ? undefined : scratch(), concurrency });
-    if (!descriptor.portable) adoptLocal(store, descriptor);
+    const uploadedBytes = await executePending({ client, config, entry, descriptor, candidate, temporary: candidate ? undefined : scratch(), concurrency });
+    if (!descriptor.portable) await adoptLocal(store, descriptor);
     else if (fs.existsSync(localCandidate)) markReleaseRun(path.dirname(localCandidate), store, 'published');
     if (descriptor.portable) {
       try { await cleanPortable({ client, bucket: config.stateBucket, readPointer: () => getState(client, config), parallel: bounded, now: now() }); }
       catch (error) { console.warn('Portable R2 cleanup deferred:', error.code ?? error.name); }
     }
     try { cleanReleaseRuns({ store }); } catch (error) { console.warn('Local release cleanup deferred:', error.code ?? error.name); }
-    return { mode, candidateId: id, releaseId: descriptor.releaseId, day: descriptor.day, ...plannedCounts(descriptor.operations) };
+    return { mode, candidateId: id, releaseId: descriptor.releaseId, day: descriptor.day, ...plannedCounts(descriptor.operations), uploadedBytes };
   } finally {
     try { if (temporary) fs.rmSync(temporary, { recursive: true, force: true }); }
     finally { unlock(); }
@@ -546,7 +550,8 @@ function githubSummary(report) {
   if (!process.env.GITHUB_STEP_SUMMARY) return;
   fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
     '### R2 ' + report.mode, '', `- 릴리스: ${report.releaseId ?? '—'}`,
-    `- 후보: ${report.candidateId ?? '—'}`, `- PUT 키: ${report.putKeys ?? 0} (${report.putBytes ?? 0} bytes)`,
+    `- 후보: ${report.candidateId ?? '—'}`, `- 공개 PUT 계획: ${report.putKeys ?? 0}개 (원문 ${report.putBytes ?? 0} bytes)`,
+    `- 이번 실행의 공개 PUT 본문: ${report.uploadedBytes ?? 0} bytes`,
     `- 철회: ${report.deleteKeys ?? 0}`,
     ...(report.mode === 'daily' && report.reason && !report.requiresFull
       ? [`- 유지한 공개일: ${report.day} (${report.reason}${report.publicationKey ? ', ' + report.publicationKey : ''})`] : []),

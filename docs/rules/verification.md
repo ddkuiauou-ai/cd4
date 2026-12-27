@@ -3,7 +3,7 @@
 ## 실행 환경
 
 - [package.json](../../package.json)의 스크립트를 `bun run <스크립트>`로 호출한다. Next.js와 `node --test`는 기존 Node 런타임으로 실행한다. 설치·lockfile·CI 전환은 별도 변경이다.
-- 실행 전 `bun --version`·`node --version`을 확인한다. Node는 [.nvmrc](../../.nvmrc)·[pnpm 설정](../../pnpm-workspace.yaml), 의존성은 [pnpm 잠금파일](../../pnpm-lock.yaml)을 따른다. 전체 정적 빌드·벤치마크의 [내부 검사](../../scripts/static-tools.cjs)는 Node 22.23.3과 pnpm 10.34.6을 요구한다.
+- 실행 전 `bun --version`·`node --version`·`pnpm --version`을 확인한다. [정적 빌드와 벤치마크](../../scripts/static-tools.cjs)는 [.nvmrc](../../.nvmrc)의 Node 22.24.0과 [packageManager](../../package.json)의 pnpm 10.34.10을 요구한다. [pnpm 설정](../../pnpm-workspace.yaml)의 Node 버전도 일치시킨다. 의존성은 [잠금파일](../../pnpm-lock.yaml)을 따른다.
 - 체크아웃 변경 뒤 차트 등 지연 로딩 구간만 실패하면 브라우저 예외·실패 요청과 설치 버전을 대조한다. 버전이 다르면 개발 서버를 멈추고 `pnpm install --frozen-lockfile` 후 다시 실행한다. [주가 차트 회귀](../../tests/detail-candlestick.test.cjs)는 설치된 라이브러리를 사용한다.
 - 개발 서버에서 Node 경고와 PostCSS 패닉이 함께 나오면 실행 중인 Node를 확인하고 서버를 재시작한다. 캐시 영향을 확인할 때는 서버를 중지한 뒤 `.next/dev/cache/turbopack`만 비우고 같은 Node로 재시작해 홈 HTTP 응답과 브라우저의 랭킹·CSS 로딩을 비교한다. 평소에는 `.nvmrc`의 Node로 `bun run dev`를 실행한다. nvm을 쓰는 셸에서는 `nvm use`로 전환하고, 해당 버전이 설치되어 있지 않으면 먼저 `nvm install`을 실행한다.
 - **프로덕션 빌드 전** `NODE_ENV`를 확인한다. 개발 셸에서 `development`가 상속됐다면 해당 실행에서 해제하거나 `production`으로 지정한다. `bun run build`와 `bun run build:static` 모두에 적용한다.

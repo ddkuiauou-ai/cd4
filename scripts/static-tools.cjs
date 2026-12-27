@@ -256,8 +256,8 @@ function diskPreflight(manifest, { inspectLegacyOutput = true } = {}) {
 function runtimeInfo({ enforce = false } = {}) {
   const result = spawnSync('pnpm', ['--version'], { cwd: ROOT, encoding: 'utf8' });
   const pnpm = result.status === 0 ? result.stdout.trim() : null;
-  if (enforce && (process.versions.node !== '22.23.3' || pnpm !== '10.34.6')) {
-    throw new Error(`Use pinned Node 22.23.3 and pnpm 10.34.6 (current Node ${process.versions.node}, pnpm ${pnpm || 'unavailable'}). pnpm-workspace.yaml pins the project Node runtime.`);
+  if (enforce && (process.versions.node !== '22.24.0' || pnpm !== '10.34.10')) {
+    throw new Error(`Use pinned Node 22.24.0 and pnpm 10.34.10 (current Node ${process.versions.node}, pnpm ${pnpm || 'unavailable'}). pnpm-workspace.yaml pins the project Node runtime.`);
   }
   return { node: process.versions.node, pnpm, platform: process.platform, arch: process.arch,
     cpuCount: os.availableParallelism(), totalMemoryBytes: os.totalmem() };

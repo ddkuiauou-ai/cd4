@@ -1,4 +1,4 @@
-useNodeVersion: 22.23.3
+useNodeVersion: 22.24.0
 strictPeerDependencies: true
 
 # Native tooling required by the installed compiler, CSS and CLI packages.

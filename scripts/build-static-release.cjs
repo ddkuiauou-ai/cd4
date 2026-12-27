@@ -4,14 +4,14 @@ const { createHash } = require('node:crypto');
 const { parseArgs } = require('node:util');
 const { setTimeout: sleep } = require('node:timers/promises');
 const {
-  ROOT, STAGE, readManifest, readJson, writeJson, sha256, filesBelow, outputFileForRoute, diskPreflight, freeBytes, sourceFingerprint, runtimeInfo,
+  STAGE, readManifest, readJson, writeJson, sha256, filesBelow, outputFileForRoute, diskPreflight, freeBytes, sourceFingerprint, runtimeInfo,
 } = require('./static-tools.cjs');
 const { runNodeStage, syncWorkspace, selectBuildSettings } = require('./build-static.cjs');
 const { sitemapInventory } = require('./verify-static.cjs');
 const { siteOrigin } = require('../config/site-origin.cjs');
 const { augmentMarketInput } = require('./augment-static-market-input.cjs');
 const { augmentDetailHistoryPacks } = require('./prepare-static-detail-history-packs.cjs');
-const { blob, documentAssetKeys, isRsc, operationReport, planRelease, publishRelease, readRelease,
+const { blob, documentAssetKeys, forEachCandidateFile, isRsc, operationReport, planRelease, publishRelease, readRelease,
   acquireStoreLock, releaseBuildState, writeReleaseBuildState } = require('./static-release-store.cjs');
 const { planRender, routeFingerprints } = require('./static-render-plan.cjs');
 const { RUNS, markReleaseRun, cleanReleaseRuns } = require('./clean-static-release.cjs');
@@ -76,10 +76,14 @@ function rankingObjects(input) {
   return { assets, unavailable };
 }
 
-function assembleCandidate({ output, input, manifest, changed, previous, store, previousDocuments, compressedHtml }) {
+async function assembleCandidate({ output, input, manifest, changed, previous, store, previousDocuments, compressedHtml }) {
   const changedRoutes = new Set(changed);
   const { assets: dependencies, unavailable } = rankingObjects(input);
   const retained = new Map();
+  const documents = [];
+  function collectAssets(assets) {
+    for (const asset of assets) if (asset.startsWith('static-data/')) dependencies.add(asset);
+  }
   for (const { path: address } of manifest.routes) {
     const key = outputFileForRoute(address);
     const file = path.join(output, key);
@@ -96,16 +100,18 @@ function assembleCandidate({ output, input, manifest, changed, previous, store, 
         const assets = previousDocuments[key];
         if (!previous.active.has(key) || !Array.isArray(assets)) throw new Error(`Missing checkpoint document: ${address}`);
         retained.set(key, assets);
-        for (const asset of assets) if (asset.startsWith('static-data/')) dependencies.add(asset);
+        collectAssets(assets);
         continue;
       }
       linkFile(blob(store, old.sha256), file);
     }
-    if (!compressed && !fs.existsSync(file)) throw new Error(`Missing generated document: ${address}`);
-    for (const asset of compressed?.dependencies ?? documentAssetKeys(fs.readFileSync(file, 'utf8'))) {
-      if (asset.startsWith('static-data/')) dependencies.add(asset);
+    if (compressed) collectAssets(compressed.dependencies);
+    else {
+      if (!fs.existsSync(file)) throw new Error(`Missing generated document: ${address}`);
+      documents.push(key);
     }
   }
+  await forEachCandidateFile(output, documents, (_, html) => collectAssets(documentAssetKeys(html.toString('utf8'))));
   const files = filesBelow(output);
   sitemapInventory(output, files, manifest, siteOrigin);
   if (!fs.readFileSync(path.join(output, 'robots.txt'), 'utf8').split(/\r?\n/).includes(`Sitemap: ${siteOrigin}/sitemap.xml`)) {
@@ -166,7 +172,8 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
   const workspace = path.join(STAGE, 'release-compiler-workspace');
   const settings = selectBuildSettings({ fingerprint: sourceCode });
   const env = { ...process.env, NODE_ENV: 'production', NEXT_OUTPUT_MODE: 'export', NEXT_TELEMETRY_DISABLED: '1',
-    NEXT_PUBLIC_STATIC_DOCUMENTS: '1', STATIC_BUILD_PROJECT_ROOT: ROOT,
+    // Turbopack IDs must be relative to the compiler copy, never the runner's checkout.
+    NEXT_PUBLIC_STATIC_DOCUMENTS: '1', STATIC_BUILD_PROJECT_ROOT: workspace,
     STATIC_RELEASE_BUILD_ID: sourceCode,
     STATIC_BUILD_CPUS: settings.workers, STATIC_BUILD_CONCURRENCY: settings.concurrency,
     STATIC_BUILD_SAMPLE: '', STATIC_RELEASE_PARAMS: '', STATIC_BUILD_REUSE: '0' };
@@ -249,8 +256,6 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
       envNext.STATIC_RELEASE_PARAMS = path.join(run, 'render-params.json');
       writeJson(envNext.STATIC_RELEASE_PARAMS, selection.changed);
     }
-    // Webpack includes generated app module locations in its numeric module IDs.
-    // Keep the compiler path stable across releases and independent local stores.
     const baseReleaseId = previous?.releaseId ?? null;
     const candidateState = { source, packInput, sourceCode, routes, snapshotId: manifest.snapshotId,
       compilerWorkspace: workspace, buildId: envNext.STATIC_RELEASE_BUILD_ID,
@@ -258,9 +263,9 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
     const previousYear = portable && readJson(path.join(state.source, 'manifest.json')).referenceDate?.slice(0, 4);
     const compressedHtml = previousYear && sourceManifest.referenceDate?.slice(0, 4) !== previousYear ? new Map() : undefined;
     let output, assets, result, plan, retained;
-    function publishCandidate() {
+    async function publishCandidate() {
       if (external) {
-        plan = planRelease({ candidate: output, previous, retained, previousDocuments: portable ? state.documents : undefined, compressedHtml });
+        plan = await planRelease({ candidate: output, previous, retained, previousDocuments: portable ? state.documents : undefined, compressedHtml });
         candidateState.documents = plan.documents;
         return { releaseId: plan.releaseId, dryRun: true, totalObjects: plan.inventory.objects.length,
           ...operationReport(plan.operations, plan.rollbackOperations), objectWrites: 0, bytesWritten: 0, pointerWrites: 0 };
@@ -269,7 +274,7 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
         beforeCommit(pending) { writeReleaseBuildState(root, pending.releaseId, candidateState); } });
     }
     async function exportCandidate(name, reusePreview) {
-      const buildArgs = [path.join(workspace, 'node_modules', 'next', 'dist', 'bin', 'next'), 'build', '--webpack'];
+      const buildArgs = [path.join(workspace, 'node_modules', 'next', 'dist', 'bin', 'next'), 'build', '--turbopack'];
       const exported = path.join(workspace, 'out');
       output = path.join(run, 'out');
       candidateState.candidateOut = output;
@@ -291,7 +296,7 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
         // The export is self-contained. Keep the compiler cache for subsequent builds.
         fs.rmSync(path.join(workspace, '.next', 'server'), { recursive: true, force: true });
       }
-      ({ assets, retained } = assembleCandidate({ output, input: packInput, manifest, changed: selection.changed,
+      ({ assets, retained } = await assembleCandidate({ output, input: packInput, manifest, changed: selection.changed,
         previous: reusePreview ? previous : null, store: root, previousDocuments: portable ? state.documents : undefined, compressedHtml }));
     }
     const releaseCompiler = await waitForCompiler();
@@ -313,7 +318,7 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
       fs.mkdirSync(cache, { recursive: true });
       fs.writeFileSync(runtimeFile, runtime);
       await exportCandidate('next-build', prior);
-      try { result = publishCandidate(); }
+      try { result = await publishCandidate(); }
       catch (error) {
         if (error.code !== 'IMMUTABLE_OBJECT_COLLISION' || !error.key.startsWith('_next/static/')) throw error;
         if (portable) return finishPrepare({ requiresFull: true, reason: 'incompatible-compiler-output', key: error.key });
@@ -323,7 +328,7 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
         candidateState.buildId = envNext.STATIC_RELEASE_BUILD_ID;
         selection = planRender(routes, state?.routes, false);
         await exportCandidate('next-build-full-fallback', false);
-        result = publishCandidate();
+        result = await publishCandidate();
         report.fallback = { reason: 'shared immutable object collision', key: error.key };
       }
     } finally {

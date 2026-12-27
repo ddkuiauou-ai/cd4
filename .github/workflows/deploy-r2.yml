@@ -176,6 +176,7 @@ jobs:
           [IO.File]::AppendAllLines($env:GITHUB_PATH, [string[]]@($tools, $rsyncDir), $utf8)
           [IO.File]::AppendAllLines($env:GITHUB_ENV, [string[]]@(
             "STATIC_RELEASE_HOME=$homeDir"
+            "STATIC_BUILD_CPUS=$([Math]::Min(6, [Environment]::ProcessorCount))"
             "npm_config_store_dir=$store"
             'GIT_CONFIG_COUNT=1'
             'GIT_CONFIG_KEY_0=core.autocrlf'

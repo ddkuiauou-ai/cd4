@@ -12,7 +12,7 @@
    Set-Location -LiteralPath 'C:\soul\cd4'
    $win = (Resolve-Path -LiteralPath '.static-build\win').Path
    $env:CD4_WINDOWS_RELEASE_HOME = Join-Path $win 'stage-rehearsal'
-   $env:CD4_WINDOWS_TOOLS = Join-Path $win 'tools'
+   $env:CD4_WINDOWS_TOOLS = Join-Path $win 'tools-1224'
    Set-Location -LiteralPath (Join-Path $win 'full-candidate-runner')
    $registrationToken = Read-Host 'GitHub runner registration token' -MaskInput
    .\config.cmd --url 'https://github.com/ddkuiauou-ai/cd4' --token $registrationToken --name cd4-r2-windows --labels cd4-r2-windows --ephemeral --no-default-labels
@@ -36,9 +36,11 @@ Windows에서는 Next 출력 폴더로 향하는 파일 핸들이 잠시 남아 
 | 저장소 | `C:\soul\cd4` |
 | Windows 작업 디렉터리 | `.static-build/win` |
 | 앱 소스 | `.static-build/win/code`에 격리한 `079783335e857137e81b8306187419cae88caea8` |
-| 빌드 도구 | Node 22.23.3, pnpm 10.34.6, Bun 1.4.2, cwRsync 3.5.1 |
+| 운영 빌드 도구 | `tools-1224`의 Node 22.24.0, pnpm 10.34.10, cwRsync 3.5.1 |
+| 기존 후보 재현 도구 | `tools`의 Node 22.23.3, pnpm 10.34.6, cwRsync 3.5.1과 Bun 1.4.2 |
 | 빌드 홈 | `.static-build/win/stage-rehearsal` |
-| Defender 폴더 예외 | `.static-build/win/stage-rehearsal/release-builds` |
+| 컴파일 작업 폴더의 pnpm 저장소 | 이 PC에서 같은 빌드 홈을 재사용할 때는 저장소 루트에서 `$env:npm_config_store_dir=(Resolve-Path '.static-build/win/pnpm-store').Path`로 맞춘다. 운영 워크플로는 자동으로 지정한다. |
+| Defender 폴더 예외 | 기존 기록의 `release-builds`와 2026-12-28에 추가 확인한 `release-compiler-workspace/.next/server/app`, `release-compiler-workspace/out` (모두 빌드 홈 기준) |
 | GitHub Actions Runner | Windows x64 2.338.2. 압축은 `.static-build/win`, 설치는 그 아래 `full-candidate-runner` |
 | 비교 기준 | `stage-rehearsal/release-builds/release-unSbJh`에 보관한 Windows 로컬 전 종목 후보 |
 
@@ -67,7 +69,9 @@ Windows에서는 Next 출력 폴더로 향하는 파일 핸들이 잠시 남아 
 - 앱 소스는 위 커밋을 `git -c core.autocrlf=false archive`로 내보내 `code`에 풀고, 해당 디렉터리에서 고정 버전의 pnpm으로 `pnpm install --prod=false --frozen-lockfile --store-dir <절대 경로>\pnpm-store`를 실행한다. 저장소는 `.static-build/win/pnpm-store`를 사용한다. `code`와 빌드 홈은 같은 NTFS 볼륨에 둔다.
 - Windows 어댑터는 cwRsync가 읽을 수 있는 경로로 변환하고, 컴파일 작업 폴더의 의존성은 고정된 pnpm 저장소에서 오프라인으로 설치한다. 로컬 빌드 홈에서는 디렉터리 연결에 junction, 파일 연결에 하드링크를 쓴다. 빌드 소스의 줄바꿈은 LF 아카이브로 맞춘다.
 - DB 값은 저장소 루트의 로컬 `.env`에서 `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`로 읽는다. 이 절차의 DB는 `dcd`다. 서버 인증서를 검증할 CA는 `.static-build/win/postgres-root.crt`에 두고 `verify-full` TLS를 사용한다. 접속 값은 이 PC의 로컬 설정에 입력한다. [PostgreSQL TLS 설정](windows-postgres-tls.md)
-- Defender 예외 대상은 위 표의 후보 폴더다. 이 PC에서는 기존 예외를 적용한 상태에서 실시간 보호를 켜고 실행한다. 예외 경로를 달리하면 후보 조립 시간을 비교할 때 그 차이를 기록한다.
+- 이 PC에서는 실시간 보호를 유지한다. 위 표의 컴파일 출력 두 폴더는 사용자 승인으로 다음 빌드에도 예외가 유지된다. 빌드 스크립트에서 Windows 보안 설정을 변경하지 않는다.
+- 빌드 시간을 비교할 때는 같은 동결 입력과 같은 빌드 홈을 사용한다. `next-build.json`부터 `report.json`까지의 후처리 시간을 별도로 기록하고 추가 HTML 전수 검사는 후보가 완성된 뒤 실행한다. [2026-12-28 후보 조립 시간 분석](static-bundler-review-2026-12-27.md#후보-조립-시간이-늘어난-원인)
+- [전 종목 재빌드](static-bundler-review-2026-12-27.md#기존-windows-러너에서-전-종목-재빌드)에서 확인한 HTML 동시 읽기 상한은 4개다. 전체·데일리의 렌더링 작업자 수와 독립적으로 조립과 게시 계획에 적용한다.
 
 ## 2026년 11월 30일 검증
 

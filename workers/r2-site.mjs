@@ -17,7 +17,7 @@ const marketCsv = /^downloads\/market\/(\d{4}-\d{2}-\d{2})\.csv$/;
 const rankingCsv = new RegExp(`^ranking-data/(?:companies-marketcap|securities-(?:${metrics}))\\.csv$`);
 const hashedTable = /^static-data\/(?:shared\/[a-f0-9]{2}\/[a-f0-9]{20}\.json|ranking\/shared\/[a-f0-9]{2}\/[a-f0-9]{20}\.csv)$/;
 const sitemap = /^sitemaps\/(?:core|companies|securities)-\d+\/sitemap\.xml$/;
-const nextAsset = /^_next\/static\/(?:[\w.()[\]-]+\/)*[\w.()[\]-]+\.(?:js|css|svg|ttf|woff2?|png|jpg|webp|avif|gif|wasm)$/;
+const nextAsset = /^_next\/static\/(?:[\w.()~[\]-]+\/)*[\w.()~[\]-]+\.(?:js|css|svg|ttf|woff2?|ico|png|jpg|webp|avif|gif|wasm)$/;
 const contentTypes = {
   '.html': 'text/html; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.csv': 'text/csv; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -56,6 +56,17 @@ function matchingTag(condition, tag) {
     .some(match => match[1] === tag);
 }
 
+function acceptsGzip(request) {
+  // Cloudflare can replace Accept-Encoding on its way to the Worker.
+  const value = request.cf?.clientAcceptEncoding ?? request.headers.get('accept-encoding') ?? '';
+  const weights = new Map(value.toLowerCase().split(',').map(entry => {
+    const [name, quality = '1'] = entry.split(/;\s*q\s*=\s*/);
+    return [name.trim(), Number(quality)];
+  }));
+  const gzip = weights.get('gzip') ?? weights.get('*') ?? 0;
+  return gzip > 0 && gzip >= (weights.get('identity') ?? 0);
+}
+
 const worker = {
   async fetch(request, { CD_STATIC: bucket }) {
     const { method } = request;
@@ -80,7 +91,11 @@ const worker = {
     object.writeHttpMetadata(headers);
     if (!headers.has('content-type')) headers.set('content-type', contentTypes[key.slice(key.lastIndexOf('.'))]);
     if (!headers.has('cache-control')) headers.set('cache-control', nextAsset.test(key) || hashedTable.test(key) ? immutable : revalidate);
-    headers.set('etag', object.httpEtag);
+    const gzip = headers.get('content-encoding') === 'gzip';
+    const decode = gzip && !acceptsGzip(request);
+    if (gzip) headers.set('vary', 'Accept-Encoding');
+    if (decode) headers.delete('content-encoding');
+    headers.set('etag', decode ? 'W/' + object.httpEtag : object.httpEtag);
     headers.set('x-content-type-options', 'nosniff');
     if (marketCsv.test(key)) {
       for (const name of ['market-reference-date', 'market-row-count']) {
@@ -89,10 +104,12 @@ const worker = {
       }
     }
     if (method === 'HEAD' ? matchingTag(condition, object.httpEtag) : !object.body) {
-      return new Response(null, { status: 304, headers });
+      return new Response(null, { status: 304, headers, encodeBody: 'manual' });
     }
-    headers.set('content-length', String(object.size));
-    return new Response(method === 'HEAD' ? null : object.body, { headers, encodeBody: 'manual' });
+    if (!decode) headers.set('content-length', String(object.size));
+    let body = method === 'HEAD' ? null : object.body;
+    if (decode && body) body = body.pipeThrough(new DecompressionStream('gzip'));
+    return new Response(body, { headers, encodeBody: 'manual' });
   },
 };
 

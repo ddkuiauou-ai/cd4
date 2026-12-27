@@ -1,7 +1,5 @@
 import type { NextConfig } from "next";
-import type { webpack } from "next/dist/compiled/webpack/webpack";
 import { PHASE_DEVELOPMENT_SERVER } from "next/constants";
-import { createHash } from "node:crypto";
 import path from "path";
 
 const outputMode = process.env.NEXT_OUTPUT_MODE?.toLowerCase();
@@ -14,63 +12,10 @@ const positiveInteger = (name: string, fallback: number) => {
   return Number(value);
 };
 
-// Flight loader queries contain URL-encoded JSON. Windows separators appear
-// twice in that JSON, so normalize them before stripping the workspace path.
-export function releaseRequestNormalizer(context: string) {
-  const root = context.replaceAll('\\', '/') + '/';
-  const encoded = encodeURIComponent(root);
-  return (request: string) => request.replaceAll('%5C%5C', '%2F').replaceAll('%5C', '%2F')
-    .replaceAll('\\', '/').replaceAll(encoded, './').replaceAll(root, './');
-}
-
-const staticReleaseClientIds = {
-  apply(compiler: webpack.Compiler) {
-    const name = 'StaticReleaseClientEntryIds';
-    const isFlightEntry = (request: string) => /next-flight-client-entry-loader(?:\.js)?\?/.test(request);
-    const normalized = releaseRequestNormalizer(compiler.context);
-    const digest = (value: string) => createHash('sha256').update(value).digest('hex').slice(0, 20);
-    compiler.hooks.compilation.tap(name, (compilation: webpack.Compilation) => {
-      compilation.hooks.moduleIds.tap({ name, stage: -10 }, (modules: Iterable<webpack.Module>) => {
-        for (const entry of modules) {
-          const request = entry.identifier();
-          if (isFlightEntry(request)) compilation.chunkGraph.setModuleId(entry, 'cd-flight-' + digest(normalized(request)));
-        }
-      });
-      compilation.hooks.chunkIds.tap({ name, stage: -10 }, (chunks: Iterable<{
-        name?: string; id: string | number | null; ids: (string | number)[] | null;
-        runtime?: string | Iterable<string>; idNameHints: Iterable<string>;
-      }>) => {
-        const graph = compilation.chunkGraph;
-        const assigned = new Set<string>();
-        for (const chunk of chunks) {
-          if (chunk.name || chunk.id !== null) continue;
-          if (!graph.getChunkRootModules(chunk).some((entry: webpack.Module) => isFlightEntry(entry.identifier()))) continue;
-          const members = Array.from(graph.getChunkModulesIterable(chunk), (entry: webpack.Module) => normalized(entry.identifier())).sort();
-          const runtime = typeof chunk.runtime === 'string' ? [chunk.runtime] : [...(chunk.runtime ?? [])].sort();
-          const hints = [...chunk.idNameHints].sort();
-          const id = 'cd-flight-chunk-' + digest(JSON.stringify([runtime, hints, members]));
-          if (assigned.has(id)) throw new Error('Duplicate static release chunk signature');
-          assigned.add(id);
-          chunk.id = id;
-          chunk.ids = [chunk.id];
-        }
-      });
-    });
-  },
-};
-
 const nextConfig = (phase: string): NextConfig => ({
   trailingSlash: true,
   output: outputMode === 'export' ? 'export' : 'standalone',
-  ...(releaseBuildId
-    ? {
-      generateBuildId: async () => releaseBuildId,
-      webpack(config, { isServer }) {
-        if (!isServer) config.plugins.push(staticReleaseClientIds);
-        return config;
-      },
-    }
-    : {}),
+  ...(releaseBuildId ? { generateBuildId: async () => releaseBuildId } : {}),
 
   images: {
     unoptimized: true,

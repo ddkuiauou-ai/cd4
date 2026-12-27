@@ -3,6 +3,8 @@ const { createReadStream, createWriteStream } = require('node:fs');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const { setTimeout: sleep } = require('node:timers/promises');
+const { promisify } = require('node:util');
+const gzip = promisify(require('node:zlib').gzip);
 const { siteOrigin } = require('../config/site-origin.cjs');
 
 const hash = (value, algorithm = 'sha256', encoding = 'hex') => createHash(algorithm).update(value).digest(encoding);
@@ -20,6 +22,14 @@ const s3Code = body => {
 const strongEtag = value => typeof value === 'string' && /^"[\x21\x23-\x7e\x80-\xff]*"$/.test(value);
 const identityEncoding = { 'accept-encoding': 'identity' };
 const unencoded = response => (response.headers.get('content-encoding') ?? 'identity').toLowerCase() === 'identity';
+
+// Keep release IDs and change detection based on the original files. Sign the stored bytes.
+async function gzipIfSmaller(body, headers) {
+  const compressed = await gzip(body, { level: 6 });
+  if (compressed.length >= Buffer.byteLength(body)) return body;
+  headers['content-encoding'] = 'gzip';
+  return compressed;
+}
 
 async function matchesBody(response, body) {
   const expected = Buffer.from(body);
@@ -172,12 +182,15 @@ function createR2Client(config, { request = fetch, now = () => new Date(), pause
 
   async function putJson(bucket, key, value, etag = null) {
     if (etag !== null && !strongEtag(etag)) throw new Error('R2 private state write requires a strong ETag');
-    const body = JSON.stringify(value);
-    const response = await call('PUT', bucket, key, { body, headers: {
+    const json = JSON.stringify(value);
+    const headers = {
       'content-type': 'application/json', 'cache-control': 'no-store', ...(etag ? { 'if-match': etag } : { 'if-none-match': '*' }),
-    } });
+    };
+    const candidate = key.startsWith('cd-release/candidates/');
+    const body = candidate ? await gzipIfSmaller(json, headers) : json;
+    const response = await call('PUT', bucket, key, { body, headers });
     await response.body?.cancel().catch(() => {});
-    if (response.status === 412) {
+    if (response.status === 412 && !candidate) {
       // A transport retry can get a 412 after the original PUT was applied.
       try {
         const stored = await call('GET', bucket, key, { headers: identityEncoding });
@@ -186,20 +199,23 @@ function createR2Client(config, { request = fetch, now = () => new Date(), pause
           if (await matchesBody(stored, body)) return latest;
         } else await stored.body?.cancel();
       } catch { /* The conditional write remains unconfirmed. */ }
-      throw Object.assign(new Error('R2 private state changed concurrently'), { code: 'R2_CONFLICT' });
     }
+    // register() checks immutable descriptors by ID after a conflicting or retried PUT.
+    if (response.status === 412) throw Object.assign(new Error('R2 private state changed concurrently'), { code: 'R2_CONFLICT' });
     const latest = response.headers.get('etag');
     if (!response.ok || !strongEtag(latest)) throw new Error('R2 private state write could not be confirmed');
     return latest;
   }
 
-  async function putObject(bucket, object, file) {
+  async function putObject(bucket, object, raw) {
     const headers = Object.fromEntries(Object.entries(object.headers).map(([name, value]) => [
       name.startsWith('x-market-') ? 'x-amz-meta-' + name.slice(2) : name, value,
     ]));
-    const response = await call('PUT', bucket, object.key, { headers, file, sha256: object.sha256, bytes: object.bytes });
+    const body = /\.(?:html|json|csv)$/.test(object.key) ? await gzipIfSmaller(raw, headers) : raw;
+    const response = await call('PUT', bucket, object.key, { headers, body, sha256: body === raw ? object.sha256 : undefined });
     await response.body?.cancel();
     if (!response.ok) throw new Error(`R2 object PUT failed (${response.status})`);
+    return body.length;
   }
 
   async function putPrivateObject({ key, sha256, bytes }, file) {
