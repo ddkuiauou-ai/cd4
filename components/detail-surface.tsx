@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useMemo, type ReactNode } from 'react';
 import { prepareDetailAnalysis, priceObservations, validRange } from './detail-analysis';
 export { prepareDetailAnalysis } from './detail-analysis';
-import { historyCsvRows, priceCsvRows } from '@/lib/csv/detail';
+import { historyCsvRows, priceCsvRows, type CsvCoverage } from '@/lib/csv/detail';
 import { DetailCsvPreview } from './detail-csv-preview';
 import { MarketcapRangeLink, useMarketcapChartRange } from './marketcap-chart-range';
 import { ReadingProvider, ReadingRange, PeriodComparison, PriceTrace, AmountHistory } from './detail-reading';
@@ -22,6 +22,8 @@ import { companyLogoKey } from '@/lib/company-logos';
 import { recentDetailPath } from '@/lib/recent-securities';
 import { siteConfig } from '@/config/site';
 import { detailBreadcrumbs, jsonLd } from '@/lib/structured-data';
+import { detailDatasets, detailWebPage } from '@/lib/detail-structured-data';
+import type { DetailSearchAnswer } from '@/lib/detail-search';
 import type { DetailSecurityRow, DetailCompanyView, DetailCorporation, DetailPublication } from './detail-types';
 import { CompanyProfile, CompanyMarketcapOverview } from './company-detail-overview';
 import { DetailHeaderOutline, DetailInlineOutline, DetailInvestorNavigation, DetailInvestorRail, DetailMarketcapSwitch, DetailMarketcapTitleSwitch, DetailMetricMenu, type DetailRailFact } from './detail-investor-navigation';
@@ -44,7 +46,7 @@ import {
 import { RecentSecurityTracker } from './recent-security-tracker';
 import { CsvDownloadButton } from './CsvDownloadButton';
 import { ChartWhenVisible, observeApproach, useStaticRecordAnchor } from './detail-chart-visibility';
-import { PendingChart } from './record-loading';
+import { RecordLoading } from './record-loading';
 import type { DetailTrendPreview } from './detail-chart-observations';
 import ShareButton from './share-button';
 import CompanyLogo from './CompanyLogo';
@@ -70,6 +72,7 @@ type Ranking = { currentRank: number | null; priorRank?: number | null; rankDate
 const single = (value: string | string[] | undefined) => Array.isArray(value) ? value[0] : value;
 
 export interface DetailSurfaceProps {
+  answer?: DetailSearchAnswer;
   security: DetailSecurityView | null;
   company: DetailCompanyView | null;
   companySecs: DetailSecurityRow[];
@@ -110,12 +113,14 @@ export interface DetailAnalysis {
   annualRows: DetailAnnualRow[];
   hasHistory: boolean;
   historyEnd?: string;
+  historyCsv?: CsvCoverage;
+  priceCsv?: CsvCoverage;
   previousValuation?: ValuationObservation | null;
   priceAnnual?: DetailAnnualRow[];
 }
 
 type DetailSnapshotAnalysis = Pick<DetailAnalysis, 'priorObservation' | 'priorIsPreviousTrade' | 'snapshotChange' | 'snapshotDifference' | 'priorValueSign'
-  | 'snapshotComparisonReason' | 'hasHistory' | 'historyEnd' | 'previousValuation'>;
+  | 'snapshotComparisonReason' | 'hasHistory' | 'historyEnd' | 'historyCsv' | 'priceCsv' | 'previousValuation'>;
 
 const stateLabels: Record<string, string> = {
   source_missing: '원천 미제공', unsupported: '미지원', row_missing: '원천 행 미제공', unexplained_missing: '자료 확인 필요', no_observation: '관측 없음',
@@ -141,7 +146,7 @@ export function DetailSurface(props: DetailSurfaceProps) {
   const pageLabel = companyPage ? basic ? '기업 개요' : '시가총액' : label;
   const name = companyPage ? company?.companyKorName || company?.companyName || '기업' : security ? securityName(security) : '종목';
   const route = companyPage && company ? companyPath(company, basic ? undefined : 'marketcap') : security ? securityPath(security, metric) : '/marketcaps';
-  const rankingRoute = companyPage ? '/marketcaps' : '/' + metric;
+  const rankingRoute = companyPage ? '/' : '/' + metric;
   const rankingLabel = companyPage ? '기업 시가총액 순위' : label + ' 순위';
   const secCode = security ? securityRouteCode(security) : company?.companyId || '';
   const stem = (companyPage ? company?.routeCode || company?.companyId || 'company' : secCode).replace(/[.]/g, '-');
@@ -186,6 +191,7 @@ export function DetailSurface(props: DetailSurfaceProps) {
   const prior = snapshotAnalysis.priorObservation;
   const immediatePrior = snapshotAnalysis.priorIsPreviousTrade;
   const { hasHistory, historyEnd } = snapshotAnalysis;
+  const { historyCsv, priceCsv } = snapshotAnalysis;
   const rangePending = historyPending && !initialAnalysis;
 
   const navSecurity = security && !companyPage && !basic && hasHistory && !metricAvailable(security, metric)
@@ -259,7 +265,7 @@ export function DetailSurface(props: DetailSurfaceProps) {
   const pendingHistory = historyPending && !historyError && !invalid;
   const state = invalid ? <p role="alert" className="investor-muted">시작일과 종료일을 확인해 주세요. 시작일은 종료일 이전이어야 합니다.</p> : historyError
     ? <p className="investor-muted">이력 자료를 표시할 수 없습니다.</p> : historyPending && !compactActions && !marketcapDetail
-      ? <p role="status" className="investor-pending">이력 자료를 불러오는 중…</p> : null;
+      ? <p className="investor-pending"><RecordLoading label="이력 자료를 불러오는 중…" /></p> : null;
   const showHistoryCsv = !basic && hasHistory;
   const fileMetric = companyPage ? 'company-marketcap' : metric;
   const fileLabel = name + ' ' + (aggregateMarketcap ? '기업 합산 시가총액' : marketcapDetail ? '종목 시가총액' : pageLabel) + ' 전체 이력 CSV';
@@ -280,7 +286,7 @@ export function DetailSurface(props: DetailSurfaceProps) {
   const csvRows = useMemo(() => !showHistoryCsv || historyPending || historyError || deferred ? undefined
     : historyCsvRows({ metric, companyPage, sourceHistory, prices }),
   [showHistoryCsv, historyPending, historyError, deferred, metric, companyPage, sourceHistory, prices]);
-  const download = (showHistoryCsv || headerCompact && historyPending) && <div id="history-download" className={`investor-history-action ${styles.historyAction}`}>
+  const download = (showHistoryCsv || headerCompact && historyPending && canShowMetric) && <div id="history-download" className={`investor-history-action ${styles.historyAction}`}>
     <CsvDownloadButton key={fileName} data={csvRows}
       loadData={deferred && hasHistory ? async () => {
         const [sourceHistory, prices] = await Promise.all([deferred.loadCsvRows(), deferred.loadPriceCsvRows()]);
@@ -315,27 +321,24 @@ export function DetailSurface(props: DetailSurfaceProps) {
     : null;
   const currentRank = validRank(marketcapDetail && !companyPage && security?.historicalPeriod ? null : ranking?.currentRank);
   const order: DetailRecord[] = [];
-  const waitForHistory = (skeleton: ReactNode, label: string) => {
-    if (!props.deferredHistory) return skeleton;
-    if (historyError) return <p role="alert">{historyError} <button type="button" onClick={onRetry}>다시 시도</button></p>;
-    return <ChartWhenVisible onApproach={props.deferredHistory.request} fallback={skeleton}>
-      <PendingChart label={label}>{skeleton}</PendingChart>
-    </ChartWhenVisible>;
-  };
+  const historyLoading = (label: string) => ({ label, onApproach: deferred?.request });
 
   const priceHistoryLabel = '주가·거래량';
   const priceHistory = () => section('price-history', `${companyPage && marketcapDetail ? '대표 보통주' : name} ${priceHistoryLabel}`,
-    invalid ? state : deferred?.pricesFailed ? <p role="alert">주가 자료를 불러오지 못했습니다. <button type="button" onClick={deferred.retryPrices}>다시 시도</button></p>
-      : deferred?.pricesPending ? <ChartWhenVisible onApproach={deferred.requestPrices} fallback={<DetailChartSkeleton variant="price" />}>
-          <PendingChart label="주가 이력을 불러오는 중"><DetailChartSkeleton variant="price" /></PendingChart>
-        </ChartWhenVisible>
-      : !deferred && headerCompact && pendingHistory ? <DetailChartSkeleton variant="price" />
+    <>{invalid ? state : deferred?.pricesFailed ? <p role="alert">주가 자료를 불러오지 못했습니다. <button type="button" onClick={deferred.retryPrices}>다시 시도</button></p>
+      : deferred?.pricesPending || (!deferred && headerCompact && pendingHistory)
+      ? <DetailChartSkeleton variant="price" loading={{ label: '주가 이력을 불러오는 중', onApproach: deferred?.requestPrices }} />
       : !deferred && state ? state
       : !prices.some(row => sourceValue(row.close) != null) ? <p className="investor-muted" role="status">
         {companyPage && !security ? '대표 보통주 거래 자료가 없습니다.' : '제공된 주가·거래량 이력이 없습니다.'}
       </p> : <DetailPriceHistory rows={prices} start={start} end={end} usePlotSkeleton={headerCompact}
         staticPreview={Boolean(deferred)}
-        marketcapRange={marketcapDetail ? { initial: single(search.priceRange) } : undefined} />,
+        marketcapRange={marketcapDetail ? { initial: single(search.priceRange) } : undefined} />}
+      {marketcapDetail && priceCsv && !historyError && !deferred?.pricesFailed && <p className="investor-muted">
+        주가 CSV · {priceCsv.start} ~ {priceCsv.end} · {priceCsv.count.toLocaleString('ko-KR')}행
+        <br />거래일별 수정시가·수정고가·수정저가·수정종가와 거래량을 엑셀에서 열 수 있습니다.
+      </p>}
+    </>,
     marketcapDetail ? <div className="flex flex-wrap items-center gap-2">
       {companyPage && security && <span className="investor-muted">{securityName(security)}{security.ticker && ' · ' + security.ticker}</span>}
       {security && <CsvDownloadButton key={security.securityId + ':' + (security.selectedPeriod?.periodId ?? '')} compact
@@ -386,13 +389,15 @@ export function DetailSurface(props: DetailSurfaceProps) {
     if (!hasHistory) return averages;
     return { ...averages, body: <>
       {averages.body}
-      <DetailCsvPreview {...props} unitNote={reading.events.some(e => e.field === metric)
+      <DetailCsvPreview {...props} coverage={historyCsv} unitNote={reading.events.some(e => e.field === metric)
         ? '주당 금액은 분할·병합 당시의 공개값입니다.' : undefined} />
     </> };
   };
   const extra = (kind: 'distribution' | 'monthly') => section(kind === 'distribution' ? 'metric-analysis' : 'monthly-records',
-    kind === 'distribution' ? '과거 분포' : '월별 기록', compactActions && (pendingHistory || props.deferredHistory && historyError)
-      ? waitForHistory(<DetailChartSkeleton variant={kind} />, kind === 'distribution' ? '과거 분포를 불러오는 중' : '월별 기록을 불러오는 중')
+    kind === 'distribution' ? '과거 분포' : '월별 기록', compactActions && deferred && historyError
+      ? <p role="alert">{historyError} <button type="button" onClick={onRetry}>다시 시도</button></p>
+      : compactActions && pendingHistory
+      ? <DetailChartSkeleton variant={kind} loading={historyLoading(kind === 'distribution' ? '과거 분포를 불러오는 중' : '월별 기록을 불러오는 중')} />
       : state || <DetailFinancialAnalysis rows={selected} metric={metric} name={name} kind={kind} currentValue={snapshot.value} />);
   const perShare = metric === 'eps' || metric === 'bps';
   const dividendComparison = dividend && members.filter(member => member.dividendHistory?.some(row => row[metric] != null)
@@ -415,8 +420,11 @@ export function DetailSurface(props: DetailSurfaceProps) {
           annual={metric === 'bps'} trendPreview={deferred.preview} awaitingHistory={historyPending} requestHistory={deferred.request}
           historyError={historyError} retry={onRetry} withStatistics />
       : marketcapDetail && pendingHistory && !deferred?.staticMarketcapReady
-      ? <DetailChartSkeleton variant="marketcap" marketcapScope={companyPage ? 'company' : 'security'} customRange={Boolean(start || end)} /> : financialMetric && pendingHistory
-      ? <DetailChartSkeleton variant={financialMetric} customRange={Boolean(start || end)} /> : state || (marketcapDetail
+      ? <DetailChartSkeleton variant="marketcap" marketcapScope={companyPage ? 'company' : 'security'}
+          customRange={Boolean(start || end)} loading={historyLoading('시가총액 추이를 불러오는 중')} />
+      : financialMetric && pendingHistory
+      ? <DetailChartSkeleton variant={financialMetric} customRange={Boolean(start || end)} loading={historyLoading(`${metricTitle} 불러오는 중`)} />
+      : state || (marketcapDetail
       ? <InteractiveChartSection companyMarketcapData={security?.historicalPeriod ? null : company}
         selectedSecurityId={companyPage ? undefined : security?.securityId} start={start} end={end}
         rows={selected} selectedLabel={companyPage ? '기업 합산' : name} initialRange={single(search.capRange)} staticPreview={Boolean(deferred)} />
@@ -451,7 +459,7 @@ export function DetailSurface(props: DetailSurfaceProps) {
     order.push({ id: 'company-information', label: '기업 개요', body: <CompanyProfile company={company} members={members} title="기업 개요" /> });
   } else if (canShowMetric || marketcapDetail) {
     const waiting = pendingHistory || deferred?.pricesPending;
-    const loading = <p className="investor-muted" role="status">선택 기간의 기록을 불러오는 중…</p>;
+    const loading = <RecordLoading label="선택 기간의 기록을 불러오는 중…" />;
     const fetchHistory = () => { deferred?.request(); deferred?.requestPrices(); };
     const loadingBoth = waiting && !historyError && !deferred?.pricesFailed
       ? <ChartWhenVisible onApproach={fetchHistory} fallback={loading}>{loading}</ChartWhenVisible>
@@ -479,7 +487,8 @@ export function DetailSurface(props: DetailSurfaceProps) {
         order.push(extra('distribution'), insights, priceHistory(), extra('monthly'), annual(), average());
         break;
       case 'pbr':
-        order.push(section('book-value', '연말 BPS', pendingHistory ? waitForHistory(<DetailChartSkeleton variant="bps" customRange={custom} withStatistics={false} />, '연말 BPS 이력을 불러오는 중') : state || <DetailHistoryChart rows={companion}
+        order.push(section('book-value', '연말 BPS', pendingHistory ? <DetailChartSkeleton variant="bps" customRange={custom}
+          withStatistics={false} loading={historyLoading('연말 BPS 이력을 불러오는 중')} /> : state || <DetailHistoryChart rows={companion}
           label="BPS" unit="원" metric="bps" annual selectedStart={start} selectedEnd={end || analysisEnd} customRange={custom} />,
         security && metricAvailable(security, 'bps') && <MarketcapRangeLink prefetch={false} href={detailHref(securityPath(security, 'bps'), scope)}>BPS 상세 보기</MarketcapRangeLink>),
         insights, priceHistory(), annual(), average());
@@ -591,6 +600,10 @@ export function DetailSurface(props: DetailSurfaceProps) {
   if (valuation && previous) fact('1년 전 기준', compactActions ? formatInvestorAmount(previous.metric, info.unit) : detailValue(previous.metric, info.unit), previous.date);
   if (rankText) fact(companyPage ? '기업 순위' : label + ' 순위', rankText, ranking?.rankDate, rankHref);
   const metricGroups = detailNavGroups({ company, security: navSecurity, companyPage, basic, metric, scope });
+  const canDescribe = !security?.historicalPeriod && !historyError && !deferred?.pricesFailed;
+  const datasets = !basic && canDescribe
+    ? detailDatasets({ path: route, name, companyPage, ticker: security?.ticker, metric, historyCsv, priceCsv }) : [];
+  const related = metricGroups.flatMap(group => group.items.flatMap(item => item.href ? [item.href] : []));
   const marketcapHierarchy = compositionModel && hasMarketcapHierarchy(compositionModel);
   const selectedConstituent = marketcapHierarchy && compositionModel.members.find(({ candidate }) => candidate.selected);
   const differentSnapshot = selectedConstituent && headlineValue != null &&
@@ -707,6 +720,10 @@ export function DetailSurface(props: DetailSurfaceProps) {
   </div>
     <script type="application/ld+json"
       dangerouslySetInnerHTML={jsonLd(detailBreadcrumbs(rankingRoute, rankingLabel, route, name + ' ' + pageLabel))} />
+    {datasets.map(data => <script key={data['@id']} type="application/ld+json" dangerouslySetInnerHTML={jsonLd(data)} />)}
+    {canDescribe && props.answer && <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(
+      detailWebPage({ answer: props.answer, path: route, name, basic, links: [rankingRoute, ...related], datasets, sections })
+    )} />}
   </ReadingProvider>;
 }
 

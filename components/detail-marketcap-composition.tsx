@@ -254,7 +254,7 @@ export function MarketcapBreakdown({ comparison, members, selectedSecurityId }: 
   return <div className={styles.marketcapBreakdown}>
     {chartData.length > 1 && <figure className={styles.compositionFigure}>
       <figcaption>시가총액 구성 비중{composition.date && <time dateTime={composition.date}>{composition.date}</time>}</figcaption>
-      <ChartWhenVisible fallback={<div className="grid min-h-36 place-items-center text-sm text-muted-foreground">차트 준비 중…</div>}>
+      <ChartWhenVisible loadingLabel="구성 비중 차트 준비 중" fallback={<div className="min-h-36" />}>
         <ChartPieMarketcap data={chartData} selectedSecurityId={selectedSecurityId} compact
           centerText={{ title: '합산 시총', value: `${totalLabel}원` }} />
       </ChartWhenVisible>

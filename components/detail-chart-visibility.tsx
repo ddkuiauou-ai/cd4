@@ -69,9 +69,11 @@ export function ChartWhenVisible({ children, fallback, onApproach, loadingLabel 
     });
   }, [onApproach]);
 
+  // Once requested, announce the overlay instead of the placeholder's own loading text.
+  const pending = loadingLabel
+    ? <PendingChart label={loadingLabel}><div aria-hidden="true">{fallback}</div></PendingChart>
+    : fallback;
   return <div ref={observe} className="min-w-0">
-    {visible ? <Suspense fallback={loadingLabel ? <PendingChart label={loadingLabel}>{fallback}</PendingChart> : fallback}>
-      {children}
-    </Suspense> : fallback}
+    {visible ? <Suspense fallback={pending}>{children}</Suspense> : fallback}
   </div>;
 }

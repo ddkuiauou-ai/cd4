@@ -317,8 +317,10 @@ test("refresh keeps the open query and its results until a new snapshot arrives"
     menu.search("005930");
     await menu.update([securityFixture()], "loading");
     assert.match(document.querySelector('[role="dialog"] [role="status"]').textContent, /갱신하는 동안/);
+    assert.ok(document.querySelector('[role="dialog"] [role="status"] .search-loading-icon[aria-hidden="true"]'));
     assert.equal(menu.rows().length, 1);
     await menu.update([securityFixture()], "error");
+    assert.equal(document.querySelector('[role="dialog"] [role="status"] .search-loading-icon'), null);
     assert.match(document.querySelector('[role="dialog"] [role="status"]').textContent, /이전 목록/);
     assert.equal(menu.rows().length, 1);
     await menu.update([securityFixture("보통주", { korName: "삼성전자 변경" })], "success");

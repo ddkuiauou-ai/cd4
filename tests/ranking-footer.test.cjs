@@ -14,7 +14,7 @@ function createLoader(pathname) {
 }
 
 const expectedDirectory = [
-  ["시가총액", [["/marketcaps", "기업 합산"], ["/marketcap", "종목별"]]],
+  ["시가총액", [["/", "기업 합산"], ["/marketcap", "종목별"]]],
   ["주가 지표", [["/per", "PER"], ["/pbr", "PBR"], ["/eps", "EPS"], ["/bps", "BPS"]]],
   ["배당", [["/div", "배당수익률"], ["/dps", "주당배당금"]]],
 ];
@@ -24,8 +24,8 @@ test("dashboard, ranking and detail layouts share the visible directory and mobi
     ["dashboard", "/dashboard/", ["/", "전체 랭킹 보기"]],
     ["(market)", "/", ["#ranking-metric-navigation", "지표 메뉴로 돌아가기"]],
     ["(market)", "/bps/2/", ["#ranking-metric-navigation", "지표 메뉴로 돌아가기"]],
-    ["company", "/company/KOSPI.005930/marketcap/", ["/marketcaps", "기업 합산 시총 순위 보기"]],
-    ["company", "/company/KOSPI.005930/", ["/marketcaps", "기업 합산 시총 순위 보기"]],
+    ["company", "/company/KOSPI.005930/marketcap/", ["/", "기업 합산 시총 순위 보기"]],
+    ["company", "/company/KOSPI.005930/", ["/", "기업 합산 시총 순위 보기"]],
     ["security", "/security/KOSPI.005930/marketcap/", ["/marketcap", "종목별 시총 순위 보기"]],
     ["security", "/security/KOSPI.005930/per/", ["/per", "PER 전체 순위 보기"]],
     ["security", "/security/KOSPI.005930/div/", ["/div", "배당수익률 전체 순위 보기"]],

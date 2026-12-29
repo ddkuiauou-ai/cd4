@@ -11,6 +11,7 @@ const rootFiles = new Set([
   'apple-touch-icon.png', 'browserconfig.xml', 'favicon-16x16.png', 'favicon-32x32.png',
   'favicon.ico', 'icon.svg', 'index.html', 'logo_long.svg', 'logo_short.svg',
   'mstile-150x150.png', 'opengraph-image.png',
+  'stock-ranking-podium.webp', 'stock-ranking-podium-320.webp',
   'robots.txt', 'safari-pinned-tab.svg', 'search-data.json', 'site.webmanifest', 'sitemap.xml',
 ]);
 const marketCsv = /^downloads\/market\/(\d{4}-\d{2}-\d{2})\.csv$/;

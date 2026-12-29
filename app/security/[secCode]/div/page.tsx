@@ -6,8 +6,11 @@ import { securityMetadata } from '@/lib/business-metadata';
 
 export const generateStaticParams = isStaticBuild() ? async () => getStaticRouteParams('security', 'div') : undefined;
 
-export async function generateMetadata({ params }: { params: Promise<{ secCode: string }> }) {
-  return securityMetadata((await params).secCode, 'div');
+export async function generateMetadata({ params, searchParams }: {
+  params: Promise<{ secCode: string }>;
+  searchParams: Promise<DetailSearch>;
+}) {
+  return securityMetadata((await params).secCode, 'div', await readPageSearch(searchParams));
 }
 
 export default async function Page({ params, searchParams }: {

@@ -4,8 +4,7 @@ import { companyLogoKey } from "@/lib/company-logos";
 import CompanyLogo from "./CompanyLogo";
 
 import * as React from "react";
-import { SiteDocumentLink as Link, siteDocumentHref, usesStaticDocuments } from "@/components/site-document-link";
-import { useRouter } from "next/navigation";
+import { SiteDocumentLink as Link } from "@/components/site-document-link";
 import { LaptopIcon, MoonIcon, SunIcon } from "@radix-ui/react-icons";
 import { useTheme } from "next-themes";
 import { ArrowUpRight, LoaderCircle, RotateCw, Search, X } from "lucide-react";
@@ -19,7 +18,6 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogDescription } fr
 type Selection = { securityId: string; column: 0 | 1 };
 
 export function CommandMenu() {
-  const router = useRouter();
   const [open, setOpen] = React.useState(false);
   const [query, setQuery] = React.useState("");
   const [isComposing, setIsComposing] = React.useState(false);
@@ -151,12 +149,8 @@ export function CommandMenu() {
       event.preventDefault();
       // A similar name is a suggestion, so require an explicit row selection.
       if (isSuggestion && selectedRow < 0) return;
-      const item = results.items[Math.max(0, selectedRow)];
-      const destination = destinations.get(item.securityId)!;
-      setOpen(false);
-      const href = selectedColumn === 1 ? destination.company! : destination.security;
-      if (usesStaticDocuments) window.location.assign(siteDocumentHref(href));
-      else router.push(href);
+      // Use the same link as a pointer selection, including native navigation feedback.
+      document.getElementById(cellId(Math.max(0, selectedRow), selectedColumn))?.querySelector("a")?.click();
     } else if (event.key === "Home" || event.key === "End") {
       setSelection(null);
     }
@@ -232,7 +226,10 @@ export function CommandMenu() {
                 : results.total > results.items.length
                   ? `종목 ${results.total.toLocaleString()}개 중 ${results.items.length}개 표시`
                   : `${results.total.toLocaleString()}개 종목`}
-              {status === "loading" && <span className="block">검색 목록을 갱신하는 동안 이전 목록을 표시합니다.</span>}
+              {status === "loading" && <span className="flex items-center gap-1.5">
+                <LoaderCircle aria-hidden="true" size={14} className="search-loading-icon shrink-0" />
+                검색 목록을 갱신하는 동안 이전 목록을 표시합니다.
+              </span>}
               {status === "error" && <span className="block">최신 검색 목록을 불러오지 못했습니다. 이전 목록을 표시합니다.</span>}
             </div>
             {status === "error" ? (

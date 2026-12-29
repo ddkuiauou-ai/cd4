@@ -35,6 +35,14 @@ async function renderDashboard(result, searchParams = {}, arena = null) {
 }
 const documentOf = html => new JSDOM(html).window.document;
 
+test("the streamed dashboard loader announces progress without duplicating the page heading or search snippet", async () => {
+  const loader = createBusinessPageLoader();
+  const { html } = await loader.renderRoute("app/dashboard/loading.tsx");
+  const fragment = JSDOM.fragment(html);
+  assert.equal(fragment.querySelector("h1"), null);
+  assert.match(fragment.querySelector('[role="status"][data-nosnippet]').textContent, /대회장/);
+});
+
 test("the dashboard shows its four arena scenes as the only visible content", async () => {
   const { arenaClosing } = createBusinessPageLoader().load("lib/dashboard-arena.ts");
   const { html, calls, arenaDates } = await renderDashboard(snapshot([withPrice(1, "2", "100")]), { revision: publication.revision }, {
@@ -52,6 +60,9 @@ test("the dashboard shows its four arena scenes as the only visible content", as
   assert.equal(document.querySelector("h1").className, "sr-only");
   assert.equal(document.querySelector("h1").nextElementSibling, arena);
   assert.equal(document.querySelectorAll("h1").length, 1);
+  const trail = JSON.parse(document.querySelector('script[type="application/ld+json"]').textContent);
+  assert.equal(trail["@type"], "BreadcrumbList");
+  assert.deepEqual(trail.itemListElement.map(item => new URL(item.item).pathname), ["/", "/dashboard/"]);
   assert.deepEqual([...document.querySelectorAll("[data-arena-scene]")].map(scene => [scene.dataset.arenaScene, scene.hidden]),
     [["today", false], ["past", true], ["overall", true], ["closing", true]]);
   const menus = document.querySelectorAll('nav[aria-label="대회장 장면"]');

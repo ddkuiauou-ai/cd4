@@ -1,6 +1,6 @@
 import { isStaticBuild, getStaticManifest } from '@/lib/static-build/server';
 import { NextResponse } from "next/server";
-import { siteConfig } from "@/config/site";
+import { rankingImage, siteConfig } from "@/config/site";
 import type { MetricType } from "@/db/schema-postgres";
 import { countCompanyMarketcaps } from "@/lib/data/company";
 import { computeTotalPagesMixed } from "@/lib/data/pagination";
@@ -107,13 +107,17 @@ export async function getSitemapChunks() {
 
 export function sitemapResponse(root: "sitemapindex" | "urlset", paths: string[]) {
   const tag = root === "sitemapindex" ? "sitemap" : "url";
+  const imageNamespace = root === "urlset" && paths.includes("/")
+    ? ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' : "";
   // Neither request time nor build time tells us when a page last changed.
   const entries = paths.map(path => {
     const location = siteConfig.url + path + (tag === "url" && !path.endsWith("/") ? "/" : "");
-    return `  <${tag}>\n    <loc>${location.replaceAll("&", "&amp;")}</loc>\n  </${tag}>`;
+    const image = imageNamespace && path === "/"
+      ? `\n    <image:image><image:loc>${siteConfig.url}${rankingImage.src}</image:loc></image:image>` : "";
+    return `  <${tag}>\n    <loc>${location.replaceAll("&", "&amp;")}</loc>${image}\n  </${tag}>`;
   });
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<${root} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<${root} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${imageNamespace}>
 ${entries.join("\n")}
 </${root}>`;
   return new NextResponse(xml, {

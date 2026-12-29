@@ -110,7 +110,7 @@ export function InteractiveChartSection({ companyMarketcapData, rows, selectedLa
     {domain.min == null ? <p className={styles.empty} role="status">표시할 시가총액 관측이 없습니다.</p> : <figure className={styles.figure}>
       <p className={styles.caption}>단위 원{monthly && ' · 월별 마지막 관측'}{!single && ' · 등록 종목 합계는 날짜별 관측값의 합계'}</p>
       <div role="group" aria-label="등록 시가총액 차트. 좌우 방향키로 관측값을 확인할 수 있습니다.">
-        <ChartWhenVisible fallback={staticPreview && lastActive >= 0
+        <ChartWhenVisible loadingLabel="시가총액 차트 준비 중" fallback={staticPreview && lastActive >= 0
           ? <StaticTrendLine className={styles.registeredComparisonPlot} label={selectedLabel + ' 시가총액'}
               points={points.map(point => ({ plot: typeof point[activeKey] === 'number' ? Number(point[activeKey]) : null }))} />
           : <DetailChartSkeleton variant="marketcap" marketcapScope="comparison" label="시가총액 차트" plotOnly />}>

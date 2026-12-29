@@ -1,15 +1,15 @@
-# CD3 Web Services Documentation
+# CD3 서비스 설명 보존본
 
 > 이 문서에는 과거 기능 설명과 미확인 예시가 남아 있다. 현재 제품 범위는
-> [PRODUCT](../PRODUCT.md), 서버·데이터 책임은 [앱 Rules](rules/app-server.md)와
-> [데이터 Rules](rules/data-temporal.md)를 따른다. 아래의 real-time 표현을
+> [PRODUCT](../../PRODUCT.md), 서버·데이터 책임은 [앱 Rules](../rules/app-server.md)와
+> [데이터 Rules](../rules/data-temporal.md)를 따른다. 아래의 real-time 표현을
 > 현재 실시간 수집·계산·표시 보장으로 사용하지 않고 실제 경로·공개 기준일을 확인한다.
 
 ## Overview
 
 CD3 is a comprehensive stock information service providing real-time financial data, rankings, and analysis tools for Korean stock market investors. The service is built with Next.js 16.4.2 App Router and emphasizes mobile-first design with professional-grade financial data presentation and SEO optimization for search discovery.
 
-The 2026-10-23 framework update uses React/React DOM 19.3.1. Search JSON, CSV downloads, sitemap responses, static snapshots and trailing-slash routing are the relevant compatibility boundaries; see [upgrade verification](next-upgrade-2026-10-23.md) for results and the safe DB configuration used during checks.
+The 2026-10-23 framework update uses React/React DOM 19.3.1. Search JSON, CSV downloads, sitemap responses, static snapshots and trailing-slash routing are the relevant compatibility boundaries; see [upgrade verification](../next-upgrade-2026-10-23.md) for results and the safe DB configuration used during checks.
 
 ## Core Services
 
@@ -294,7 +294,7 @@ export default function GlobalError({
 - **PostgreSQL**: The sole supported cd4 database, accessed through Drizzle's `postgres-js` adapter and the `postgres` driver
 - **Schema Management**: `db/schema-postgres.ts` and reviewed PostgreSQL migration SQL under `drizzle/`
 - **Installation**: The initial migration creates an empty database schema; the collection pipeline supplies the market data
-- **Existing Databases**: Compare the actual schema and establish a reviewed migration baseline before applying pending migrations; see the [PostgreSQL guide](postgresql.md)
+- **Existing Databases**: Compare the actual schema and establish a reviewed migration baseline before applying pending migrations; see the [PostgreSQL guide](../postgresql.md)
 
 ### Environment Configuration
 
@@ -306,7 +306,7 @@ NEXTAUTH_URL=...
 GOOGLE_ADSENSE_ID=...
 ```
 
-PostgreSQL credentials belong to the server environment and must not use a `NEXT_PUBLIC_` prefix. cd4 has no Turso, libSQL, or SQLite deployment option. External DAG storage paths are documented separately in the [DAG integration contract](dag-integration.md).
+PostgreSQL credentials belong to the server environment and must not use a `NEXT_PUBLIC_` prefix. cd4 has no Turso, libSQL, or SQLite deployment option. External DAG storage paths are documented separately in the [DAG integration contract](dag-integration-2026-10-04.md).
 
 ## API Endpoints
 

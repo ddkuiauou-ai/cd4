@@ -27,7 +27,7 @@
 | Copilot의 중복 규칙 | [.github/copilot-instructions.md](../.github/copilot-instructions.md)는 AGENTS를 읽도록 연결 |
 | Next 15·dark default·CRUD 4파일 제한·pnpm-only | 현행 지침에서 제거; 실제 소스·PRODUCT·Bun 호출 기준으로 교체 |
 | README의 서버 전용/정적 지원 모순·현재 빈 DB 주장 | [README](../README.md)와 [문서 색인](README.md)에서 모드/역할·날짜별 기록으로 분리 |
-| 설치·정적·배포 실행 안내 | [PostgreSQL](postgresql.md)·[정적 빌드](static-export.md)·[Vercel](../VERCEL_SETUP.md)에 Bun 호출과 남은 제약 표시 |
+| 설치·정적·배포 실행 안내 | [PostgreSQL](postgresql.md)·[정적 빌드](static-export.md)·[Vercel](archive/vercel-setup-2026-10.md)에 Bun 호출과 남은 제약 표시 |
 | 구 spec/service/ui/market-analysis의 예시 | 파일 보존, 현행 기준 안내 추가; 실시간·API·UI 단일 원본 등의 잘못된 적용 방지 |
 | 저장·lifecycle 계약 | 원문 유지, 저장 계약에 현행 Rules 연결; 식별자 후속 계약·tem 운영 차이를 대조하도록 명시 |
 | 확인된 사용자 교정·실패 수정 | [Learnings](learnings.md) L1~L3에 발생 조건·원인/근거·다음 행동·범위·검증 상태로 이관 |

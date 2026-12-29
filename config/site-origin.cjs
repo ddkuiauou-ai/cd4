@@ -1,1 +1,1 @@
-module.exports = { siteOrigin: "https://www.chundan.xyz" };
+module.exports = { siteOrigin: "https://cd4.craigchoi-ktnet.workers.dev" };

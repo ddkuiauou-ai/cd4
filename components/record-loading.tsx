@@ -1,6 +1,7 @@
 'use client';
 
 import Image from 'next/image';
+import { LoaderCircle } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import { observeVisibleMotion } from '@/lib/observe-visible-motion';
 import styles from './record-loading.module.css';
@@ -16,8 +17,8 @@ const marks = [
   { x: 50, y: 28, delay: 610 },
 ];
 
-export function RecordLoading({ label, overChart = false }: { label: string; overChart?: boolean }) {
-  return <span role="status" className={overChart ? `${styles.status} ${styles.overChart}` : styles.status}>
+function DragonScene() {
+  return (
     <span ref={observeVisibleMotion} className={styles.scene} aria-hidden="true">
       <span className={styles.triangle}>
         {marks.map(({ x, y, delay }) => (
@@ -47,7 +48,16 @@ export function RecordLoading({ label, overChart = false }: { label: string; ove
         </g>
       </svg>
     </span>
-    <span>{label}</span>
+  );
+}
+
+export function RecordLoading({ label, overChart = false }: { label: string; overChart?: boolean }) {
+  return <span role="status" data-nosnippet="" className={overChart ? styles.overChart : styles.status}>
+    <span className={styles.indicator}>
+      <LoaderCircle className={`${styles.spinner} search-loading-icon`} size={16} aria-hidden="true" />
+      {overChart && <DragonScene />}
+      <span className={styles.label}>{label}</span>
+    </span>
   </span>;
 }
 

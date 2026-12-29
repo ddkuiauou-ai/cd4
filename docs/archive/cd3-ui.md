@@ -1,12 +1,10 @@
-# shadcn/ui & UI Development Context
-
-Framework compatibility checked on 2026-10-23: Next.js 16.4.2 with React/React DOM 19.3.1 and React types 19.3.0. The existing component, theme and responsive layout contracts remain in place; validation evidence is recorded in [upgrade verification](next-upgrade-2026-10-23.md).
+# CD3 시절 shadcn/ui와 UI 구현 예시
 
 이 문서는 과거 UI 패턴·컴포넌트 예시를 보존한다. 현재 UI 작업 지침은
-[UI·Impeccable Rules](rules/ui.md), 제품·시각 기준은 [PRODUCT](../PRODUCT.md)와
-[DESIGN](../DESIGN.md)이다. 아래의 과거 팔레트·테마·레이아웃을 최신 승인 위에 적용하지 않는다.
+[UI·Impeccable Rules](../rules/ui.md), 제품·시각 기준은 [PRODUCT](../../PRODUCT.md)와
+[DESIGN](../../DESIGN.md)이다. 아래의 과거 팔레트·테마·레이아웃을 최신 승인 위에 적용하지 않는다.
 
-**Last Updated:** June 15, 2025
+원문의 최종 수정일은 2025-06-15다. Next.js 16.4.2와 React 19.3.1의 호환성을 확인한 내용은 [2026-10-23 업데이트 기록](../next-upgrade-2026-10-23.md)에 있다.
 
 ## 🌟 Service Identity & Brand Guidelines
 
@@ -14,7 +12,7 @@ Framework compatibility checked on 2026-10-23: Next.js 16.4.2 with React/React D
 
 - **Official Service Name**: 천하제일 단타대회
 - **Short Form/Internal**: 천단
-- **Domain**: https://www.chundan.xyz
+- CD3 used `https://www.chundan.xyz`. See the [current site address](../static-export.md#검색-주소와-사이트맵).
 
 #### Usage Guidelines
 
@@ -325,7 +323,7 @@ const Logo = ({
 // ✅ GOOD: Dark mode aware components
 <Card
   className="
-  bg-white dark:bg-[#1a1a1a] 
+  bg-white dark:bg-[#1a1a1a]
   border-[#E5E5E5] dark:border-[#404040]
   text-[#111111] dark:text-[#f5f5f5]
 "

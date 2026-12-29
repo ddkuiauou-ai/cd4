@@ -223,4 +223,4 @@ PostgreSQL 18이 없거나 지원하지 않는 Node/OS·root 계정이면 실패
 
 schema를 바꾸면 후속 SQL과 snapshot·journal을 함께 남기고 `db:check` 및 PG18 계약 검증을 수행한다. 수집 writer와 웹이 따르는 입력 의미를 [CD → tem 계약](cd-business-schema-contract-2026-10-07.md)에 함께 반영한다. 이미 적용한 SQL을 수정하거나 적용 이력을 임의로 채우지 않는다.
 
-[이전 DAG 연동 문서](dag-integration.md)는 기존 생산자·구조의 조사 기록이다. 현재 tem writer의 구현·실행법은 [데이터·Temporal Rules](rules/data-temporal.md)에 연결한 별도 프로젝트 지침을 따른다.
+[이전 DAG 연동 문서](archive/dag-integration-2026-10-04.md)는 기존 생산자·구조의 조사 기록이다. 현재 tem writer의 구현·실행법은 [데이터·Temporal Rules](rules/data-temporal.md)에 연결한 별도 프로젝트 지침을 따른다.

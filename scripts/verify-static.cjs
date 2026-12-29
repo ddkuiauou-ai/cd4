@@ -40,11 +40,18 @@ function checkCanonical(html, expected, origin, file) {
 function sitemapInventory(output, files, manifest, origin) {
   const rootFile = path.join(output, 'sitemap.xml');
   if (!fs.existsSync(rootFile)) throw new Error('Missing sitemap.xml');
-  const locations = xml => [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map(match => decodeEntities(match[1]));
   const checkedUrl = value => {
     const url = new URL(value);
     if (url.origin !== origin || url.search || url.hash) throw new Error(`Invalid sitemap URL: ${value}`);
     return url;
+  };
+  const locations = xml => {
+    // Image entries are files, not additional canonical documents.
+    for (const [, value] of xml.matchAll(/<image:loc>\s*([^<]+?)\s*<\/image:loc>/g)) {
+      const file = routePath(checkedUrl(decodeEntities(value)).pathname).slice(1);
+      if (!files.includes(file)) throw new Error(`Missing sitemap image: ${file}`);
+    }
+    return [...xml.matchAll(/<loc>\s*([^<]+?)\s*<\/loc>/g)].map(match => decodeEntities(match[1]));
   };
   const root = fs.readFileSync(rootFile, 'utf8');
   let entries, chunks = [];
@@ -106,8 +113,15 @@ async function verifyStatic({ allowSample = false, output = OUT, manifestPath, h
   const frameworkHtml = new Set(['404.html', '404/index.html', '_not-found/index.html', '_not-found.html']);
   const missing = [...expectedHtml].filter(file => !fileSet.has(file));
   const publicHtml = new Set(filesBelow(publicDirectory).filter(file => file.endsWith('.html')));
+  // syncWorkspace converts public text to LF before Next copies it. Check the
+  // actual verification file, including its token, even on a CRLF checkout.
+  const matchesPublicHtml = file => {
+    if (!publicHtml.has(file)) return false;
+    const source = fs.readFileSync(path.join(publicDirectory, file), 'utf8');
+    return fs.readFileSync(path.join(output, file)).equals(Buffer.from(source.replaceAll('\r\n', '\n')));
+  };
   const extra = files.filter(file => file.endsWith('.html') && !expectedHtml.has(file) && !frameworkHtml.has(file)
-    && !(publicHtml.has(file) && sha256(path.join(output, file)) === sha256(path.join(publicDirectory, file))));
+    && !matchesPublicHtml(file));
   if (missing.length || extra.length) throw new Error(`HTML inventory mismatch: missing ${missing.length} [${missing.slice(0, 10)}]; extra ${extra.length} [${extra.slice(0, 10)}]`);
   for (const route of manifest.routes) {
     const fullRsc = outputFileForRoute(route.path).replace(/\.html$/, '.txt');

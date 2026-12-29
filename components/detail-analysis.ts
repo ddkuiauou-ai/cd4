@@ -1,6 +1,7 @@
 import { businessChangePercent, compareBusinessValues, isBusinessDay, subtractBusinessValues, summarizeBusinessWindow } from '@/lib/business-analysis';
 import { detailAnnualRows, periodMeans, selectDetailRange, sourceValue } from '@/lib/detail-presentation';
 import { comparisonHistory } from '@/lib/detail-reading';
+import { csvCoverage } from '@/lib/csv/detail';
 import { securityValue, valuationReference } from './detail-investor-records';
 import type { DetailAnalysis, DetailSurfaceProps } from './detail-surface';
 
@@ -39,6 +40,10 @@ export function prepareDetailAnalysis({ security, company, history, metric, comp
   const priorObservation = snapshotObservation ? history.findLast(row => row.date < snapshotObservation.date && row.value != null) ?? null : null;
   const sameCoverage = !companyPage || snapshotObservation && priorObservation && JSON.stringify([...(snapshotObservation.observedSecurityIds ?? [])].sort()) === JSON.stringify([...(priorObservation.observedSecurityIds ?? [])].sort());
   const priceRows = metric === 'marketcap' ? priceObservations(prices) : [];
+  const hasHistory = history.some(row => row.value != null);
+  // Partial company observations still drive like-for-like comparisons, but
+  // the CSV leaves their total blank. They cannot establish a metric dataset.
+  const hasCsvValue = companyPage ? history.some(row => row.value != null && !row.partial) : hasHistory;
   const priceAnnual = metric === 'marketcap' ? detailAnnualRows(invalid ? [] : selectDetailRange(priceRows, start, end)) : undefined;
   const price = securityValue(security, 'price');
   const priorIsPreviousTrade = !basic && !companyPage && (metric === 'per' || metric === 'pbr' || metric === 'div' || metric === 'dps')
@@ -55,7 +60,9 @@ export function prepareDetailAnalysis({ security, company, history, metric, comp
     snapshotComparisonReason: snapshot.value == null ? null : !snapshotObservation ? '현재값과 같은 날짜·값의 이력이 없어 비교할 수 없습니다.'
       : !priorObservation ? '이전 제공 이력이 없어 비교할 수 없습니다.'
       : !sameCoverage ? '관측 종목 구성이 달라 이전 이력과의 비교를 표시하지 않습니다.' : null,
-    annualRows: detailAnnualRows(selected, metric), hasHistory: history.some(row => row.value != null), historyEnd: history.at(-1)?.date,
+    annualRows: detailAnnualRows(selected, metric), hasHistory, historyEnd: history.at(-1)?.date,
+    historyCsv: hasCsvValue ? csvCoverage(sourceHistory) : undefined,
+    priceCsv: security && priceRows.length ? csvCoverage(prices) : undefined,
     previousValuation: !companyPage && !basic && (metric === 'per' || metric === 'pbr'
       || (metric === 'eps' || metric === 'bps' || metric === 'dps' || metric === 'div') && !security?.historicalPeriod)
       ? valuationReference({ metric, currentDate: snapshot.date, sourceHistory, prices }) : undefined,

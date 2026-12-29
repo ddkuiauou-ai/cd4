@@ -22,6 +22,8 @@ function fixture({ gzip = false } = {}) {
     [chunk, ['script', {}]],
     [turboChunk, ['script', {}]],
     [favicon, ['icon', {}]],
+    ['stock-ranking-podium.webp', ['podium', {}]],
+    ['stock-ranking-podium-320.webp', ['small podium', {}]],
     [pack, ['[]', {}]],
     [csv, ['\uFEFFheader\nrow', {
       'content-type': 'text/csv; charset=utf-8',
@@ -59,6 +61,18 @@ function fixture({ gzip = false } = {}) {
     return (await worker).fetch(input, env);
   } };
 }
+
+test('only the two public ranking illustrations are allowed as root WebP files', async () => {
+  const { request, requests } = fixture();
+  for (const name of ['stock-ranking-podium.webp', 'stock-ranking-podium-320.webp']) {
+    const response = await request('/' + name);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('content-type'), 'image/webp');
+    assert.equal(requests.at(-1).key, name);
+  }
+  assert.equal((await request('/stock-ranking-podium-draft.webp')).status, 404);
+  assert.equal(requests.length, 2);
+});
 
 test('Workers Builds configuration binds only the public R2 bucket and keeps workers.dev enabled', () => {
   const root = path.join(__dirname, '..');

@@ -2,7 +2,7 @@
 
 기준일: 2026-10-05, Asia/Seoul. 조사 대상: cd4 `main`, 시작 커밋 `81c9289`, 시작 작업 트리 clean. 이 문서는 **업데이트 전 현황 조사와 승인된 실행 계획**이다. 아래의 현재 버전·오류 수는 조사 당시 기준이다. 같은 날 실행한 변경과 최종 결과는 [업그레이드 검증 기록](next16-upgrade-verification-2026-10-05.md)에서 확인한다.
 
-관련 기록: [기존 인수인계](upgrade-handoff.md), [메인 복구 검증](main-recovery-verification-2026-10-05.md), [랭킹 복구 검증](ranking-fix-verification-2026-10-05.md). 이전 기록의 타입 오류 8개는 현재도 재현되지만, 공통 캐시와 회귀 테스트는 이후 추가된 상태다.
+관련 기록: [기존 인수인계](archive/upgrade-handoff-2026-10-04.md), [메인 복구 검증](main-recovery-verification-2026-10-05.md), [랭킹 복구 검증](ranking-fix-verification-2026-10-05.md). 이전 기록의 타입 오류 8개는 현재도 재현되지만, 공통 캐시와 회귀 테스트는 이후 추가된 상태다.
 
 ## 판단: 정적 배포를 기본안으로 유지
 
@@ -13,7 +13,7 @@
 - DB 갱신 후 검증된 자료로 빌드·배포해야 공개 화면이 바뀐다. 데이터 최종화가 끝나기 전에 만드는 export에는 서로 다른 기준일이 섞일 수 있다.
 - Next.js 16의 Cache Components/PPR는 서버가 필요한 기능이다. 현재 목표를 위해 전역 활성화하지 않는다. 전체 재빌드가 요구된 갱신 시간 안에 끝나지 않을 때 Vercel의 SSG/ISR 등 서버 지원 배포를 다시 비교한다.
 
-현재 [Next 설정](../next.config.ts:9)은 기본 `standalone`, `NEXT_OUTPUT_MODE=export`에서 정적 출력이다. [R2](../.github/workflows/deploy-r2.yml:51)와 [Netlify](../.github/workflows/deploy-netlify.yml:63) workflow는 모두 export 후 `out`을 업로드한다. 두 경로는 수동 실행이며, 어떤 경로가 현재 운영인지 설정 파일만으로 확정할 수 없다.
+조사 당시 [Next 설정](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/next.config.ts#L9)은 기본 `standalone`, `NEXT_OUTPUT_MODE=export`에서 정적 출력이다. [R2](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/.github/workflows/deploy-r2.yml#L51)와 [Netlify](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/.github/workflows/deploy-netlify.yml#L63) workflow는 모두 export 후 `out`을 업로드한다. 당시는 두 경로가 모두 수동이었다. 현재 운영 방식은 [R2 운영 안내](static-export.md#r2-운영)에서 확인한다.
 
 ### 비용을 고려한 호스팅 비교
 
@@ -59,15 +59,15 @@ ESLint와 TypeScript는 전체 latest를 바로 선택할 수 없다. Next 16.3.
 
 | 구분 | 현재 근거 | 후속 조치 |
 | --- | --- | --- |
-| 필수 | [package scripts](../package.json:10) `next lint` | ESLint CLI로 변경하고 generated output ignore 설정 |
-| 필수 | [Next config](../next.config.ts:19) `eslint.ignoreDuringBuilds` | 제거된 `eslint` 옵션 삭제 |
-| 필수 | [flat config](../eslint.config.mjs:13) `FlatCompat.extends` | 16의 native flat exports를 import/spread. 낡은 .eslintrc 두 파일과 의도 통합. [공식 ESLint 설정](https://nextjs.org/docs/app/api-reference/config/eslint) |
-| 필수 | [분할 sitemap](../app/sitemaps/[segment]/sitemap.xml/route.ts:45) 동기 params | Promise 타입과 await 적용 |
-| 기준선 수정 | [root metadata](../app/layout.tsx:85), 지표 6페이지의 nullable keywords | 기존 타입 오류를 먼저 해결하고 업그레이드 회귀와 분리 |
+| 필수 | [package scripts](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/package.json#L10) `next lint` | ESLint CLI로 변경하고 generated output ignore 설정 |
+| 필수 | [Next config](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/next.config.ts#L19) `eslint.ignoreDuringBuilds` | 제거된 `eslint` 옵션 삭제 |
+| 필수 | [flat config](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/eslint.config.mjs#L13) `FlatCompat.extends` | 16의 native flat exports를 import/spread. 낡은 .eslintrc 두 파일과 의도 통합. [공식 ESLint 설정](https://nextjs.org/docs/app/api-reference/config/eslint) |
+| 필수 | [분할 sitemap](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/app/sitemaps/%5Bsegment%5D/sitemap.xml/route.ts#L45) 동기 params | Promise 타입과 await 적용 |
+| 기준선 수정 | [root metadata](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/app/layout.tsx#L85), 지표 6페이지의 nullable keywords | 기존 타입 오류를 먼저 해결하고 업그레이드 회귀와 분리 |
 | 이미 대응 | 동적 page의 params·metadata 대부분 Promise/await | sitemap 제외 전면 변환 필요성 작음 |
-| 이미 대응 | [config](../next.config.ts:24) 최상위 turbopack, dev/build 모두 Turbopack | 기본 bundler 전환 자체의 추가 이익은 제한적 |
+| 이미 대응 | [config](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/next.config.ts#L24) 최상위 turbopack, dev/build 모두 Turbopack | 기본 bundler 전환 자체의 추가 이익은 제한적 |
 | 유지 후 검증 | experimental `cpus`, `memoryBasedWorkersCount`, `optimizePackageImports` | 16.3.8에서도 유효. 일괄 제거/최상위 이동하지 않음. [공식 schema](https://github.com/vercel/next.js/blob/v16.3.8/packages/next/src/server/config-schema.ts) |
-| 영향 제한 | [images.unoptimized](../next.config.ts:12) | 현재는 이미지 optimizer 기본값 변경이 직접 적용되지 않음. BaseImage `priority` deprecated 정리는 실제 LCP와 함께 후속 검토 |
+| 영향 제한 | [images.unoptimized](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/next.config.ts#L12) | 현재는 이미지 optimizer 기본값 변경이 직접 적용되지 않음. BaseImage `priority` deprecated 정리는 실제 LCP와 함께 후속 검토 |
 | 미발견 | middleware, Parallel Routes @slot, 동적 OG/icon 생성, generateSitemaps, dynamicIO/PPR, 서버 cookies/headers/draftMode | 발견하지 못한 기능을 위한 임의 새 구조 추가 없음 |
 
 현재 `typescript.ignoreBuildErrors: true`라 빌드 성공은 타입 검사 통과를 의미하지 않는다. 독립 검사 통과 후 이를 제거해 이후 회귀를 빌드에서 막는 방향을 권한다.
@@ -90,17 +90,17 @@ TypeScript AST 호출식과 앱·components·lib의 참조를 조사했다. 미�
 | `cacheComponents`, `use cache`, `cacheLife`, `cacheTag` | 미사용 |
 | `revalidateTag`, `revalidatePath`, `updateTag` 호출 | 앱·lib·scripts에서 미발견 |
 
-공통 [cachedData](../lib/data/cache-policy.ts:4)는 namespace `financial-data-v2`, 300초, 개발 DB 직접 조회를 구현한다. 회사 목록·총수, 종목 랭킹·총수·가격, 헤더 검색 6개에 적용되어 있으며 기존 회귀 테스트가 있다.
+공통 [cachedData](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/lib/data/cache-policy.ts#L4)는 namespace `financial-data-v2`, 300초, 개발 DB 직접 조회를 구현한다. 회사 목록·총수, 종목 랭킹·총수·가격, 헤더 검색 6개에 적용되어 있으며 기존 회귀 테스트가 있다.
 
-반면 실제 상세 페이지에서 쓰는 `getSecurityByCode`, `getCompanySecurities`, 지표/시총 이력, `getCompanyAggregatedMarketcap` 등의 직접 캐시 20개에는 주기가 없다. [종목 조회](../lib/data/security.ts:346), [회사 집계](../lib/data/company.ts:180). 일부는 예외를 `null` 또는 `[]`로 바꿔 정상 결과처럼 저장한다. 일시 DB 장애가 오래된 빈 화면·404로 이어질 위험이며, 메인에서 이미 적용한 오류 전파 계약을 확대하는 것이 우선이다.
+반면 실제 상세 페이지에서 쓰는 `getSecurityByCode`, `getCompanySecurities`, 지표/시총 이력, `getCompanyAggregatedMarketcap` 등의 직접 캐시 20개에는 주기가 없다. [종목 조회](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/lib/data/security.ts#L346), [회사 집계](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/lib/data/company.ts#L180). 일부는 예외를 `null` 또는 `[]`로 바꿔 정상 결과처럼 저장한다. 일시 DB 장애가 오래된 빈 화면·404로 이어질 위험이며, 메인에서 이미 적용한 오류 전파 계약을 확대하는 것이 우선이다.
 
 태그만 붙이는 것은 자동 갱신이 아니다. 공식 API의 주기 생략은 무기한 캐시다. 페이지 캐시가 다시 생성되어도 상세 Data Cache의 이전 결과를 다시 읽을 수 있다. [unstable_cache 계약](https://nextjs.org/docs/app/api-reference/functions/unstable_cache).
 
 ### 정적 빌드에서 우선 해결할 캐시 문제
 
 1. **새 export가 현재 DB를 읽게 한다.** 빌드 간 캐시를 복원하면서 무기한 금융 조회 결과까지 복원하면 새 배포에도 옛 데이터가 들어갈 수 있다. export에서 persistent 데이터 캐시를 우회하고 빌드 내 중복 조회를 줄이거나, 검증된 데이터 snapshot을 namespace/key에 포함하는 구현을 검토한다. DB를 페이지마다 불필요하게 재조회하는 방식은 피한다.
-2. **출력 모드가 캐시 키에 반영되어야 한다.** [코드 생성 helper](../lib/select.ts:388)는 함수 내부 환경변수로 서버 상위 10개와 export 전체 종목을 나눈다. `keyParts`와 인자에는 모드가 없다. 같은 캐시를 복원하며 모드를 바꾸면 다른 모드의 목록을 재사용할 위험이 있어, 모드별 키/namespace 또는 우회로 해결한다. 아직 잘못된 export를 실증한 것은 아니다.
-3. **실패는 배포 중단으로 이어져야 한다.** [static params](../app/security/[secCode]/per/page.tsx:92)의 예외→빈 목록, 상세 조회의 예외→null을 구분해 실제 DB 장애로 페이지·sitemap이 누락된 산출물을 공개하지 않는다. 정상 데이터 없음은 별도 정상 상태다.
+2. **출력 모드가 캐시 키에 반영되어야 한다.** [코드 생성 helper](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/lib/select.ts#L388)는 함수 내부 환경변수로 서버 상위 10개와 export 전체 종목을 나눈다. `keyParts`와 인자에는 모드가 없다. 같은 캐시를 복원하며 모드를 바꾸면 다른 모드의 목록을 재사용할 위험이 있어, 모드별 키/namespace 또는 우회로 해결한다. 아직 잘못된 export를 실증한 것은 아니다.
+3. **실패는 배포 중단으로 이어져야 한다.** [static params](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/app/security/%5BsecCode%5D/per/page.tsx#L92)의 예외→빈 목록, 상세 조회의 예외→null을 구분해 실제 DB 장애로 페이지·sitemap이 누락된 산출물을 공개하지 않는다. 정상 데이터 없음은 별도 정상 상태다.
 4. **컴파일 캐시와 금융 데이터 캐시를 구분한다.** `.next/cache` 복원은 빌드를 빠르게 하지만 신선도 검증을 대체하지 못한다. 금융 조회가 snapshot/모드로 격리된 뒤 compile cache를 CI에서 유지한다.
 5. **공개 CDN 캐시까지 확인한다.** [vercel.json](../vercel.json)의 광범위 Cache-Control과 R2/CDN 실제 HTML 캐시 설정을 대조한다. 금융 데이터 주기 300초만으로 사용자 화면 반영 지연을 보장할 수 없다. HTML·sitemap 갱신, 해시 JS/CSS 장기 캐시, 배포 전환·되돌리기를 함께 검증한다.
 
@@ -110,7 +110,7 @@ TypeScript AST 호출식과 앱·components·lib의 참조를 조사했다. 미�
 
 설치된 Next 15 캐시 엔진으로 격리 메모리 fixture를 실행한 결과, 첫 조회의 Date는 cache hit에서 ISO string으로 바뀌고 Map은 `{}`가 되며 객체의 undefined 속성은 빠진다. 단독 undefined 반환은 양쪽 모두 undefined다. 구현의 JSON 저장/복원과 일치한다.
 
-현재 캐시 결과에서 Map 반환은 발견하지 않았으므로 현행 Map 장애로 판단하지 않는다. Date는 [회사 DTO](../lib/data/company.ts:47) 등에서 Date로 선언되어 warm 값과 계약이 다르다. 반환 DTO를 일관된 ISO string/null 등으로 정리하고 기준일·updatedAt·KST 표시와 CSV가 cold/warm에서 같은지 검증한다.
+현재 캐시 결과에서 Map 반환은 발견하지 않았으므로 현행 Map 장애로 판단하지 않는다. Date는 [회사 DTO](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/lib/data/company.ts#L47) 등에서 Date로 선언되어 warm 값과 계약이 다르다. 반환 DTO를 일관된 ISO string/null 등으로 정리하고 기준일·updatedAt·KST 표시와 CSV가 cold/warm에서 같은지 검증한다.
 
 ## 16의 성능 이점을 얻을 수 있는 부분
 
@@ -121,7 +121,7 @@ TypeScript AST 호출식과 앱·components·lib의 참조를 조사했다. 미�
 | React Compiler | 차트·필터 상호작용의 불필요 렌더 감소 후보 | 정적 배포에서도 가능. 먼저 기존 조건부 Hooks 오류 해결, 선택 컴포넌트 opt-in으로 profile. 자동 전역 활성화는 보류. 빌드 시간 증가도 측정. [공식 설정](https://nextjs.org/docs/app/api-reference/config/next-config-js/reactCompiler) |
 | `use cache` + PPR | 서버 배포에서 캐시된 shell·필요한 동적 영역 조합 | 정적 기본안에서는 도입하지 않음. 서버 지원 배포로 전환할 때만 별도 검증 |
 
-과거 문서의 27,945페이지·15–20분은 지금 측정한 수치가 아니다. export는 [전체 코드 목록](../lib/select.ts:391)을 사용하므로 전체 규모가 커질 수 있다. 최신 DB snapshot으로 생성 URL 수와 **HTML/RSC/JS 등 총 파일 수**, 산출물 크기, compile/render/upload 각 시간을 새로 재야 한다.
+과거 문서의 27,945페이지·15–20분은 지금 측정한 수치가 아니다. export는 [전체 코드 목록](https://github.com/ddkuiauou-ai/cd4/blob/81c92896999ef56e236b5fc0b0de364b2cbef121/lib/select.ts#L391)을 사용하므로 전체 규모가 커질 수 있다. 최신 DB snapshot으로 생성 URL 수와 **HTML/RSC/JS 등 총 파일 수**, 산출물 크기, compile/render/upload 각 시간을 새로 재야 한다.
 
 ## 순차 실행 계획
 

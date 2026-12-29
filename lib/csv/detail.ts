@@ -15,6 +15,23 @@ export function historyCsvColumns(metric: DetailMetric, companyPage = false) {
     companyPage ? "대표 보통주 수정종가(원)" : "수정종가(원)"] as const;
 }
 
+export type CsvCoverage = { start: string; end: string; count: number };
+
+/** The input is the full, date-ordered series for one listing period, before chart filters. */
+export function csvCoverage(rows: readonly Row[]): CsvCoverage | undefined {
+  let coverage: CsvCoverage | undefined;
+  for (const row of rows) {
+    if (!dated(row)) continue;
+    if (!coverage) coverage = { start: row.date, end: row.date, count: 1 };
+    else {
+      if (row.date < coverage.start) coverage.start = row.date;
+      if (row.date > coverage.end) coverage.end = row.date;
+      coverage.count++;
+    }
+  }
+  return coverage;
+}
+
 function dated(row: Row): row is Row & { date: string } {
   return typeof row.date === "string" && isBusinessDay(row.date);
 }

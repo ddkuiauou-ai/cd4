@@ -34,7 +34,7 @@ export interface RankingExportSnapshot {
   calculationId?: string | null;
 }
 
-function rankingColumns(scope: RankingDownloadScope, metric: RankingDownloadMetric) {
+export function rankingColumns(scope: RankingDownloadScope, metric: RankingDownloadMetric) {
   getRankingDownloadUrl(scope, metric);
   return scope === "company"
     ? ["순위", "대표 종목코드", "시장", "기업명", companyMarketcapColumn, "대표 종목 기준일 종가(원)"]

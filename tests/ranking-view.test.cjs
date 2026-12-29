@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const test = require("node:test");
 const { JSDOM } = require("jsdom");
 const { createBusinessPageLoader } = require("./helpers/business-page-loader.cjs");
+const { siteOrigin } = require("../config/site-origin.cjs");
 
 const view = createBusinessPageLoader().load("lib/ranking-view.ts");
 const pagination = createBusinessPageLoader().load("lib/data/pagination.ts");
@@ -104,12 +105,13 @@ const publishedCompany = (rank, overrides = {}) => ({
 
 async function renderPage(route, {
   items = [], total = 120, page = 1, searchParams = {}, state = "published", revisionChanged = false,
-  resultPublication = publication,
+  resultPublication = publication, marketCsv = null,
 } = {}) {
   const calls = [];
   const result = { items, totalCount: total, totalPages: pagination.computeTotalPagesMixed(total),
     publication: resultPublication, state, revisionChanged };
   const loader = createBusinessPageLoader({
+    "@/lib/data/market-csv": { getMarketCsvMetadata: async () => marketCsv },
     "@/lib/data/security": { getSecurityRanksPage: async (...args) => { calls.push(["security", ...args]); return result; } },
     "@/lib/data/company": { getCompanyRankingPage: async (...args) => { calls.push(["company", ...args]); return result; } },
   });
@@ -118,6 +120,86 @@ async function renderPage(route, {
 
 function documentOf(html) { return new JSDOM(html).window.document; }
 function rankingRows(document) { return [...document.querySelectorAll(".responsiveTable table tbody tr")]; }
+function structuredData(document) {
+  return [...document.querySelectorAll('script[type="application/ld+json"]')].flatMap(script => {
+    const value = JSON.parse(script.textContent);
+    assert.equal(value["@context"], "https://schema.org");
+    return value["@graph"] ?? value;
+  });
+}
+
+test("home identifies the site and two distinct, visible downloads with their own dates and counts", async () => {
+  const marketCsv = { date: "2026-10-08", rowCount: 2867, url: "/downloads/market/2026-10-08.csv" };
+  const { html } = await renderPage("app/(market)/page.tsx", { items: [publishedCompany(1)], marketCsv });
+  const document = documentOf(html);
+  const data = structuredData(document);
+  assert.deepEqual(data.map(node => node["@type"]), ["WebSite", "Organization", "WebPage", "Dataset", "Dataset"]);
+  const [site, publisher, page, market, ranking] = data;
+  assert.equal(site.url, siteOrigin + "/");
+  assert.equal(site.publisher["@id"], publisher["@id"]);
+  assert.equal(publisher.logo, siteOrigin + "/android-chrome-512x512.png");
+  assert.equal(page.url, site.url);
+  assert.equal(page.isPartOf["@id"], site["@id"]);
+  const podium = document.querySelector(".companyBasis picture img");
+  const image = page.primaryImageOfPage;
+  assert.equal(image["@type"], "ImageObject");
+  assert.equal(image.contentUrl, siteOrigin + "/stock-ranking-podium.webp");
+  assert.equal(image.url, siteOrigin + podium.getAttribute("src"));
+  assert.equal(image.description, podium.alt);
+  assert.deepEqual([image.width, image.height, podium.width, podium.height], [1200, 1200, 1200, 1200]);
+  assert.match(podium.parentNode.querySelector("source").srcset, /stock-ranking-podium-320.webp 320w/);
+  assert.equal(podium.getAttribute("loading"), "lazy");
+  assert.equal(document.querySelector(".marketGuide a[download]").getAttribute("href"), marketCsv.url);
+  assert.match(document.querySelector(".marketGuide").textContent, /엑셀.*주가와 거래량.*지표 7개/);
+  assert.equal(market.temporalCoverage, marketCsv.date);
+  assert.equal(ranking.temporalCoverage, publication.asOf);
+  assert.match(market.description, /2,867개.*거래량/);
+  assert.match(ranking.description, /120개 기업.*기업 합산 시가총액/);
+  assert.match(document.querySelector(".publication").textContent, /시가·고가·저가·종가.*거래량.*엑셀/);
+  for (const [dataset, id] of [[market, "market-download"], [ranking, "ranking-download"]]) {
+    assert.equal(dataset["@id"], site.url + "#" + id);
+    assert.equal(dataset.url, site.url);
+    assert.equal(dataset.creator["@id"], publisher["@id"]);
+    assert.ok(dataset.description.length >= 50 && dataset.description.length <= 5000);
+    assert.equal(dataset.distribution["@type"], "DataDownload");
+    assert.equal(dataset.distribution.encodingFormat, "text/csv");
+    const button = document.querySelector(id === "market-download" ? "#market-download" : "#ranking-download a[download]");
+    assert.equal(dataset.distribution.contentUrl, siteOrigin + button.getAttribute("href"));
+  }
+});
+
+test("only the published, nonempty first ranking page describes a complete dataset", async () => {
+  for (const overrides of [{ total: 0 }, { state: "unpublished" }, { revisionChanged: true },
+    { resultPublication: null }, { resultPublication: { ...publication, asOf: "2026-02-30" } }, { page: 2 }]) {
+    const { html } = await renderPage("app/(market)/per/[page]/page.tsx", {
+      items: overrides.total === 0 ? [] : [publishedSecurity(1)], ...overrides,
+    });
+    const data = structuredData(documentOf(html));
+    assert.deepEqual(data.map(node => node["@type"]), overrides.page ? ["BreadcrumbList", "CollectionPage"] : ["BreadcrumbList"]);
+    if (overrides.page) {
+      assert.equal(data[1].url, siteOrigin + "/per/2/");
+      assert.equal(data[1].mainEntity["@type"], "ItemList");
+      assert.equal(data[1].mainEntity.itemListElement[0].item, undefined, "an old observation is not the current value");
+    }
+    assert.deepEqual(data[0].itemListElement.map(entry => entry.item), [
+      siteOrigin + "/", siteOrigin + "/per/", ...(overrides.page ? [siteOrigin + "/per/2/"] : []),
+    ]);
+  }
+});
+
+test("an exported market scope points at the exact frozen ranking file without mixing revisions into page URLs", () => {
+  const { rankingStructuredData } = createBusinessPageLoader().load("lib/ranking-structured-data.ts");
+  const scopeKey = "kospi-common";
+  const url = "/static-data/ranking/shared/ab/abcdef0123456789.csv";
+  const { breadcrumbs, ranking } = rankingStructuredData({
+    scope: "security", metric: "per", scopeKey, documentScope: scopeKey, basePath: "/per", currentPage: 1,
+    totalCount: 170, publication: { ...publication, scopeKey }, staticCsvSource: { url }, published: true,
+  });
+  assert.equal(ranking.url, siteOrigin + "/per/kospi-common~1/");
+  assert.equal(breadcrumbs.itemListElement.at(-1).item, ranking.url);
+  assert.equal(ranking.distribution.contentUrl, siteOrigin + url);
+  assert.match(ranking.name, /코스피 보통주.*PER/);
+});
 
 test("market context and export sit with the title before the ranking links, which retain the market without reusing a publication revision", async () => {
   const scopeKey = "kosdaq-preferred";
@@ -130,6 +212,11 @@ test("market context and export sit with the title before the ranking links, whi
   const basis = context.querySelector(".basis");
   const metrics = document.querySelector('nav[aria-label="전체 순위 지표"]');
   const csv = document.querySelector('a[href^="/ranking-data/"]');
+  const [trail, dataset] = structuredData(document);
+  assert.equal(dataset.url, siteOrigin + "/per/?scope=" + scopeKey);
+  assert.equal(trail.itemListElement.at(-1).item, dataset.url);
+  assert.equal(dataset.distribution.contentUrl, siteOrigin + csv.getAttribute("href"));
+  assert.match(dataset.name, /코스닥 우선주.*PER/);
   assert.equal(document.querySelector(".ranking-main h1").textContent, "종목별 PER 순위");
   assert.equal(context.querySelector("nav"), null);
   assert.deepEqual([...basis.querySelectorAll("dt")].map(label => label.textContent), ["시장", "기준일"]);
@@ -137,7 +224,7 @@ test("market context and export sit with the title before the ranking links, whi
   assert.equal(basis.querySelector("time").dateTime, publication.asOf);
   assert.equal(metrics.querySelectorAll("a").length, 8);
   assert.equal(metrics.querySelector('[aria-current="page"]').textContent, "PER");
-  assert.equal(metrics.querySelector('a[title="기업 합산 시가총액"]').getAttribute("href"), "/marketcaps");
+  assert.equal(metrics.querySelector('a[title="기업 합산 시가총액"]').getAttribute("href"), "/");
   assert.equal(metrics.querySelector('a[title="종목별 시가총액"]').getAttribute("href"), `/marketcap?scope=${scopeKey}`);
   assert.equal(metrics.querySelector('a[title="주가순자산비율"]').getAttribute("href"), `/pbr?scope=${scopeKey}`);
   assert.equal(context.compareDocumentPosition(metrics) & 4, 4);
@@ -163,7 +250,7 @@ test("both market-cap rankings have direct links alongside the six security metr
     assert.deepEqual([...marketCapGroup.querySelectorAll("a")].map(link => link.textContent), ["기업 합산", "종목별"]);
     assert.equal(marketCapGroup.nextElementSibling.textContent, "PER");
     assert.deepEqual([...metrics.querySelectorAll("a")].map(link => [link.textContent, link.getAttribute("href")]), [
-      ["기업 합산", "/marketcaps"], ["종목별", "/marketcap"],
+      ["기업 합산", "/"], ["종목별", "/marketcap"],
       ["PER", "/per"], ["PBR", "/pbr"], ["EPS", "/eps"], ["BPS", "/bps"],
       ["주당배당금", "/dps"], ["배당수익률", "/div"],
     ]);
@@ -351,7 +438,7 @@ test("company page two renders one hundred official totals with a first-page pre
   assert.equal(document.querySelectorAll(".ranking-main table").length, 1);
   assert.equal(rankingRows(document).length, 100);
   const pager = document.querySelector('nav[aria-label="순위 목록 페이지"]');
-  assert.equal(pager.querySelector("a").getAttribute("href"), `/marketcaps?revision=${publication.revision}`);
+  assert.equal(pager.querySelector("a").getAttribute("href"), `/?revision=${publication.revision}`);
   assert.equal(pager.querySelectorAll('a[rel="prev"], a[rel="next"]').length, 1);
   assert.deepEqual([...pager.querySelectorAll("details a")].map(link => link.textContent), ["1–20", "21–120"]);
 });

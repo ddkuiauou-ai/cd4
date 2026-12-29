@@ -21,11 +21,9 @@
 .tools button:hover { text-decoration: underline; text-underline-offset: .25em; }
 .tools button:focus-visible { outline: 2px solid var(--brand-ink); outline-offset: 2px; }
 .stage {
-  display: grid;
-  place-items: center;
-  padding-block: .25rem 1.25rem;
-  --record-layout: column;
-  --record-art-width: clamp(12rem, 48vw, 16rem);
+  position: relative;
+  block-size: 16rem;
+  --record-art-limit: 16rem;
 }
 .stage[data-paused] { --record-review-play: paused; }
 @media (prefers-reduced-motion: reduce) {

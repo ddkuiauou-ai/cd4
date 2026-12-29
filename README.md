@@ -6,9 +6,7 @@
 제품 목적은 [PRODUCT.md](PRODUCT.md), 시각 기준은 [DESIGN.md](DESIGN.md)에 있다.
 실시간 거래·회원·포트폴리오·대회 참가 기능은 현재 제품 범위로 가정하지 않는다.
 
-에이전트는 [AGENTS.md](AGENTS.md)에서 시작해 작업에 맞는 Rules와 Learnings를 읽는다.
-사람을 위한 문서 경로는 [문서 안내](docs/README.md), 개발 절차는
-[개발 지침](docs/development-guidelines.md)에 있다.
+개발 절차와 현행 기준은 [문서 안내](docs/README.md#현재-지침과-기준)에서 찾는다. 에이전트는 [AGENTS.md](AGENTS.md)에서 시작한다.
 
 ## 구조와 책임
 

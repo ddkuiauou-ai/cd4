@@ -53,15 +53,7 @@ export const metadata: Metadata = {
     title: siteConfig.name,
     siteName: siteConfig.name,
     description: siteConfig.description,
-    images: [
-      {
-        url: siteConfig.ogImage,
-        width: 1200,
-        height: 630,
-        alt: siteConfig.name,
-        type: "image/png",
-      },
-    ],
+    images: [siteConfig.ogImage],
   },
 
   twitter: {
@@ -72,8 +64,7 @@ export const metadata: Metadata = {
   },
 
   icons: {
-    icon: "/favicon.ico",
-    shortcut: "/favicon-16x16.png",
+    icon: { url: "/android-chrome-192x192.png", type: "image/png", sizes: "192x192" },
     apple: "/apple-touch-icon.png",
   },
   manifest: `${siteConfig.url}/site.webmanifest`,

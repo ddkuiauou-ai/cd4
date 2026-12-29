@@ -10,7 +10,7 @@ import { isMarketcapMonthly, lastMonthlyObservations, marketcapPeriodMonths, mar
 import { StaticTrendLine } from './static-detail-trend';
 import { ChartWhenVisible } from './detail-chart-visibility';
 import { DetailChartSkeleton } from './detail-record-skeleton';
-import { RecordLoading } from './record-loading';
+import { PendingChart, RecordLoading } from './record-loading';
 import styles from './detail-chart.module.css';
 
 const DetailTrendPlot = dynamic(() => import('./detail-trend-plot').then(module => module.DetailTrendPlot));
@@ -211,7 +211,6 @@ function HistoryChart({ rows, label, unit, metric, selectedStart, selectedEnd, a
       />}
     </div>}
     {selectionPending && historyError && <p role="alert" className={styles.caption}>{historyError} <button type="button" onClick={retry}>다시 시도</button></p>}
-    {selectionPending && !historyError && !hasPlot && <RecordLoading label="선택한 기간의 관측을 불러오는 중…" />}
     {lastYearEnd && <p className={styles.yearEndLatest} aria-live="polite">
       {lastYearEnd.date.slice(0, 4)}년 연말{' '}
       <strong title={lastYearEnd.plot == null ? undefined : `${formatBusinessValue(lastYearEnd.value)}${unit}`}>
@@ -233,9 +232,9 @@ function HistoryChart({ rows, label, unit, metric, selectedStart, selectedEnd, a
             <li className={styles.epsZero}>0원</li>
           </ul>
         </div> : !hasDividendGrowth && <p className={styles.axisUnit}>단위 {unit}{marketcapMonthly && ' · 월별 마지막 관측'}</p>}
-        <ChartWhenVisible loadingLabel={trendPreview && !selectionPending ? '대화형 차트 준비 중' : undefined}
+        <ChartWhenVisible loadingLabel={selectionPending ? undefined : '대화형 차트 준비 중'}
           fallback={trendPreview ? <StaticTrendLine points={projection.rows} label={label} /> : capitalization || simpleSelection || usePlotSkeleton ? <DetailChartSkeleton variant={capitalization ? 'marketcap' : 'plot'} label={label + ' 차트'} plotOnly />
-          : <div className={styles.placeholder}>차트 준비 중…</div>}>
+          : <div className={styles.placeholder}><span className="sr-only">차트 준비 중…</span></div>}>
           <DetailTrendPlot data={data} label={annualMean ? label + ' 평균' : label} unit={unit} metric={metric} axisUnit={axisUnit} minimum={projection.min} maximum={projection.max} singlePoint={chartSummary.count === 1} showMovingAverages={Boolean(movingAverages)} showDividendGrowth={hasDividendGrowth} />
         </ChartWhenVisible>
         {selectionPending && !historyError && <RecordLoading label="선택한 기간의 관측을 불러오는 중…" overChart />}
@@ -251,7 +250,9 @@ function HistoryChart({ rows, label, unit, metric, selectedStart, selectedEnd, a
           {metric === 'eps' ? '비교할 관측값이 하나뿐입니다.' : '추이를 그릴 이력이 부족해 점으로 표시합니다.'}
         </span>}
       </figcaption>
-    </figure> : <div className={styles.empty} role="status">
+    </figure> : selectionPending && !historyError ? <PendingChart label="선택한 기간의 관측을 불러오는 중…">
+      <DetailChartSkeleton variant={capitalization ? 'marketcap' : 'plot'} plotOnly />
+    </PendingChart> : <div className={styles.empty} role="status">
       <p>{bpsAnnual ? '이 기간에 표시할 연말 BPS 제공값이 없습니다.' : '선택 기간에 제공된 관측값이 없습니다.'}</p>
       {(bpsAnnual ? chartRows.length > 0 : Boolean(summary?.count)) && <p className={styles.caption}>{caption}</p>}
     </div>}

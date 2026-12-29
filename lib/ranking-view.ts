@@ -145,10 +145,6 @@ export function formatRankingValue(metric: RankingMetric, value: RankingAmount):
   return `${match[1]}${whole}${decimalText ? `.${decimalText}` : ""}${unit}`;
 }
 
-export function exactRankingValue(metric: RankingMetric, value: RankingAmount): string {
-  return value == null ? "지표 정보 없음" : `${formatBusinessValue(value)}${RANKING_METRICS[metric].unit}`;
-}
-
 export function compareVolumes(a: RankingAmount, b: RankingAmount): number {
   const parse = (value: RankingAmount) => value == null || !/^\d+$/.test(String(value)) ? null : BigInt(value);
   const left = parse(a), right = parse(b);

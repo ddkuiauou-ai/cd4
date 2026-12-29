@@ -32,7 +32,7 @@ export function StaticRankingPage({ initial, manifest, documentScope }: {
     return () => abort.abort();
   }, [url, manifest, selected.scopeKey]);
 
-  const empty: RankingPageViewProps = { ...initial, rows: [], latestDate: selected.scope?.publication?.asOf ?? null,
+  const empty: RankingPageViewProps = { ...initial, structuredData: undefined, rows: [], latestDate: selected.scope?.publication?.asOf ?? null,
     publication: selected.scope?.publication ?? null, totalCount: selected.scope?.totalCount ?? 0,
     totalPages: selected.scope?.totalPages ?? 0, scopeKey: selected.scopeKey,
     state: selected.scope?.state ?? "unpublished", revisionChanged: selected.revisionChanged,

@@ -1,12 +1,12 @@
-# 라이브러리 최신화와 문서 현행화 인수인계
+# 2026-10-04 라이브러리 업데이트 전 인수인계
 
-기준일: 2026-10-04, Asia/Seoul. cd4 기준 커밋은 `5ceb6c2`(커밋일 2025-10-04)이다. 이 문서는 현재 체크아웃의 소스·설정·lockfile·설치된 패키지를 확인한 기록이다. 이후 별도 채팅에서 라이브러리를 업데이트하고 기존 문서를 현행화할 때 출발점으로 사용한다. 여기에 적힌 버전은 조사 당시 프로젝트 버전이며, 인터넷에서 확인한 최신 버전이 아니다.
+기준일: 2026-10-04, Asia/Seoul. cd4 기준 커밋은 `5ceb6c2`(커밋일 2025-10-04)이다. 이 문서는 당시 소스·설정·잠금파일·설치 버전을 확인한 기록이다. 현재 실행 기준은 [검증 규칙](../rules/verification.md#실행-환경)에서 확인한다. 여기에 적힌 버전은 조사 당시 프로젝트 버전이며, 인터넷에서 확인한 최신 버전이 아니다.
 
-**2026-10-06 후속 DB 정리:** cd4는 PostgreSQL 전용으로 정리했다. 현재 adapter는 `drizzle-orm/postgres-js`, driver는 `postgres`이며, `db/schema-postgres.ts`와 PostgreSQL migration history를 유지한다. cd4의 Turso 스키마·libSQL 의존성과 기존 SQLite migration history는 제거했다. 아래 버전 표·scripts·불일치 목록은 2026-10-04의 역사적 기준선이므로 현재 지원 기능이나 실행 명령으로 사용하지 않는다. 현재 DB 명령과 빈 DB 설치·기존 DB baseline은 [PostgreSQL 안내](postgresql.md)가 기준이다. 외부 DAG의 Turso 경로와 과거 SQLite fixture 검증 기록은 별도 범위로 남는다.
+**2026-10-06 후속 DB 정리:** cd4는 PostgreSQL 전용으로 정리했다. 현재 adapter는 `drizzle-orm/postgres-js`, driver는 `postgres`이며, `db/schema-postgres.ts`와 PostgreSQL migration history를 유지한다. cd4의 Turso 스키마·libSQL 의존성과 기존 SQLite migration history는 제거했다. 아래 버전 표·scripts·불일치 목록은 2026-10-04의 역사적 기준선이므로 현재 지원 기능이나 실행 명령으로 사용하지 않는다. 현재 DB 명령과 빈 DB 설치·기존 DB baseline은 [PostgreSQL 안내](../postgresql.md)가 기준이다. 외부 DAG의 Turso 경로와 과거 SQLite fixture 검증 기록은 별도 범위로 남는다.
 
-- 서비스 목적·화면·현재 이슈: [프로젝트 현황](./project-current-state.md)
-- 수집·계산·DB·웹 반영 계약: [DAG 연동](./dag-integration.md)
-- 주식 파이프라인 소스: [DAG의 CD 처리](../../dag/dag/cd_metrics_processing.py), [DAG 스케줄](../../dag/dag/schedules.py)
+- 서비스 목적·화면·현재 이슈: [프로젝트 현황](project-survey-2026-10-04.md)
+- 수집·계산·DB·웹 반영 계약: [DAG 연동](dag-integration-2026-10-04.md)
+- 주식 파이프라인 소스: [DAG의 CD 처리](../../../dag/dag/cd_metrics_processing.py), [DAG 스케줄](../../../dag/dag/schedules.py)
 
 ## 이번에 완료한 범위와 후속 작업의 경계
 
@@ -16,7 +16,7 @@
 
 ## 버전 기준선
 
-[package.json](../package.json)의 선언 범위, [pnpm-lock.yaml](../pnpm-lock.yaml)의 루트 importer 해석 결과, 로컬 `node_modules/<패키지>/package.json`의 설치 버전을 각각 확인했다. `^` 범위는 설치된 버전을 뜻하지 않는다. 아래 lockfile 버전은 peer dependency 식별자를 생략한 주 버전 표기다. 핵심 항목은 선언·lockfile·설치 결과가 서로 일치했다.
+[package.json](../../package.json)의 선언 범위, [pnpm-lock.yaml](../../pnpm-lock.yaml)의 루트 importer 해석 결과, 로컬 `node_modules/<패키지>/package.json`의 설치 버전을 각각 확인했다. `^` 범위는 설치된 버전을 뜻하지 않는다. 아래 lockfile 버전은 peer dependency 식별자를 생략한 주 버전 표기다. 핵심 항목은 선언·lockfile·설치 결과가 서로 일치했다.
 
 | 역할 | 패키지 | package.json 선언 | lockfile 해석 | 로컬 설치 |
 |---|---|---|---|---|
@@ -44,9 +44,9 @@
 | React 타입 | `@types/react` | `^19.1.15` | `19.1.15` | `19.1.15` |
 | React DOM 타입 | `@types/react-dom` | `^19.1.5` | `19.1.5` | `19.1.5` |
 
-Radix UI 패키지는 별도 버전으로 선언되어 있으며, UI 전체를 하나의 버전으로 취급하면 안 된다. 선언·lockfile에는 dialog `1.1.14`, dropdown-menu `2.1.15`, tabs `1.1.12`, tooltip `1.2.7` 등이 있다. 전체 직접 의존성과 peer dependency 조합은 package.json과 lockfile이 기준이다. `shadcn` 패키지 업데이트만으로 [components/ui](../components/ui)의 복사된 컴포넌트 코드가 자동으로 최신화되지는 않는다.
+Radix UI 패키지는 별도 버전으로 선언되어 있으며, UI 전체를 하나의 버전으로 취급하면 안 된다. 선언·lockfile에는 dialog `1.1.14`, dropdown-menu `2.1.15`, tabs `1.1.12`, tooltip `1.2.7` 등이 있다. 전체 직접 의존성과 peer dependency 조합은 package.json과 lockfile이 기준이다. `shadcn` 패키지 업데이트만으로 [components/ui](../../components/ui)의 복사된 컴포넌트 코드가 자동으로 최신화되지는 않는다.
 
-조사 당시에도 실제 앱 DB 연결은 [db/index.ts](../db/index.ts)의 `drizzle-orm/postgres-js` + `postgres`였다. 당시 남아 있던 `@libsql/client`와 `db/schema-turso.ts`는 활성 읽기 경로가 아니었고, 2026-10-06 PostgreSQL 전용 정리에서 제거했다. 현재 설정과 migration 운용은 [PostgreSQL 안내](postgresql.md)를 따른다.
+조사 당시에도 실제 앱 DB 연결은 [db/index.ts](../../db/index.ts)의 `drizzle-orm/postgres-js` + `postgres`였다. 당시 남아 있던 `@libsql/client`와 `db/schema-turso.ts`는 활성 읽기 경로가 아니었고, 2026-10-06 PostgreSQL 전용 정리에서 제거했다. 현재 설정과 migration 운용은 [PostgreSQL 안내](../postgresql.md)를 따른다.
 
 ### Node·pnpm 기준
 
@@ -59,7 +59,7 @@ Radix UI 패키지는 별도 버전으로 선언되어 있으며, UI 전체를 �
 | 버전 파일 | `.nvmrc`, `.node-version`, `.tool-versions` 미발견 | 조사한 저장소 기준 |
 | 기존 README | Node `18+` | 현 workflow의 Node 20·로컬 Node 22와 구분 필요 |
 
-근거: [package.json](../package.json), [R2 workflow](../.github/workflows/deploy-r2.yml), [Netlify workflow](../.github/workflows/deploy-netlify.yml), [README](../README.md).
+근거: [package.json](../../package.json), [R2 workflow](../../.github/workflows/deploy-r2.yml), [Netlify workflow](../../.github/workflows/deploy-netlify.yml), [README](../../README.md).
 
 후속 최신화에서는 먼저 목표 프레임워크가 지원하는 Node·pnpm 조합을 공식 문서로 확인하고 로컬·CI 기준을 맞춘다. 현재 설치된 `@types/node`가 24라는 사실은 Node 런타임을 24로 사용한다는 뜻이 아니다.
 
@@ -75,15 +75,15 @@ Radix UI 패키지는 별도 버전으로 선언되어 있으며, UI 전체를 �
 | `pnpm lint` | `next lint` | 목표 Next 버전에서 CLI 지원과 ESLint 실행 방식을 확인 |
 | `pnpm sitemap` | `node scripts/generate-sitemap.js` | `NEXT_OUTPUT_MODE=export`일 때만 실행 |
 
-조사 당시 README·기존 문서의 `db:migrate`, `cache:revalidate`, `build:ssg`, `build:chunks`, `build:staggered`, `build:parallel-real`, `deploy`, `lint:fix`는 package.json에 정의되어 있지 않았다. 이 역사적 목록을 현재 검증 명령으로 복사하지 않는다. 당시 scripts 디렉터리에는 병렬·청크 빌드용 shell 파일도 없었다. 2026-10-06에 추가한 DB 명령은 [PostgreSQL 안내](postgresql.md)에 기록한다.
+조사 당시 README·기존 문서의 `db:migrate`, `cache:revalidate`, `build:ssg`, `build:chunks`, `build:staggered`, `build:parallel-real`, `deploy`, `lint:fix`는 package.json에 정의되어 있지 않았다. 이 역사적 목록을 현재 검증 명령으로 복사하지 않는다. 당시 scripts 디렉터리에는 병렬·청크 빌드용 shell 파일도 없었다. 2026-10-06에 추가한 DB 명령은 [PostgreSQL 안내](../postgresql.md)에 기록한다.
 
-[next.config.ts](../next.config.ts)는 `typescript.ignoreBuildErrors: true`와 `eslint.ignoreDuringBuilds: true`를 설정한다. 따라서 빌드 성공만으로 타입 검사·린트 통과를 판단할 수 없다. `tsconfig.json`은 strict와 noEmit이 켜져 있고 기존 `.next/types/**/*.ts`를 검사 대상에 포함한다.
+[next.config.ts](../../next.config.ts)는 `typescript.ignoreBuildErrors: true`와 `eslint.ignoreDuringBuilds: true`를 설정한다. 따라서 빌드 성공만으로 타입 검사·린트 통과를 판단할 수 없다. `tsconfig.json`은 strict와 noEmit이 켜져 있고 기존 `.next/types/**/*.ts`를 검사 대상에 포함한다.
 
-ESLint 설정은 [eslint.config.mjs](../eslint.config.mjs), [.eslintrc.json](../.eslintrc.json), [.eslintrc.mjs](../.eslintrc.mjs)가 공존하며 규칙도 다르다. 후속 작업에서는 실제 CLI가 읽는 설정을 확인하고 단일 기준으로 정리한다. Tailwind도 [postcss.config.mjs](../postcss.config.mjs), [app/globals.css](../app/globals.css)의 v4 CSS 설정, [tailwind.config.js](../tailwind.config.js)가 함께 있다. 남아 있는 설정 파일의 존재만으로 모든 설정이 적용된다고 가정하지 않는다.
+ESLint 설정은 [eslint.config.mjs](../../eslint.config.mjs), `.eslintrc.json`, `.eslintrc.mjs`가 공존하며 규칙도 다르다. 후속 작업에서는 실제 CLI가 읽는 설정을 확인하고 단일 기준으로 정리한다. Tailwind도 [postcss.config.mjs](../../postcss.config.mjs), [app/globals.css](../../app/globals.css)의 v4 CSS 설정, [tailwind.config.js](../../tailwind.config.js)가 함께 있다. 남아 있는 설정 파일의 존재만으로 모든 설정이 적용된다고 가정하지 않는다.
 
 ## 배포 모드에 따른 검증 차이
 
-[next.config.ts](../next.config.ts)는 `NEXT_OUTPUT_MODE=export`면 정적 export, 그 외에는 `standalone`을 선택한다. [vercel.json](../vercel.json)과 [VERCEL_SETUP.md](../VERCEL_SETUP.md)가 남아 있고, 별도로 R2·Netlify workflow가 존재한다. 소스에서 복수 경로를 확인했지만, 현재 운영 도메인이 어떤 경로로 배포되었는지와 최신 성공 배포 시각은 확인하지 않았다.
+[next.config.ts](../../next.config.ts)는 `NEXT_OUTPUT_MODE=export`면 정적 export, 그 외에는 `standalone`을 선택한다. [vercel.json](../../vercel.json)과 [Vercel 설정 기록](vercel-setup-2026-10.md)이 있었고, 별도로 R2·Netlify 워크플로가 있었다. 소스에서 복수 경로를 확인했지만, 현재 운영 도메인이 어떤 경로로 배포되었는지와 최신 성공 배포 시각은 확인하지 않았다.
 
 | 경로 | 코드상 동작 | 최신화 시 주의점 |
 |---|---|---|
@@ -94,9 +94,9 @@ ESLint 설정은 [eslint.config.mjs](../eslint.config.mjs), [.eslintrc.json](../
 
 두 GitHub Actions는 `workflow_dispatch`만 활성화되어 있고 push 트리거는 주석이다. 최신화 검증이 workflow를 실행하거나 배포가 발생한다는 뜻은 아니다.
 
-Netlify의 `NEXT_OUTPUT_MODE: export`는 Build step의 env에만 정의되어 있다. Generate sitemap step에는 동일 env가 없고, [scripts/generate-sitemap.js](../scripts/generate-sitemap.js) 167–169행은 이 값이 없으면 성공 코드로 생성을 건너뛴다. 별도 runner 환경 주입이 없다면 Netlify 경로에서는 sitemap을 생성하지 않는다는 코드상 추론이다. 실제 runner의 환경과 배포 산출물은 미확인이다. R2 경로는 sitemap step에 export 값을 명시한다.
+Netlify의 `NEXT_OUTPUT_MODE: export`는 Build step의 env에만 정의되어 있다. Generate sitemap step에는 동일 env가 없고, [scripts/generate-sitemap.js](../../scripts/generate-sitemap.js) 167–169행은 이 값이 없으면 성공 코드로 생성을 건너뛴다. 별도 runner 환경 주입이 없다면 Netlify 경로에서는 sitemap을 생성하지 않는다는 코드상 추론이다. 실제 runner의 환경과 배포 산출물은 미확인이다. R2 경로는 sitemap step에 export 값을 명시한다.
 
-export 빌드는 정적 페이지 생성 과정에서 DB 접근이 필요하다. DAG가 DB를 갱신해도 이미 배포된 `out`의 HTML은 새 빌드·배포가 있어야 바뀐다. 서버 모드에서는 조회 캐시·페이지 캐시·CDN 캐시를 함께 확인해야 한다. 라이브러리 업데이트 과정에서 캐시 API만 바꾸고 데이터 공개 흐름을 완료했다고 판단하지 않는다. 갱신 연결의 상세 계약은 [DAG 연동 문서](./dag-integration.md)를 따른다.
+export 빌드는 정적 페이지 생성 과정에서 DB 접근이 필요하다. DAG가 DB를 갱신해도 이미 배포된 `out`의 HTML은 새 빌드·배포가 있어야 바뀐다. 서버 모드에서는 조회 캐시·페이지 캐시·CDN 캐시를 함께 확인해야 한다. 라이브러리 업데이트 과정에서 캐시 API만 바꾸고 데이터 공개 흐름을 완료했다고 판단하지 않는다. 갱신 연결의 상세 계약은 [DAG 연동 문서](dag-integration-2026-10-04.md)를 따른다.
 
 workflow의 `rm -rf app/sitemap.xml app/sitemaps`는 CI checkout에서 export용 route를 제거하는 처리다. 로컬 검증에 그대로 복사하여 원본 route를 삭제하지 않는다. 두 모드를 모두 유지할지 실제로 쓰는 경로만 유지할지는 후속 작업에서 운영 경로 확인 후 정한다.
 
@@ -120,9 +120,9 @@ workflow의 `rm -rf app/sitemap.xml app/sitemaps`는 CI checkout에서 export용
 
 | 기존 오류 | 위치 | 관찰 내용 |
 |---|---|---|
-| TS1117, 1건 | [app/layout.tsx](../app/layout.tsx), 17·85행 | 같은 metadata 객체에 `metadataBase` 중복 선언 |
-| TS2322, 6건 | [bps](../app/(market)/bps/page.tsx), [div](../app/(market)/div/page.tsx), [dps](../app/(market)/dps/page.tsx), [eps](../app/(market)/eps/page.tsx), [pbr](../app/(market)/pbr/page.tsx), [per](../app/(market)/per/page.tsx), 각각 39–41행 부근 | metadata keywords에 들어가는 `latestDate`가 `string \| null`인데 `string` 요구 |
-| TS2344, 1건 | `.next/types/validator.ts` 315행 → [동적 sitemap route](../app/sitemaps/[segment]/sitemap.xml/route.ts), 43–47행 | 생성된 validator는 `params: Promise<{ segment: string }>`를 요구하나 GET context가 동기 params로 선언됨 |
+| TS1117, 1건 | [app/layout.tsx](../../app/layout.tsx), 17·85행 | 같은 metadata 객체에 `metadataBase` 중복 선언 |
+| TS2322, 6건 | [bps](../../app/(market)/bps/page.tsx), [div](../../app/(market)/div/page.tsx), [dps](../../app/(market)/dps/page.tsx), [eps](../../app/(market)/eps/page.tsx), [pbr](../../app/(market)/pbr/page.tsx), [per](../../app/(market)/per/page.tsx), 각각 39–41행 부근 | metadata keywords에 들어가는 `latestDate`가 `string \| null`인데 `string` 요구 |
+| TS2344, 1건 | `.next/types/validator.ts` 315행 → `app/sitemaps/[segment]/sitemap.xml/route.ts`, 43–47행 | 생성된 validator는 `params: Promise<{ segment: string }>`를 요구하나 GET context가 동기 params로 선언됨 |
 
 이 결과는 현재 설치 버전과 기존 `.next/types`를 포함한 체크아웃에서의 기준선이다. 깨끗한 새 빌드를 통해 route 타입을 재생성한 결과는 아니다. 업데이트 후 생성 타입 오류가 달라지면 기존 기준선과 신규 회귀를 구분한다. 타입 오류가 있다는 이유로 `as any`나 검사 무시를 추가하기보다 실제 nullable 데이터·route 계약에 맞춰 수정한다.
 
@@ -134,18 +134,18 @@ DB 연결 실패 때문에 최근 거래일, 테이블별 최신 날짜, 실제 
 
 | 문서 | 조사 당시 문서의 내용 | 조사 당시 코드·설정과의 차이 | 후속 갱신 방향 |
 |---|---|---|---|
-| [README](../README.md) | CD3, Next 15, SSR 우선, Vercel, Node 18+ | 실제 폴더는 cd4; package name은 `cd3`; 기본 standalone + export workflow가 공존 | 서비스 명칭·저장소 명칭을 구분하고 실제 운영 모드·런타임을 확정 |
+| [README](../../README.md) | CD3, Next 15, SSR 우선, Vercel, Node 18+ | 실제 폴더는 cd4; package name은 `cd3`; 기본 standalone + export workflow가 공존 | 서비스 명칭·저장소 명칭을 구분하고 실제 운영 모드·런타임을 확정 |
 | README | DB migration·cache revalidate·SSG 병렬·deploy 명령 | 현재 package scripts에 없음 | 실제 실행 가능한 명령만 안내 |
 | README | DB 연산을 `lib/select.ts`, `insert.ts`, `update.ts`, `delete.ts`에 집중 | 현재 조회는 `lib/data/*`, `lib/getSearch.ts`, sitemap utilities에도 있음; insert/update/delete 파일 미발견 | 현재 코드 책임 분리로 구조 설명 수정 |
-| [spec](./spec.md) | Next `15.3.2`, React `19.0.0` | 실제 Next `15.5.4`, React `19.1.1` | 업데이트 완료 후 선언·lockfile 기준 버전 표로 교체 |
+| [spec](cd3-spec.md) | Next `15.3.2`, React `19.0.0` | 실제 Next `15.5.4`, React `19.1.1` | 업데이트 완료 후 선언·lockfile 기준 버전 표로 교체 |
 | spec | PostgreSQL을 `@libsql/client`로 표기 | 활성 연결은 postgres-js; libSQL은 별도 드라이버 | DB adapter·스키마·운영 연결을 정확히 구분 |
-| spec·[development-guidelines](./development-guidelines.md)·[copilot instructions](../.github/copilot-instructions.md) | SSR 우선, Vercel 중심, DB 연산 4개 파일 규칙 | export 경로와 분산 조회 모듈 존재 | 실제로 유지할 개발 규칙을 코드와 함께 맞춤 |
-| [service](./service.md) | 실시간 데이터, 100개 단위 페이지, Vercel Postgres·Turso 지원, `/api/*` endpoint 목록 | DAG 배치·정적 공개 경로가 존재; 나열된 API route 파일 미발견 | 현재 사용자 동작·갱신 주기·실제 route 중심으로 재작성 |
+| spec·[당시 개발 지침](development-guidelines-2026-10-05.md)·[copilot instructions](../../.github/copilot-instructions.md) | SSR 우선, Vercel 중심, DB 연산 4개 파일 규칙 | export 경로와 분산 조회 모듈 존재 | 실제로 유지할 개발 규칙을 코드와 함께 맞춤 |
+| [service](cd3-service.md) | 실시간 데이터, 100개 단위 페이지, Vercel Postgres·Turso 지원, `/api/*` endpoint 목록 | DAG 배치·정적 공개 경로가 존재; 나열된 API route 파일 미발견 | 현재 사용자 동작·갱신 주기·실제 route 중심으로 재작성 |
 | service·spec | 이미지 자동 WebP/AVIF 최적화, 분석·모니터링 연동 설명 | `images.unoptimized: true`; GA·AdSense는 layout에서 import만 확인 | 설정·실제 렌더링·운영 관측 근거를 구분 |
-| [VERCEL_SETUP](../VERCEL_SETUP.md) | `out` 출력, Vercel 자동 배포, 페이지 수·시간·디스크 측정치 | vercel.json에 해당 output 설정 없음; 기본 standalone; 최신 운영 상태·측정 미확인 | 선택한 배포 방식 기준으로 교체하고 측정 시점 표기 |
-| 당시 환경 설정 예시 | site URL·revalidation·analytics 예시 | 실제 환경변수 소비·상수 설정과 대조가 필요했고 revalidation endpoint는 확인되지 않음 | 현재 연결 우선순위와 로고 origin은 [연결 환경변수](postgresql.md#연결-환경변수) 참고 |
-| [ui](./ui.md) | 광범위한 UI 가이드와 예시 | 현재 globals.css·components/ui·다양한 차트 구현과 직접 대조 필요 | 전체를 구현 사실로 간주하지 않고 적용 중인 규칙과 예시를 구분 |
-| [market-analysis](./market-analysis.md) | `lib/market-utils.ts`의 RSI·MACD·MA 등을 구현 설명 | 해당 모듈 미발견 | 사용 중인 기능인지 확인 후 구현 기록 또는 제안 문서로 정리 |
+| [VERCEL_SETUP](vercel-setup-2026-10.md) | `out` 출력, Vercel 자동 배포, 페이지 수·시간·디스크 측정치 | vercel.json에 해당 output 설정 없음; 기본 standalone; 최신 운영 상태·측정 미확인 | 선택한 배포 방식 기준으로 교체하고 측정 시점 표기 |
+| 당시 환경 설정 예시 | site URL·revalidation·analytics 예시 | 실제 환경변수 소비·상수 설정과 대조가 필요했고 revalidation endpoint는 확인되지 않음 | 현재 연결 우선순위와 로고 origin은 [연결 환경변수](../postgresql.md#연결-환경변수) 참고 |
+| [ui](cd3-ui.md) | 광범위한 UI 가이드와 예시 | 현재 globals.css·components/ui·다양한 차트 구현과 직접 대조 필요 | 전체를 구현 사실로 간주하지 않고 적용 중인 규칙과 예시를 구분 |
+| [market-analysis](cd3-market-analysis.md) | `lib/market-utils.ts`의 RSI·MACD·MA 등을 구현 설명 | 해당 모듈 미발견 | 사용 중인 기능인지 확인 후 구현 기록 또는 제안 문서로 정리 |
 
 기존 문서에 적힌 609페이지·100종목 테스트, 1,500+ URL, 27,945페이지, 15–20분 등의 수치는 과거 문서·로그의 주장이다. 후속 검증에서 생성 페이지 수·DB snapshot·빌드 모드·Node/pnpm·측정 일시를 함께 기록해야 현재 결과와 비교할 수 있다.
 

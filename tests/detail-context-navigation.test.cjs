@@ -444,7 +444,7 @@ test('marketcap neighbor cards keep each ranking scope and show only the nearest
       const links = [...section.querySelectorAll('nav a')];
       assert.deepEqual(links.map(link=>link.dataset.direction), ['higher','lower']);
       assert.equal(section.querySelector('table'), null);
-      assert.equal(section.querySelector('header a').getAttribute('href'), companyPage ? '/marketcaps' : '/marketcap');
+      assert.equal(section.querySelector('header a').getAttribute('href'), companyPage ? '/' : '/marketcap');
       for (const [index, row] of [higher, lower].entries()) {
         const scope = companyPage ? 'company' : 'security';
         assert.equal(links[index].getAttribute('href'), `/${scope}/${encodeURIComponent(row.korName)}/marketcap?start=2026-01-01`);
@@ -623,8 +623,11 @@ test('financial secondary analysis separates loading, invalid ranges and missing
       assert.equal(loadAnnouncements.length,expected==='pending'?1:0);
       assert.equal(calls,expected==='empty'?2:0);
       if (expected==='pending') {
-        assert.ok(distribution.querySelector('[aria-hidden="true"] [data-variant="distribution"]'));
-        assert.ok(monthly.querySelector('[aria-hidden="true"] [data-variant="monthly"]'));
+        for (const [record, variant] of [[distribution, 'distribution'], [monthly, 'monthly']]) {
+          const plot = record.querySelector(`[data-variant="${variant}"]`);
+          assert.ok(plot.closest('[aria-hidden="true"]'), 'decorative plot is hidden from assistive technology');
+          assert.equal(record.querySelector('[role="status"], .overChart'), null, 'do not repeat the initial loading announcement');
+        }
         assert.doesNotMatch(distribution.textContent,/원천 데이터 없음|불러오는 중/);
       } else if (expected==='invalid') {
         assert.match(distribution.querySelector('[role="alert"]').textContent,/시작일과 종료일을 확인/);

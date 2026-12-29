@@ -8,7 +8,7 @@ const http = require('node:http');
 const zlib = require('node:zlib');
 const { sha256, writeJson, readManifest, outputFileForRoute, sourceFingerprint } = require('../scripts/static-tools.cjs');
 const { finalize } = require('../scripts/finalize-static.cjs');
-const { verifyStatic, checkCanonical, directoryFileCounts } = require('../scripts/verify-static.cjs');
+const { verifyStatic, checkCanonical, directoryFileCounts, sitemapInventory } = require('../scripts/verify-static.cjs');
 const { createStaticServer, headerRules, negotiatedEncoding } = require('../scripts/preview-static.cjs');
 const { resourceSummary, phaseTimings, syncWorkspace, publishOutput, verifyAndPublishOutput, selectBuildSettings, runNodeStage } = require('../scripts/build-static.cjs');
 const { selectCandidate, inputFingerprint, hashFiles, copyCache, diskFailure } = require('../scripts/benchmark-static.cjs');
@@ -54,6 +54,21 @@ function fixture() {
   return { directory, output, stagedAssets, manifestPath, inventoryDirectory, siteOrigin, manifest, write, cleanup: () => fs.rmSync(directory, { recursive: true, force: true }) };
 }
 
+test('sitemap images must be deployable at the canonical origin and do not count as pages', () => {
+  const data = fixture();
+  try {
+    const image = 'stock-ranking-podium.webp';
+    const xml = fs.readFileSync(path.join(data.output, 'sitemap.xml'), 'utf8');
+    function inventory(origin, files) {
+      data.write(data.output, 'sitemap.xml', xml.replace('</url>', `<image:image><image:loc>${origin}/${image}</image:loc></image:image></url>`));
+      return sitemapInventory(data.output, files, data.manifest, data.siteOrigin);
+    }
+    assert.equal(inventory(data.siteOrigin, [image]).canonicalUrls, 2);
+    assert.throws(() => inventory(data.siteOrigin, []), /Missing sitemap image/);
+    assert.throws(() => inventory('https://obsolete.example', [image]), /Invalid sitemap URL/);
+  } finally { data.cleanup(); }
+});
+
 test('static finalization verifies shared assets, retains RSC, and the complete inventory is served without SPA fallback', async () => {
   const data = fixture();
   try {
@@ -84,16 +99,18 @@ test('static finalization verifies shared assets, retains RSC, and the complete 
   } finally { data.cleanup(); }
 });
 
-test('preview traffic counts negotiated response body bytes and emits RSC and CSV headers', async () => {
+test('preview counts transferred bytes, compresses SVG but preserves WebP, and sets RSC and CSV headers', async () => {
   const data = fixture();
   const trafficReport = path.join(data.directory, 'traffic.json');
   const body = JSON.stringify(Array.from({ length: 1000 }, (_, index) => ({ index, label: 'repeated financial history' })));
   const font = Buffer.alloc(4096, 0xa6);
-  const artwork = '<svg xmlns="http://www.w3.org/2000/svg">' + '<path d="M0 0h8v8Z"/>'.repeat(80) + '</svg>';
+  const symbol = '<svg xmlns="http://www.w3.org/2000/svg">' + '<path d="M0 0h8v8Z"/>'.repeat(80) + '</svg>';
   try {
+    const dragon = fs.readFileSync(path.join(__dirname, '../components/record-dragon.webp'));
     data.write(data.output, 'history.json', body);
     data.write(data.output, '_next/static/media/records.ttf', font);
-    data.write(data.output, '_next/static/media/record-dragon.svg', artwork);
+    data.write(data.output, '_next/static/media/symbol.svg', symbol);
+    data.write(data.output, '_next/static/media/record-dragon.webp', dragon);
     data.write(data.output, 'ranking-data/securities-per.csv', 'code,per\nTEST,10\n');
     finalize(data);
     const server = createStaticServer({ output: data.output, trafficReport, compression: true });
@@ -126,10 +143,14 @@ test('preview traffic counts negotiated response body bytes and emits RSC and CS
       const originalFont = await request('/_next/static/media/records.ttf', 'identity');
       assert.equal(originalFont.headers['content-encoding'], undefined);
       assert.deepEqual(originalFont.body, font);
-      const dragon = await request('/_next/static/media/record-dragon.svg', 'br');
-      assert.equal(dragon.headers['content-type'], 'image/svg+xml');
-      assert.equal(dragon.headers['content-encoding'], 'br');
-      assert.equal(zlib.brotliDecompressSync(dragon.body).toString(), artwork);
+      const svg = await request('/_next/static/media/symbol.svg', 'br');
+      assert.equal(svg.headers['content-type'], 'image/svg+xml');
+      assert.equal(svg.headers['content-encoding'], 'br');
+      assert.equal(zlib.brotliDecompressSync(svg.body).toString(), symbol);
+      const webp = await request('/_next/static/media/record-dragon.webp', 'br');
+      assert.equal(webp.headers['content-type'], 'image/webp');
+      assert.equal(webp.headers['content-encoding'], undefined);
+      assert.deepEqual(webp.body, dragon);
       const rsc = await request('/security/test/per/index.txt', 'identity');
       assert.match(rsc.headers['content-type'], /text\/x-component/);
       const csv = await request('/ranking-data/securities-per.csv', 'identity');
@@ -143,14 +164,18 @@ test('preview traffic counts negotiated response body bytes and emits RSC and CS
   } finally { data.cleanup(); }
 });
 
-test('public verification HTML is accepted only when identical to the original public file', async () => {
+test('public verification HTML must match the public file after compiler LF normalization', async () => {
   const data = fixture();
   const publicDirectory = path.join(data.directory, 'public');
   try {
-    data.write(publicDirectory, 'ownership.html', 'provider-verification: abc');
-    data.write(data.output, 'ownership.html', 'provider-verification: abc');
+    data.write(publicDirectory, 'ownership.html', 'provider-verification: abc\r\n');
+    data.write(data.output, 'ownership.html', 'provider-verification: abc\n');
     finalize(data);
     await verifyStatic({ ...data, publicDirectory });
+    data.write(publicDirectory, 'ownership.html', 'provider-verification: abc\n');
+    await verifyStatic({ ...data, publicDirectory });
+    data.write(publicDirectory, 'ownership.html', 'provider-verification: def\n');
+    await assert.rejects(verifyStatic({ ...data, publicDirectory }), /extra 1/);
     fs.writeFileSync(path.join(data.output, 'ownership.html'), 'stale');
     await assert.rejects(verifyStatic({ ...data, publicDirectory }), /extra 1|modified original Next file/);
   } finally { data.cleanup(); }
@@ -164,7 +189,7 @@ test('workspace copying preserves only its compiler cache and leaves source and 
     data.write(projectRoot, 'app/page.tsx', 'current source');
     data.write(projectRoot, 'public/company-logos/local/logo.webp', 'local');
     data.write(projectRoot, 'public/icon.svg', 'brand\r\n');
-    data.write(projectRoot, 'components/dragon.svg', '<svg>\r\n</svg>');
+    data.write(projectRoot, 'components/symbol.svg', '<svg>\r\n</svg>');
     data.write(projectRoot, 'public/copy.png', 'binary\r\n');
     data.write(workspace, 'public/company-logos/old/logo.webp', 'stale');
     data.write(projectRoot, 'node_modules/dependency/index.js', 'dependency');
@@ -179,8 +204,8 @@ test('workspace copying preserves only its compiler cache and leaves source and 
     assert.ok(!fs.existsSync(path.join(workspace, 'public/company-logos')));
     assert.equal(fs.readFileSync(path.join(projectRoot, 'public/company-logos/local/logo.webp'), 'utf8'), 'local');
     assert.equal(fs.readFileSync(path.join(workspace, 'public/icon.svg'), 'utf8'), 'brand\n');
-    assert.equal(fs.readFileSync(path.join(workspace, 'components/dragon.svg'), 'utf8'), '<svg>\n</svg>');
-    assert.equal(fs.readFileSync(path.join(projectRoot, 'components/dragon.svg'), 'utf8'), '<svg>\r\n</svg>');
+    assert.equal(fs.readFileSync(path.join(workspace, 'components/symbol.svg'), 'utf8'), '<svg>\n</svg>');
+    assert.equal(fs.readFileSync(path.join(projectRoot, 'components/symbol.svg'), 'utf8'), '<svg>\r\n</svg>');
     assert.equal(fs.readFileSync(path.join(workspace, 'public/copy.png'), 'utf8'), 'binary\r\n');
     assert.equal(fs.readFileSync(path.join(workspace, '.next/cache/cache.bin'), 'utf8'), 'workspace cache');
     assert.equal(fs.readFileSync(path.join(projectRoot, '.next/cache/cache.bin'), 'utf8'), 'root cache');

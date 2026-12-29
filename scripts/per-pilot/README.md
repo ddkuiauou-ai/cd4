@@ -11,6 +11,6 @@ bun run preview:per-pilot
 
 ### 글꼴과 로딩 시안
 
-로고·종목명·대표값은 조선궁서 400을 사용한다. 대기 중에는 헤더의 로고 일곱 개가 아래부터 차고 용이 나타난다. 데이터가 도착하면 즉시 본문을 표시한다. 동작 줄이기에서는 정지 그림을 사용한다. [삼성전자 PER 로딩 미리보기](http://127.0.0.1:4186/security/KOSPI.005930/per/?review=1#loading-preview) · [승인된 동작](../../DESIGN.md#lifecycle-and-states) · [화면 컴포넌트](../../components/record-loading.tsx)
+[삼성전자 PER 미리보기](http://127.0.0.1:4186/security/KOSPI.005930/per/?review=1#loading-preview)는 [실제 로딩 컴포넌트](../../components/record-loading.tsx)를 반복해서 확인하는 로컬 시범이다. 제품의 [글꼴](../../DESIGN.md#typography)과 [크기별 대기 표시·종료 조건](../../DESIGN.md#lifecycle-and-states)은 DESIGN을 따른다.
 
-시안을 다시 다듬을 때 사용할 원본은 [로고](../../public/icon.svg), [용 원화](art/record-dragon.png), [화면용 SVG](../../components/record-dragon.svg), [조선궁서 배포 조건](../../app/fonts/ChosunGs-LICENSE.md)에 있다.
+제품에서 쓰는 파일은 [셀 채색 로고](../../public/icon.svg)와 [화면용 WebP](../../components/record-dragon.webp)다. [용 원화](art/record-dragon.png)와 [조선궁서 배포 조건](../../app/fonts/ChosunGs-LICENSE.md)을 함께 보존한다.

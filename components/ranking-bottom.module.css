@@ -1,6 +1,15 @@
 .rail { composes: railScrollport from './recent-securities-sidebar.module.css'; }
-.dataBasis { padding:20px 0 24px; color:var(--muted-foreground); font-size:14px; line-height:1.7; }
+.dataBasis { display:flow-root; padding:20px 0 24px; color:var(--muted-foreground); font-size:14px; line-height:1.7; }
 .companyBasis { margin:6px 0 0; word-break:keep-all; }
+.dataBasis:has(.podium) { max-inline-size:50rem; }
+.companyBasis, .marketGuide { text-wrap:pretty; }
+.podium { float:inline-end; inline-size:96px; margin-inline-start:16px; }
+.podium img { display:block; inline-size:100%; block-size:auto; border-radius:6px; }
+.marketGuide { margin-block-start:4px; word-break:keep-all; }
+.marketGuide a { color:var(--foreground); font-weight:500; text-decoration:underline; text-underline-offset:3px; }
+@media (max-width:600px) {
+  .podium { inline-size:76px; margin-inline-start:12px; }
+}
 .publication summary { display:flex; align-items:center; gap:8px; width:fit-content; min-height:44px; cursor:pointer; list-style:none; font-weight:500; }
 .publication summary::-webkit-details-marker { display:none; }
 .publication summary:focus-visible { outline:2px solid var(--ring); outline-offset:3px; border-radius:3px; }

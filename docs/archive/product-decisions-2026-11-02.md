@@ -61,7 +61,7 @@
 - 이름·설명: config/site.ts
 - 기존 브랜드 원본: public/icon.svg, public/logo_long.svg, public/logo_short.svg
 - 공유 이미지: app/opengraph-image.png
-- 사용자 제품 의도 기록: docs/project-current-state.md
+- [당시 제품 의도 조사](project-survey-2026-10-04.md)
 - 현재 홈: app/(market)/page.tsx; 지표 순위·기업/종목 상세 라우트와 기존 차트 컴포넌트.
 - 최종 시안 규칙: docs/white-shell-refinement-2026-10-05.md, .impeccable/logo-review/review/white-shell/.
 - 구현 계획: docs/ui-implementation-plan-2026-10-05.md.

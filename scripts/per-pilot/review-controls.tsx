@@ -21,7 +21,7 @@ export function PerPilotReviewControls() {
       </button>
     </div>
     <div id="loading-preview-stage" className={styles.stage} data-paused={paused || undefined}>
-      <RecordLoading label="기록을 불러오는 중…" />
+      <RecordLoading label="기록을 불러오는 중…" overChart />
     </div>
   </aside>;
 }

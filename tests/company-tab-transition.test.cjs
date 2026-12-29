@@ -3,12 +3,16 @@ const assert = require('node:assert/strict');
 const React = require('react');
 const {JSDOM} = require('jsdom');
 const {loader, renderToStaticMarkup} = require('./helpers/detail-presentation-loader.cjs');
+const {createBusinessPageLoader} = require('./helpers/business-page-loader.cjs');
+const {companySearchAnswer} = createBusinessPageLoader().load('lib/detail-search.ts');
 const {siteOrigin} = require('../config/site-origin.cjs');
 
 const company = {companyId:'samsung',routeCode:'KOSPI.005930',companyName:'Samsung',companyKorName:'삼성전자',
   state:'published',totalMarketcap:'549000000000000',totalMarketcapDate:'2026-10-08',company:{name:'Samsung'},
-  securities:[],aggregatedHistory:[],registeredHistory:[]};
-const initial = {company,security:null,companySecs:[],ranking:{currentRank:1},neighbors:[],companyPage:true,
+  publication:{scopeKey:'krx-all',asOf:'2026-10-08'},marketcapCompleteness:'complete',compositionComplete:true,
+  rankingState:'included',marketcapRank:1,securities:[{korName:'삼성전자'}],aggregatedHistory:[],registeredHistory:[]};
+const answer=companySearchAnswer({company,history:[{date:company.totalMarketcapDate,totalMarketcap:company.totalMarketcap}]});
+const initial = {company,answer,security:null,companySecs:[],ranking:{currentRank:1},neighbors:[],companyPage:true,
   metric:'marketcap',basic:true,search:{start:'2026-01-01',end:'2026-10-08'},
   history:[{date:'2026-10-08',value:'549000000000000'}],sourceHistory:[],prices:[]};
 
@@ -89,13 +93,13 @@ test('company tabs keep the header and snapshot while URLs, ranges, title and ba
         assert.equal(document.querySelector(`meta[name="twitter:${field}"]`).content, expected);
       }
     }
-    checkMetadata('삼성전자 기업 합산 시가총액', '/company/KOSPI.005930/marketcap/', /비중과 연도별 시총/);
+    checkMetadata('삼성전자 기업 합산 시가총액', '/company/KOSPI.005930/marketcap/', /549조 원.*1위.*전체 이력 CSV.*비중과 연도별 시총/);
     const historyLength=window.history.length;
     await React.act(async()=>document.querySelector('nav a[aria-current="page"]').click());
     assert.equal(window.history.length,historyLength,'clicking the current tab does not duplicate history');
     await React.act(async()=>new Promise(resolve=>{window.addEventListener('popstate',resolve,{once:true});window.history.back();}));
     assert.equal(document.querySelector('[data-testid="view"]').textContent,'기업 정보 표');
-    checkMetadata('삼성전자 기업 개요', '/company/KOSPI.005930/', /기업 정보와 구성 종목/);
+    checkMetadata('삼성전자 기업 개요', '/company/KOSPI.005930/', /549조 원.*1위.*비교표 CSV/);
     assert.equal(document.querySelector('[data-testid="shared-header"]'),header);
     await React.act(async()=>new Promise(resolve=>{window.addEventListener('popstate',resolve,{once:true});window.history.forward();}));
     assert.equal(document.querySelector('[data-testid="view"]').textContent,'기업 합산 시총 추이');

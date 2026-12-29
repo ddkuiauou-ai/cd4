@@ -1,15 +1,17 @@
 # CD 문서 안내
 
-작업별 읽기 경로는 [AGENTS.md](../AGENTS.md#작업을-시작할-때), 실행 안내는 [README](../README.md)에 있다.
+프로젝트 구조와 시작 명령은 [README](../README.md)에 있다.
 
 ## 현재 지침과 기준
 
-- 개발 절차는 [작업 안내](development-guidelines.md), 실행 환경과 명령은 [검증 규칙](rules/verification.md)을 따른다.
-- 제품 범위는 [PRODUCT](../PRODUCT.md), 승인된 화면은 [DESIGN](../DESIGN.md), 화면별 적용 범위는 [brief 색인](../.impeccable/implementation-brief.md)에서 확인한다.
-- 대회장은 [장면별 데이터와 검수 기준](../.impeccable/surfaces/app-dashboard-page-tsx.md)에서 현행 전광판과 랭킹으로 이어지는 범위를 확인한다.
-- 기업·종목 상세는 [화면별 순서·다운로드 범위](../.impeccable/surfaces/components-detail-surface-tsx.md#화면별-기본-펼침)를 먼저 보고, 작업할 영역의 [시가총액](../DESIGN.md#시가총액-상세)·[재무와 배당](../DESIGN.md#재무배당-지표-상세)·[연도별 기록](../DESIGN.md#연도별-기록) 표현을 확인한다. 공개값과 비교값의 차이는 [상세 가격과 주당 단위](rules/data-temporal.md#상세-가격과-주당-단위)를 따른다.
-- 실패 사례와 최종 기준은 [Learnings](learnings.md)에서 찾는다. 결정이 바뀌면 해당 기준 문서와 이를 가리키는 링크를 맞추고, 이전 결정·검증 결과는 날짜별 기록에 보존한다.
-- `.impeccable/design.json`은 DESIGN의 토큰을 보완하는 도구용 예시다. 화면 동작은 DESIGN·화면별 brief와 실제 구현에서 확인한다. `.impeccable/preview/`의 시안, `.impeccable/mocks/`와 검토 폴더의 이전 결과, `.next/`의 로컬 캡처는 검토 당시의 자료다. `out/`과 `.static-build/`는 생성 당시의 소스와 동결 자료를 보여준다.
+| 작업 | 먼저 확인할 기준 |
+| --- | --- |
+| 개발·검사 | [작업별 경로](../AGENTS.md#작업을-시작할-때), [실행 환경과 명령](rules/verification.md), [정리할 파일](rules/verification.md#작업을-마칠-때) |
+| 제품·화면 | [제품 범위](../PRODUCT.md), [UI 규칙](rules/ui.md), [표현과 동작](../DESIGN.md), [화면별 순서와 제공 조건](../.impeccable/implementation-brief.md) |
+| 검색·공유 | [서버 응답](rules/app-server.md#서버-조회와-라우트), [대표 주소·구조화 데이터·사이트맵과 공개 확인](static-export.md#검색-주소와-사이트맵), [로고와 이미지](../DESIGN.md#global-header) |
+| 조회·CSV | [공개 결과와 종목 식별](rules/data-temporal.md#보존할-저장조회-계약), [다운로드 범위](../DESIGN.md#buttons-and-csv), [정적 파일](static-export.md#데이터와-화면) |
+
+결정이 바뀌면 해당 기준 문서를 갱신하고 [Learnings](learnings.md)에는 재현 조건과 근거를 연결한다. `.impeccable/design.json`은 DESIGN의 도구용 예시다. 시안·캡처·과거 지침의 사용 범위는 [작업 정리 기준](rules/verification.md#작업을-마칠-때)을 따른다.
 
 ## 데이터·출력 계약
 
@@ -35,7 +37,8 @@ tem은 별도 프로젝트에서 수집·정정·공식 계산·검증·공개�
 
 | 기록 | 확인 범위 |
 | --- | --- |
-| [2026-12-29 R2 운영 배포와 용량](r2-release-2026-12-29.md) | Windows 전 종목 게시, Ubuntu 데일리·날짜 정정, 독립 대조, 두 버킷 실측과 25거래일 추정 |
+| [2026-12-29 검색·공유·CSV 로컬 검증](google-search-2026-12-29.md) | 표본 HTML과 구조화 데이터, 서버 응답 크기, 새 로고·로딩 화면. 이 변경의 운영 배포와 실제 Google 노출은 미확인 |
+| [2026-12-29 R2 운영 배포와 용량](r2-release-2026-12-29.md) | 커밋 `968e177`의 Windows 전 종목 게시, Ubuntu 데일리·날짜 정정, 독립 대조와 용량 실측 |
 | [2026-12-28 gzip 도입 검증](r2-capacity-2026-12-28.md) | 압축 전후 크기와 파일 수. 복구 사본·과거 명세를 보관하던 시점의 월간 추정 |
 | [2026-12-27~28 Turbopack 전환과 R2 데일리 비용](static-bundler-review-2026-12-27.md#적용-후-검증) | 전 종목 로컬 빌드 실측, 연도 전환과 데일리 2회 재현, 종목별 당해 JSON 통합 뒤 쓰기와 전송량 추정 |
 | [2026-12-27 Next.js 16.5.3과 패키지 업데이트](next-upgrade-2026-12-27.md) | Postgres.js 4.4.0 통합 검증, Webpack·Turbopack 정적 출력과 일별 변경량 비교 |
@@ -75,19 +78,9 @@ tem은 별도 프로젝트에서 수집·정정·공식 계산·검증·공개�
   [초기 Impeccable brief](archive/impeccable-briefs-2026-11-02.md)는 현행 surface로 대체된 계약의 보존본이다.
 - [2026-11-01 랭킹 시안 측정](archive/ranking-mock-review-2026-11-01.md)은 Learnings L8–L10의 당시 측정 근거다.
   시안의 폭·경계·수치와 제품 구현의 폭·경계·검증을 구분한다.
-- [프로젝트 현황](project-current-state.md), [DAG 연동 조사](dag-integration.md),
-  [업그레이드 인수인계](upgrade-handoff.md)는 초기 구조와 판단 근거다.
+- 2026-10-04의 [프로젝트 조사](archive/project-survey-2026-10-04.md), [DAG 연동](archive/dag-integration-2026-10-04.md), [업데이트 전 인수인계](archive/upgrade-handoff-2026-10-04.md)는 당시 소스와 제안의 기록이다.
 - [Next.js 16 초기 평가](next16-upgrade-assessment-2026-10-05.md),
   [의존성 조사](next16-dependency-audit-2026-10-05.json),
   [검사 기준선](next16-baseline-2026-10-05.json)은 업데이트 전 자료다.
-- [기존 개발 지침 보존본](archive/development-guidelines-2026-10-05.md)은 과거 예시·개선 이력이다.
-  과거 팔레트·CRUD 파일 제한·pnpm-only 규칙·미실행 통합 계획을 현재 지침으로 적용하지 않는다.
-- [기술 명세](spec.md), [서비스 문서](service.md), [UI 문서](ui.md),
-  [시장 분석](market-analysis.md), [Vercel 안내](../VERCEL_SETUP.md)는 과거 구조·예시가 남아 있다.
-  현행 Rules·PRODUCT·DESIGN과 실제 소스로 확인한 부분만 사용한다.
-- 과거 `../../dag/...` 링크는 형제 DAG checkout을 전제한다. 현재 별도 tem의 위치와
-  담당 범위는 [데이터·Temporal 규칙](rules/data-temporal.md)에서 확인한다.
-
-현재 구현·버전·배포 설정은 실제 소스, `package.json`, 잠금파일, workflow로 확인한다.
-제품 의도는 사용자 결정이 기준이며 제안·시안 승인·구현·검증·배포·사용자 수락을 구분한다.
-문서의 라인 번호는 조사 시점의 위치이므로 후속 작업에서는 함수명·설정 키도 함께 찾는다.
+- [기존 개발 지침](archive/development-guidelines-2026-10-05.md), [CD3 명세](archive/cd3-spec.md), [서비스](archive/cd3-service.md), [UI](archive/cd3-ui.md), [시장 분석](archive/cd3-market-analysis.md)과 [Vercel 검토](archive/vercel-setup-2026-10.md)는 과거 설정과 미구현 예시를 포함한다.
+- 이전 DAG 링크는 당시 형제 저장소를 전제한다. 현재 CD와 tem의 연결은 [데이터 규칙](rules/data-temporal.md)에서 확인한다.

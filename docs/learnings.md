@@ -78,7 +78,7 @@ Turbopack 개발 모드에서 BPS 상세의 분포와 히트맵에 동적 모듈
 
 로딩 검수는 첫 HTML 응답과 이력 로딩을 각각 확인한다. 상위 경로의 공통 스켈레톤이 지표 전용 스켈레톤보다 먼저 보일 수 있다. [상세 로딩 경계 회귀](../tests/detail-metric-loading.test.cjs) · 기업 개요를 직접 열 때는 [개요 구조](../DESIGN.md#detail-navigation)에 맞춰 합산 시총·비중·구성 표·투자 지표 자리를 먼저 잡는다. [기업 개요 로딩 회귀](../tests/company-tab-transition.test.cjs)
 
-PER의 로고·종목명·현재값은 조선궁서로 확정했다. 원본의 크기와 압축 전송량은 각각 확인한다. 일곱 구슬은 헤더와 같은 로고 파일 전체를 쓴다. 실제 프레임에서 등장 직전의 자리가 비어 있는지, 첫 순간부터 원래 색인지, 자리에 앉은 뒤에도 윤곽을 유지하며 시계 방향으로 도는지 확인한다. 용의 앞뒤 움직임은 채택한 그림을 턱·목·또아리의 먹선에서 나누어 만든다. 동작 줄이기에서는 온전한 정지 그림을 쓰고 실제 조회에서는 응답이 도착하면 대기를 끝낸다. **기준** [글꼴](../DESIGN.md#typography) · [로딩 상태](../DESIGN.md#lifecycle-and-states) · **근거** [일곱 로고 회귀](../tests/detail-metric-loading.test.cjs) · [PER 시안과 원화](../scripts/per-pilot/README.md#글꼴과-로딩-시안)
+창이 넓어도 검색 결과나 작은 그래프에 용이 넘칠 수 있다. 이력 응답을 늦추고 실제 그래프 칸의 가로·세로가 기준을 넘는지, 작은 칸·검색·문서 이동에 회전 표시만 나오는지 확인한다. 헤더의 별 회전과 차트의 동작 줄이기 조건은 다르다. **기준** [헤더](../DESIGN.md#global-header) · [로딩 상태](../DESIGN.md#lifecycle-and-states) · **근거** [로딩 회귀](../tests/detail-metric-loading.test.cjs) · [표본 검증](google-search-2026-12-29.md#정적-출력과-브라우저)
 
 스크롤하면 줄어드는 상세 헤더는 고정 경계 앞뒤에서 한 번씩만 전환되는지 확인한다. PER 상세에서는 본문 스크롤 앵커 보정으로 고정 상태가 반복 전환되지 않게 하고, 좁은 폭의 작업 줄바꿈과 44px 조작 영역을 확인한다. CSV는 고정이 풀리는 프레임에도 금색 바탕이 바로 표시되는지 확인한다. **기준** [재무·배당 지표 상세](../DESIGN.md#재무배당-지표-상세) · **근거** [PER 고정 헤더 스타일](../components/detail-investor-summary.module.css)
 
@@ -124,7 +124,7 @@ PER 상세는 글꼴이 로드된 뒤 위쪽 두 라벨과 아래쪽 두 숫자�
 
 ## L14 — 현행 설계 지침과 과거 작업 상태를 분리
 
-설계가 바뀌면 DESIGN.md와 디자인 보조 파일의 예시 링크·선택 상태를 실제 화면과 대조한다. 화면별 brief에는 구현과 후속 시안의 경계를 기록하고, 회귀 테스트는 현재 페이지가 사용하는 컴포넌트에서 실행한다. **기준** [현행 문서와 이력 관리](README.md#현재-지침과-기준) · **근거** [상세 화면 인수인계](../.impeccable/surfaces/components-detail-surface-tsx.md) · [상세 탐색 회귀](../tests/detail-context-navigation.test.cjs) · [옛 렌더러 교체와 승인 자료 보존](ranking-cleanup-verification-2026-11-02.md#정리-범위)
+화면을 교체한 뒤에도 디자인 도구가 옛 로고나 팝업을 예시로 보여줄 수 있다. [DESIGN](../DESIGN.md)과 [도구의 내장 예시](../.impeccable/design.json)를 실제 컴포넌트와 대조한다. 사라진 파일의 검사 예외와 대체된 지침을 함께 정리한다. **기준** [문서 관리](README.md#현재-지침과-기준) · **근거** [순위표](../components/ranking-row-parts.tsx) · [순위표 회귀](../tests/ranking-view.test.cjs) · [옛 렌더러 교체](ranking-cleanup-verification-2026-11-02.md#정리-범위)
 
 ## L15 — 프로덕션 빌드 전에 NODE_ENV 확인
 
@@ -167,6 +167,8 @@ PER 상세는 글꼴이 로드된 뒤 위쪽 두 라벨과 아래쪽 두 숫자�
 전체 순환과 현재 장면 반복은 장면 전환 타이머를 공유하지 않는다. 전체 순환은 기존 읽는 시간을 지킨다. 현재 장면 반복은 준비된 마지막 순위 뒤 처음으로 돌아오고 정지·재개를 지원한다. 순위 한도를 바꿀 때는 구분별 제공 행과 초기 HTML·전달 데이터의 크기를 확인한다. **기준** [대회장 brief](../.impeccable/surfaces/app-dashboard-page-tsx.md) · **근거** [순환과 일시 정지 회귀](../tests/dashboard-state.test.cjs) · [정리 기록](archive/dashboard-session-2026-11-30.md)
 
 ## L21 — 정적 릴리스의 컴파일 경로와 청크 해시
+
+Windows의 소유권 확인용 HTML은 컴파일 작업 폴더의 LF 변환을 반영해 비교한다. 확인값이나 다른 내용이 바뀌면 검사를 실패시킨다. **기준** [검색 주소와 사이트맵](static-export.md#검색-주소와-사이트맵) · **근거** [공개 HTML 회귀](../tests/static-build-tools.test.cjs)
 
 다른 PC에서 데일리를 이어갈 때 같은 커밋의 CRLF와 LF는 같은 소스로 본다. 재사용한 HTML이 차트를 늦게 불러올 수 있도록 이전 런타임이 쓰는 파일도 보존한다. 여러 번 갱신한 뒤 기존 화면의 차트가 열리고 쓰지 않는 파일은 정리되는지 확인한다. **기준** [다른 PC에서 데일리 실행](static-export.md#다른-pc에서-데일리-실행) · **근거** [소스 지문](../tests/static-hosted-build.test.cjs) · [러너 전환과 지연 로딩](../tests/static-portable-r2.test.cjs)
 
@@ -215,3 +217,11 @@ Recharts의 키보드 이벤트와 Radix UI의 검색창·툴팁이 실패하면
 ## L32 — 중단된 거래일과 과거 정정의 기준일
 
 과거 관측을 다시 읽어도 화면과 순위의 기준일은 공식 최신일로 유지한다. 미게시 구간과 요청한 날짜만 교체하고 최신 결과를 한 번 게시한다. **기준** [누락일과 날짜 정정](static-export.md#누락일과-날짜-정정) · **근거** [기간 병합·삭제 회귀](../tests/static-daily-input.test.cjs) · [러너 전환과 재시도](../tests/static-portable-r2.test.cjs)
+
+## L33 — 긴 이력과 검색용 첫 HTML
+
+서버가 화면보다 먼저 이력을 전송하면 검색 로봇의 읽기 한도 뒤로 본문과 JSON-LD가 밀릴 수 있다. 긴 이력을 가진 종목과 복수 우선주 기업의 응답을 압축 해제한 뒤 태그의 바이트 위치와 이력 복원을 함께 확인한다. **기준** [서버 조회와 라우트](rules/app-server.md#서버-조회와-라우트) · **근거** [복원 회귀](../tests/seo-detail.test.cjs) · [실측](google-search-2026-12-29.md#서버-응답)
+
+## L34 — 검색 설명과 공개 자료의 일치
+
+종목 제공 여부를 따로 조회하던 이전 구현은 하위 쿼리의 바깥 종목 조건이 사라지면 다른 종목 이력으로 CSV를 안내할 수 있었다. 지금은 본문과 검색 설명에 같은 자료를 사용한다. 미제공 우선주, 기업 합산과 보통주, 기준일이 다른 순위, 다음 페이지 동점을 첫 HTML과 CSV에서 대조한다. **기준** [서버 조회와 라우트](rules/app-server.md#서버-조회와-라우트) · **근거** [메타데이터 회귀](../tests/page-metadata.test.cjs) · [질문별 검증](google-search-2026-12-29.md#질문별-검색-답변)

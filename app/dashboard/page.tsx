@@ -9,6 +9,7 @@ import { getDashboardArena } from "@/lib/data/dashboard-arena";
 import { createRankingRows, type RankingSearch } from "@/lib/ranking-view";
 import { isStaticBuild } from "@/lib/static-build/server";
 import { readPageSearch } from "@/lib/static-page-search";
+import { breadcrumbs, jsonLd } from "@/lib/structured-data";
 
 export const metadata = dashboardMetadata;
 
@@ -22,6 +23,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const arena = publication && rows.length ? await getDashboardArena(publication.asOf) : null;
 
   const body = <>
+    <script type="application/ld+json" dangerouslySetInnerHTML={jsonLd(breadcrumbs([
+      { path: "/", name: "홈" }, { path: "/dashboard", name: dashboardLabel },
+    ]))} />
     <h1 className="sr-only">{dashboardLabel}</h1>
     {arena && publication ? (
       <DashboardArena data={arena} companyRows={rows}

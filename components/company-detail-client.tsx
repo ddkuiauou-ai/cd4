@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
 import { companyPath } from '@/lib/entity-paths';
-import { companyPageText, siteConfig } from '@/config/site';
+import { pageUrl, siteConfig } from '@/config/site';
 import { DetailSurface, type DetailSearch, type DetailSurfaceProps } from './detail-surface';
 import { CompanyTabNavigationContext } from './company-tab-navigation';
 
@@ -36,21 +36,21 @@ export function CompanyDetailClient(props: DetailSurfaceProps) {
     }
     return true;
   }, [base]);
-  const name = props.company?.companyKorName || props.company?.companyName || '기업';
-  const routeCode = props.company?.routeCode;
+  const pageText = basic ? props.answer?.overview : props.answer?.metricPage;
   useEffect(() => {
-    const { title, description } = companyPageText(name, routeCode, basic);
+    if (!pageText) return;
+    const { title, description } = pageText;
     document.title = `${title} - ${siteConfig.name}`;
     document.querySelectorAll<HTMLMetaElement>('meta[property="og:title"], meta[name="twitter:title"]')
       .forEach(tag => { tag.content = title; });
     document.querySelectorAll<HTMLMetaElement>('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]')
       .forEach(tag => { tag.content = description; });
     if (base) {
-      const canonical = new URL(`${base}${basic ? '' : '/marketcap'}/`, siteConfig.url).href;
+      const canonical = pageUrl(basic ? base : `${base}/marketcap`);
       document.querySelector<HTMLLinkElement>('link[rel="canonical"]')?.setAttribute('href', canonical);
       document.querySelector<HTMLMetaElement>('meta[property="og:url"]')?.setAttribute('content', canonical);
     }
-  }, [base, basic, name, routeCode]);
+  }, [base, basic, pageText]);
   const sameRange = first(search.start) === first(props.search.start) && first(search.end) === first(props.search.end);
 
   return <CompanyTabNavigationContext.Provider value={navigate}>

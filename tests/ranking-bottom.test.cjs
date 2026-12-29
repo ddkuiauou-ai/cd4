@@ -76,6 +76,14 @@ test('missing observations, unpublished results, empty results and revision feed
   assert.equal(changed.querySelectorAll('.dataBasis').length, 1);
 });
 
+test('only the homepage illustrates the ranking, and the Excel link requires published rows', async () => {
+  const first = await renderBottom({ marketCsv: { date: publication.asOf, rowCount: 0, url: '/empty.csv' } });
+  assert.ok(first.querySelector('.podium img'));
+  assert.equal(first.querySelector('.marketGuide'), null);
+  const second = await renderBottom({ currentPage: 2 });
+  assert.equal(second.querySelector('.podium'), null);
+});
+
 test('each security metric retains its description and identifies the price as that security', async () => {
   const { RANKING_METRICS } = createBusinessPageLoader().load('lib/ranking-view.ts');
   for (const [metric, definition] of Object.entries(RANKING_METRICS)) {
@@ -85,6 +93,7 @@ test('each security metric retains its description and identifies the price as t
     });
     const basis = document.querySelector('.dataBasis');
     const disclosure = basis.firstElementChild;
+    assert.equal(basis.querySelector('.podium'), null);
     assert.equal(disclosure.tagName, 'DETAILS');
     assert.equal(disclosure.open, false);
     assert.ok(disclosure.textContent.includes(definition.description), `${metric}: existing explanation must survive`);

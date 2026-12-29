@@ -4,9 +4,7 @@
 
 CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다. GitHub Actions가 HTML·JSON·CSV를 R2의 `cd-static`에 게시한다. [Worker](../workers/r2-site.mjs)는 방문자의 문서 경로를 `index.html` 키로 해석하고 JSON·CSV는 해당 키로 읽는다. 두 버킷 모두 직접 공개를 끄고 Worker에는 사이트 파일 버킷만 연결한다. `cd-static-state`에는 다음 데일리에 필요한 최신 배포 명세와 동결 입력을 둔다. [버킷 바인딩](../wrangler.jsonc)
 
-정식 도메인은 보류 중이다. [검색 주소와 사이트맵](#검색-주소와-사이트맵)에서 검색용 주소와 현재 방문자 주소의 차이를 확인한다.
-
-배포의 진입점은 `main`의 [Publish CD to R2](../.github/workflows/deploy-r2.yml)다. 아래 시간은 한국 시간이다. [운영 배포와 독립 검증 기록](r2-release-2026-12-29.md)
+사이트 파일은 `main`의 [Publish CD to R2](../.github/workflows/deploy-r2.yml)에서 게시한다. 이 워크플로는 Worker 코드를 배포하지 않는다. 새 공개 경로를 추가하면 [Worker와 사이트 파일의 반영 순서](#검색-주소와-사이트맵)를 확인한다. 아래 시간은 한국 시간이다. [운영 배포와 독립 검증 기록](r2-release-2026-12-29.md)
 
 | 모드 | 실행 시점·러너 | 처리 |
 | --- | --- | --- |
@@ -70,9 +68,22 @@ GitHub Actions에서 `full`을 완료하면 평일 `daily`가 다른 러너에�
 
 ### 검색 주소와 사이트맵
 
-- 정식 도메인을 정하면 [config/site-origin.cjs](../config/site-origin.cjs)의 `siteOrigin` 한 곳에 경로와 끝 슬래시 없이 HTTPS 주소를 적는다. [페이지 메타데이터](../lib/business-metadata.ts), [구조화 데이터](../lib/structured-data.ts), 상세 공유 링크, [robots.txt](../app/robots.ts)와 [사이트맵](../app/sitemap.xml/route.ts)이 같은 주소를 쓴다.
-- 도메인을 Worker에 연결하고 `full`로 새 HTML을 게시한다. GitHub 변수 `R2_PUBLIC_ORIGIN`은 `smoke`가 접속할 방문자 주소다. 전환 후 이 값도 실제 공개 주소로 맞춘다. 검색 등록 전 정식 주소에서 `/robots.txt` → `/sitemap.xml` → 분할 사이트맵 → 대표 페이지가 열리는지 확인한다.
-- 랭킹 첫 페이지의 별칭과 오류 페이지는 목록에서 뺀다. R2 후보 조립 때 사이트맵과 동결 경로를 대조한다. `bun run sitemap`은 App Router 사이트맵 경로를 제외한 수동 Netlify 작업용이다.
+정식 도메인을 연결하기 전에는 [Worker 홈](https://cd4.craigchoi-ktnet.workers.dev/)을 대표 주소로 쓴다. [config/site-origin.cjs](../config/site-origin.cjs)의 `siteOrigin`을 [메타데이터](../lib/business-metadata.ts), [구조화 데이터](../lib/structured-data.ts), 상세 공유 링크, [robots.txt](../app/robots.ts)와 [사이트맵](../app/sitemap.xml/route.ts)이 함께 쓴다. GitHub 변수 `R2_PUBLIC_ORIGIN`은 `smoke`에서 방문자 주소를 검사할 때만 쓴다.
+
+홈의 [이미지 사이트맵](https://developers.google.com/search/docs/crawling-indexing/sitemaps/image-sitemaps?hl=ko)과 `WebPage.primaryImageOfPage`는 `/stock-ranking-podium.webp`를 쓴다. 작은 화면용 파일은 `/stock-ranking-podium-320.webp`다. 공유용 `og:image`와 `twitter:image`는 `/opengraph-image.png`다. [그림의 용도](../DESIGN.md#global-header)와 [이미지 경로](../config/site.ts)를 함께 확인한다.
+
+1. [Search Console](https://search.google.com/search-console/)에서 홈페이지 전체 주소로 URL 접두어 속성을 만든다. [HTML 태그 방식](https://support.google.com/webmasters/answer/9008080?hl=ko)으로 확인할 때는 태그의 공개 `content` 값만 GitHub Actions 변수 `GOOGLE_SITE_VERIFICATION`에 넣는다. 로컬 빌드도 같은 이름의 환경변수를 읽는다. 비어 있으면 태그를 생략한다. 인증 후에도 값을 유지한다.
+2. 공개 경로가 달라졌다면 [Worker의 허용 목록](../workers/r2-site.mjs)을 먼저 반영한다. 두 WebP가 모두 포함되어야 한다. [R2 워크플로](../.github/workflows/deploy-r2.yml)는 Worker를 배포하지 않는다. 업무일과 공개 상태를 대조하고 앱·주소·태그 변경을 `full`로 게시한다. 공개 주소에서 두 WebP와 공유 PNG의 GET 응답과 이미지 형식을 직접 확인한다. `smoke`의 종목·CSV 검사는 이 경로를 검사하지 않는다.
+3. 공개 주소에서 `/robots.txt` → `/sitemap.xml` → 분할 사이트맵 → 대표 페이지를 따라가며 200 응답과 같은 호스트를 확인한다. 홈 소스의 확인 태그와 canonical을 대조한 뒤 소유권 확인을 마치고 루트의 `sitemap.xml`을 제출한다.
+4. URL 검사와 [리치 결과 테스트](https://search.google.com/test/rich-results)에서 홈, `/per/`, `/security/KOSPI.005930/marketcap/`과 기업 두 탭을 점검한다. 페이지의 제목·설명·대표 주소·공유 태그, 이동 경로의 마지막 주소, 다운로드 범위와 실제 CSV를 대조한다. 색인 생성 후에는 Google이 선택한 대표 URL을 확인하고 ‘종목명 + 주가’, ‘지표 + 순위’, ‘주가 엑셀 다운로드’ 등 검색어별 노출수·클릭률을 살핀다.
+5. 정식 도메인 전환 시 Worker 연결과 HTTPS 응답을 먼저 확인한다. `siteOrigin`에 경로와 끝 슬래시 없이 새 주소를 적고 `R2_PUBLIC_ORIGIN`과 새 속성의 확인값도 맞춘다. 전체 게시와 검색 확인을 반복한다. 기존 주소는 가능한 경우 페이지별 같은 경로로 영구 리디렉션하고 CSV와 공유 링크도 점검한다.
+
+- [순위](../lib/ranking-structured-data.ts)는 같은 시장·지표의 각 페이지에서 하나의 `ItemList`를 가리킨다. 전체 건수와 현재 페이지의 공식 순위·동점·값을 CSV와 대조한다. 첫 페이지의 `Dataset`은 전체 순위 파일을, 홈의 추가 데이터셋은 시장 전체 파일을 설명한다.
+- [상세](../lib/detail-structured-data.ts)는 `WebPage`에 해당 기업 또는 종목의 `Observation`, 탐색 경로와 실제 분석 구간을 연결한다. 기업 두 탭은 기업 식별자를, 종목별 지표는 종목 식별자를 공유한다. 서로 다른 기업은 [같은 순위와 개별 결과](google-search-2026-12-29.md#질문별-검색-답변)로 연결한다. 이력의 `Dataset`은 제공 날짜 범위와 열을 알린다. `DataDownload`는 직접 받는 파일에만 넣는다. 브라우저에서 만드는 CSV에는 파일 URL이 없다.
+
+[Google 데이터셋 검색](https://developers.google.com/search/docs/appearance/structured-data/dataset?hl=ko)과 일반 검색의 [사이트링크](https://developers.google.com/search/docs/appearance/sitelinks?hl=ko)는 노출 방식이 다르며 특정 종목 카드가 보장되지는 않는다.
+
+랭킹 첫 페이지의 별칭과 오류 페이지는 사이트맵에서 뺀다. R2 후보 조립 때 사이트맵과 동결 경로를 대조한다. `bun run sitemap`은 App Router 사이트맵 경로를 제외한 수동 Netlify 작업용이다. 별도 정적 export에서 `public/*.html` 소유권 파일은 컴파일 단계의 LF 변환 후 내용까지 일치해야 한다.
 
 ## 데이터와 화면
 

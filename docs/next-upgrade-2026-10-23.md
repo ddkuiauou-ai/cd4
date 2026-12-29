@@ -23,8 +23,8 @@
 
 - `package.json`: 관련 직접 의존성 6개를 정확한 버전으로 변경.
 - `pnpm-lock.yaml`: 해당 의존성과 peer 그래프를 재현 가능하게 갱신.
-- `docs/spec.md`: 실제 프레임워크/React/타입 버전과 도구 정책 기록.
-- `docs/ui.md`, `docs/service.md`: 현재 런타임 호환성 및 이 검증 기록 연결.
+- [당시 명세](archive/cd3-spec.md)에 프레임워크·React·타입 버전과 도구 정책을 기록했다.
+- [당시 UI 문서](archive/cd3-ui.md)와 [서비스 문서](archive/cd3-service.md)에 런타임 호환성과 이 기록을 연결했다.
 - 이 문서: 공식 근거, 검증 결과와 미검증 범위 기록.
 
 애플리케이션 코드, TypeScript 별칭, ESLint 규칙, 빌드 설정은 수정하지 않았다.

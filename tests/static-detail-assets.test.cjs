@@ -222,6 +222,16 @@ test('optimized static props omit full histories while preserving official quote
   assert.doesNotMatch(JSON.stringify(initial),/9876543210123456789/);
   const html=renderToStaticMarkup(React.createElement(surface.DetailSurface,{...initial,historyPending:true}));
   assert.match(html,/평균 PBR/);assert.match(html,/실제 관측 3개/);assert.match(html,/data-testid="annual"/);assert.match(html,/2026-10-08/);assert.match(html,/전체 이력 CSV/);
+  const fragment = JSDOM.fragment(html);
+  const data = [...fragment.querySelectorAll('script[type="application/ld+json"]')]
+    .map(script => JSON.parse(script.textContent)).find(node => node['@type'] === 'Dataset');
+  assert.match(data.name, /예시\(000001\).*PBR/);
+  assert.equal(data.temporalCoverage, '2026-09-29/2026-10-08');
+  assert.deepEqual(data.variableMeasured, ['날짜', 'PBR(배)', '수정종가(원)']);
+  assert.equal(data.distribution, undefined, 'a browser-generated CSV has no HTTP URL');
+  assert.ok(fragment.getElementById(new URL(data['@id']).hash.slice(1)));
+  assert.match(fragment.querySelector('#history-preview').textContent, /3행.*2026-09-29 ~ 2026-10-08.*PBR\(배\)/);
+  assert.ok(fragment.querySelector('#history-preview [data-nosnippet]'));
 });
 
 test('financial static pending keeps prepared annual records and renders skeletons only for delayed data',()=>{

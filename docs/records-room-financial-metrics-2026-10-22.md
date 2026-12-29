@@ -16,16 +16,9 @@
 
 6개 지표 각각 360×800, 390×844, 430×932, 768×1024, 1440×1000에서 확인했다. 30개 조합 모두 문서 가로 넘침이 없었고, 삼성전자 기업 전체·보통주·우선주 선택과 8개 탭이 유지됐다. 각 지표의 현재값 시작 위치도 같은 폭에서 일치했다. CSS 뷰포트 검증이며 실제 휴대전화 검증은 아니다.
 
-| 시안 | 지표 | 데스크톱 추이·통계 | 모바일 상단 | 모바일 추이 |
-| --- | --- | --- | --- | --- |
-| 09 | PER | [화면](../.impeccable/review/2026-10-22-metrics/09-1440-trend.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/09-390-top.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/09-390-trend.jpg) |
-| 10 | PBR | [화면](../.impeccable/review/2026-10-22-metrics/10-1440-trend.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/10-390-top.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/10-390-trend.jpg) |
-| 11 | EPS | [화면](../.impeccable/review/2026-10-22-metrics/11-1440-trend.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/11-390-top.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/11-390-trend.jpg) |
-| 12 | BPS | [화면](../.impeccable/review/2026-10-22-metrics/12-1440-trend.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/12-390-top.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/12-390-trend.jpg) |
-| 13 | 배당수익률 | [화면](../.impeccable/review/2026-10-22-metrics/13-1440-trend.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/13-390-top.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/13-390-trend.jpg) |
-| 14 | 주당배당금 | [화면](../.impeccable/review/2026-10-22-metrics/14-1440-trend.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/14-390-top.jpg) | [화면](../.impeccable/review/2026-10-22-metrics/14-390-trend.jpg) |
+시안 09–14의 데스크톱 추이·통계, 모바일 상단·추이 캡처와 당시 이동 보고서는 로컬 검토본으로 이 저장소에 포함되지 않았다. 현재 지표별 검수 기준은 [기업·종목 상세](../.impeccable/surfaces/components-detail-surface-tsx.md#다운로드와-검수)에 있다.
 
-실제 클릭으로 6개 탭 순회, BPS에서 지정한 2023-01-01~2026-10-08의 DIV/DPS 유지, 보통주↔우선주, 가까운 PER 순위, 최근 본 삼성전자 복귀, 기업 합산→구성 종목 시총 이동을 확인했다. DPS 직접 지정 구간은 918개 관측을 표시해 기본 12개월로 잘리지 않았다. 우선주 PER 미제공은 0으로 바뀌지 않았다. 상세 증거는 [이동 검증 기록](../.impeccable/review/2026-10-22-metrics/navigation/report.md)에 있다.
+실제 클릭으로 6개 탭 순회, BPS에서 지정한 2023-01-01~2026-10-08의 DIV/DPS 유지, 보통주↔우선주, 가까운 PER 순위, 최근 본 삼성전자 복귀, 기업 합산→구성 종목 시총 이동을 확인했다. DPS 직접 지정 구간은 918개 관측을 표시해 기본 12개월로 잘리지 않았다. 우선주 PER 미제공은 0으로 바뀌지 않았다.
 
 BPS는 각 연도의 마지막 12월 관측을 사용하는 기존 기준을 유지한다. 현재 삼성전자 자료에는 월별 유효값이 있어도 마지막 12월 관측값이 결측이므로 연말 차트가 비어 있다. 이를 앞선 월의 값으로 대체하지 않고 “이 기간에 표시할 연말 BPS 제공값이 없습니다”로 안내한다. 여러 해 BPS 관측 보존은 회귀 테스트로 확인했으며, 이 실제 빈 자료에서 채워진 그래프를 검증했다고 주장하지 않는다.
 

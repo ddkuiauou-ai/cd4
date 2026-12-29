@@ -152,6 +152,8 @@ jobs:
       R2_STATE_BUCKET_NAME: cd-static-state
       # 선택 사항. 공개 후 GitHub Variables에 주소를 넣으면 smoke가 방문자 URL도 검사한다.
       R2_PUBLIC_ORIGIN: ${{ vars.R2_PUBLIC_ORIGIN }}
+      # 선택 사항. Search Console HTML 태그의 공개 content 값만 홈에 넣는다.
+      GOOGLE_SITE_VERIFICATION: ${{ vars.GOOGLE_SITE_VERIFICATION }}
 
       # R2 인증용 GitHub Secrets. S3 접속 주소는 계정 ID로 결정된다.
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}

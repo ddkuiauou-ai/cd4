@@ -4,6 +4,8 @@ import type { ResultFieldState } from '@/db/schema-postgres';
 import type { DividendObservation, DividendReference } from '@/lib/detail-metric-availability';
 import type { DetailMetric } from '@/lib/detail-presentation';
 
+export const asRows = (rows: readonly object[]) => rows as Record<string, unknown>[];
+
 type SecurityDTO = NonNullable<Awaited<ReturnType<typeof getSecurityByCode>>>;
 export type DetailSecurity = Omit<SecurityDTO, 'company'> & {
     company: (NonNullable<SecurityDTO['company']> & { sector?: string | null }) | null;

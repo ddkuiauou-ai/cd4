@@ -1,5 +1,7 @@
 import { notFound } from 'next/navigation';
-import { getCompanyDetailSnapshot, getSecurityDetailSnapshot } from '@/lib/data/detail-snapshot';
+import { promisify } from 'node:util';
+import { gzip } from 'node:zlib';
+import { companyPage, securityPage } from '@/lib/detail-search';
 import { companyLogoKey } from '@/lib/company-logos';
 import { readLocalCompanyLogoKeys } from '@/lib/data/local-company-logo-catalog';
 import { compareBusinessValues, summarizeBusinessWindow } from '@/lib/business-analysis';
@@ -14,10 +16,11 @@ import { shareUnits } from '@/config/share-units';
 import { DetailSurface, type DetailSurfaceProps, type DetailSearch } from './detail-surface';
 import { StaticDetailClient } from './static-detail-client';
 import { CompanyDetailClient } from './company-detail-client';
-import type { DetailCorporation, DetailPublication } from './detail-types';
+import { PackedDetail } from './packed-detail';
+import { asRows, type DetailCorporation, type DetailPublication } from './detail-types';
 
+const compress = promisify(gzip);
 export type { DetailSearch } from './detail-surface';
-const asRows = (rows: readonly object[]) => rows as Record<string, unknown>[];
 const corporationView = (row: DetailCorporation): DetailCorporation => ({name: row.name, korName: row.korName,
   logo: row.logo, industry: row.industry, establishedDate: row.establishedDate, homepage: row.homepage});
 const publicationView = (row: DetailPublication | null): DetailPublication | null => row
@@ -141,6 +144,21 @@ async function renderDetail(props: DetailSurfaceProps, kind: 'security' | 'compa
         })),
       };
     }
+    // In a streaming response Next sends the client props before the visible
+    // detail. Long histories can push the heading and JSON-LD past Google's
+    // first 2 MB even with HTTP compression. Only pack the public projection.
+    const registered = live.company?.registeredHistory;
+    const shared = live.companyPage && registered && registered.length === live.sourceHistory.length
+      && asRows(registered).every((row, index) => row === live.sourceHistory[index]);
+    const json = JSON.stringify({
+      ...live,
+      ...(shared && { history: undefined, sourceHistory: undefined }),
+      ...(live.company && live.company.aggregatedHistory === registered &&
+        { company: { ...live.company, aggregatedHistory: undefined } }),
+    });
+    if (json.length > 512 * 1024) {
+      return <PackedDetail data={new Uint8Array(await compress(json))} />;
+    }
     return kind === 'company' ? <CompanyDetailClient {...live} /> : <DetailSurface {...live} />;
   }
   const clientKey = `${kind}:${id}:${props.metric}`;
@@ -165,23 +183,23 @@ async function renderDetail(props: DetailSurfaceProps, kind: 'security' | 'compa
 
 export async function RestoredSecurityDetail({ code, metric = 'marketcap', search = {} }: { code: string; metric?: DetailMetric; search?: DetailSearch }) {
   const periodId=Array.isArray(search.period)?search.period[0]:search.period;
-  const data = periodId ? await getSecurityDetailSnapshot(code,metric,undefined,undefined,periodId) : await getSecurityDetailSnapshot(code,metric);
+  const data = await securityPage(code, metric, periodId || undefined);
   if (!data) notFound();
   const companyId = data.security.historicalPeriod ? null : data.security.companyId ?? data.company?.companyId ?? null;
   const logos = await detailLogos(companyId, data.company?.company?.logo ?? data.security.company?.logo, asRows(data.neighbors));
   const pair = metric === 'marketcap' ? 'marketcap' : pairedMetric[metric];
   const fields = ['date', ...new Set([metric, pair, metric + 'State', pair + 'State', metric + 'Present', pair + 'Present'])];
   const sourceHistory = asRows(data.history).map(row => Object.fromEntries(fields.filter(key => key in row).map(key => [key,row[key]])));
-  return renderDetail({security: data.security, company: data.company, companySecs: data.companySecs, ranking: data.ranking,
+  return renderDetail({answer: data.answer, security: data.security, company: data.company, companySecs: data.companySecs, ranking: data.ranking,
     ...logos, history: detailObservations(sourceHistory, metric),
     sourceHistory, prices: asRows(data.priceHistory), metric, basic: false, search}, 'security', data.security.securityId);
 }
 
 export async function RestoredCompanyDetail({ code, basic = false, search = {} }: { code: string; basic?: boolean; search?: DetailSearch }) {
-  const data = await getCompanyDetailSnapshot(code);
+  const data = await companyPage(code);
   if (!data) notFound();
   const logos = await detailLogos(data.company.companyId, data.company.company?.logo, asRows(data.neighbors));
-  return renderDetail({security: data.security, company: data.company, companySecs: data.companySecs, ranking: data.ranking,
+  return renderDetail({answer: data.answer, security: data.security, company: data.company, companySecs: data.companySecs, ranking: data.ranking,
     ...logos, history: data.history.map(row => ({...row, value: row.totalMarketcap})),
     sourceHistory: asRows(data.history), prices: asRows(data.priceHistory), metric: 'marketcap', basic, companyPage: true, search}, 'company', data.company.companyId);
 }

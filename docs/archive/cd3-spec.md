@@ -1,7 +1,7 @@
-# CD3 Project Technical Specification
+# CD3 기술 명세 보존본
 
 > 기존 명세의 과거 예시·미구현 API/명령·테마 규칙이 섞여 있다. 현재 작업은
-> [AGENTS](../AGENTS.md)와 [앱·서버 Rules](rules/app-server.md), [검증 Rules](rules/verification.md)를 따른다.
+> [AGENTS](../../AGENTS.md)와 [앱·서버 Rules](../rules/app-server.md), [검증 Rules](../rules/verification.md)를 따른다.
 > 버전·경로·스크립트는 실제 소스와 package.json, UI는 PRODUCT·DESIGN으로 확인한다.
 > 아래의 pnpm 실행 예시·dark default·존재하지 않는 `/api/*`를 현행 지시로 적용하지 않는다.
 
@@ -49,7 +49,7 @@
 - **PostgreSQL driver**: `postgres` v3.4.9
 - **drizzle-kit**: v0.31.11 (SQL generation and migration tools)
 - **Schema**: `db/schema-postgres.ts`; committed PostgreSQL migrations in `drizzle/`
-- **Installation and existing database baseline**: [PostgreSQL guide](postgresql.md)
+- **Installation and existing database baseline**: [PostgreSQL guide](../postgresql.md)
 - **Context7**: MCP server for technical guidance and clarification
 
 ### Performance & Optimization
@@ -87,7 +87,7 @@
 - **tw-animate-css**: v1.3.0
 - **typescript**: v5.x
 
-The 2026-10-23 framework update retains Node 22.23.3, pnpm 10.34.6, exact dependency pins, strict peer checks, the existing TypeScript alias and lint/build configuration. See [upgrade verification](next-upgrade-2026-10-23.md) for official sources, security conditions and validation limits.
+The 2026-10-23 framework update retains Node 22.23.3, pnpm 10.34.6, exact dependency pins, strict peer checks, the existing TypeScript alias and lint/build configuration. See [upgrade verification](../next-upgrade-2026-10-23.md) for official sources, security conditions and validation limits.
 
 ### Color Palette
 
@@ -371,7 +371,7 @@ All scripts should be run using pnpm:
 - `pnpm db:studio`: Connect Drizzle Studio to the configured PostgreSQL database
 - `pnpm test:db`: Verify schema installation against an isolated temporary PostgreSQL database
 
-Review generated SQL before applying it. The initial migration is for an empty database. For existing tables and data, follow the comparison and baseline process in the [PostgreSQL guide](postgresql.md); the package scripts do not establish a baseline automatically. `db:check` does not compare the live database schema with the TypeScript schema.
+Review generated SQL before applying it. The initial migration is for an empty database. For existing tables and data, follow the comparison and baseline process in the [PostgreSQL guide](../postgresql.md); the package scripts do not establish a baseline automatically. `db:check` does not compare the live database schema with the TypeScript schema.
 
 ### Component Management
 
@@ -393,7 +393,7 @@ Review generated SQL before applying it. The initial migration is for an empty d
 
 - **Drizzle**: PostgreSQL with the `drizzle-orm/postgres-js` adapter and `postgres` driver
 - **Supported database**: PostgreSQL only; no cd4 Turso, libSQL, or SQLite schema/driver path
-- **Schema and migrations**: `db/schema-postgres.ts` and the PostgreSQL history under `drizzle/`; see [installation and baseline procedure](postgresql.md)
+- **Schema and migrations**: `db/schema-postgres.ts` and the PostgreSQL history under `drizzle/`; see [installation and baseline procedure](../postgresql.md)
 - **Offline configuration**: `drizzle.config.ts` for generation and migration-history checks
 - **Connection configuration**: `drizzle.connection.config.ts` for migration and Studio; uses the same `db/connection.ts` resolver as the runtime
 
@@ -455,21 +455,16 @@ Review generated SQL before applying it. The initial migration is for an empty d
 - **Input Validation**: Comprehensive input validation
 - **Database Security**: Type-safe database queries with Drizzle ORM
 
-## Documentation Requirements
+## CD3 documentation and monitoring
 
-**Always Update**:
+CD3 kept its technical notes here and in the [UI](cd3-ui.md), [market analysis](cd3-market-analysis.md) and [service](cd3-service.md) documents. For current work, use the [documentation index](../README.md#현재-지침과-기준).
 
-- `docs/spec.md`: Technical specifications
-- `docs/ui.md`: Component installations, animation patterns
-- `docs/market-analysis.md`: Technical analysis functions
-- `docs/service.md`: Web service features and API documentation
-
-**Current Monitoring**:
+**Monitoring listed for CD3**
 
 - Vercel Analytics, Speed Insights, Error Tracking
 - Real-time market data connection status (via NetworkStatus component)
 
-## Quick Reference
+## CD3 quick reference (historical)
 
 - **Uncertainty?** → Use `Context7`
 - **New Component?** → Check `shadcn` first (`pnpm dlx shadcn@latest add [component]`)

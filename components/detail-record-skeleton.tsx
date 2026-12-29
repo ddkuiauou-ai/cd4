@@ -1,12 +1,15 @@
+import { ChartWhenVisible } from './detail-chart-visibility';
+import { PendingChart } from './record-loading';
 import styles from './detail-record-skeleton.module.css';
 import chartStyles from './detail-chart.module.css';
 
 type ChartVariant = 'per' | 'pbr' | 'eps' | 'bps' | 'dps' | 'div' | 'comparison' | 'price' | 'distribution' | 'monthly' | 'marketcap' | 'plot';
 type MarketcapScope = 'company' | 'security' | 'comparison';
 
-export function DetailChartSkeleton({ variant = 'plot', label, height, customRange = false, plotOnly = false, withStatistics = true, marketcapScope = 'security' }: {
+export function DetailChartSkeleton({ variant = 'plot', label, height, customRange = false, plotOnly = false, withStatistics = true, marketcapScope = 'security', loading }: {
   variant?: ChartVariant; label?: string; height?: number; customRange?: boolean; plotOnly?: boolean; withStatistics?: boolean;
   marketcapScope?: MarketcapScope;
+  loading?: { label: string; onApproach?: () => void };
 }) {
   const aggregated = variant === 'per' || variant === 'pbr' || variant === 'eps' || variant === 'div';
   const yearEnd = variant === 'bps';
@@ -16,9 +19,13 @@ export function DetailChartSkeleton({ variant = 'plot', label, height, customRan
   const plotClass = variant === 'price' ? `${chartStyles.plot} ${chartStyles.pricePlot}`
     : marketcap === 'comparison' ? chartStyles.registeredComparisonPlot
     : marketcap ? chartStyles.capitalizationPlot : chartStyles.plot;
+  const plot = <div aria-hidden="true" className={`${styles.plot} ${plotClass}`} data-variant={variant} style={height ? { height } : undefined}>
+    {marketcap === 'security' && !plotOnly && <div className={`${styles.chartUnit} ${styles.plotUnit}`}><span /></div>}
+    <div className={variant === 'monthly' ? styles.monthGrid : styles.grid} />
+  </div>;
   return <>
-    {label && <p className="sr-only" role="status">{label} 준비 중…</p>}
-    <div aria-hidden="true" className={styles.record} data-chart={variant} data-marketcap-scope={marketcap}>
+    {label && !loading && <p className="sr-only" role="status">{label} 준비 중…</p>}
+    <div aria-hidden={loading ? undefined : true} className={styles.record} data-chart={variant} data-marketcap-scope={marketcap}>
       {trend && <div className={styles.controls} data-custom-range={compactRange || undefined}>
         <span className={!aggregated && !customRange ? styles.long : undefined} />
         {aggregated && <span />}
@@ -41,10 +48,9 @@ export function DetailChartSkeleton({ variant = 'plot', label, height, customRan
         </dl>
       </div>}
       {marketcap && marketcap !== 'security' && !plotOnly && <div className={styles.chartUnit}><span /></div>}
-      <div className={`${styles.plot} ${plotClass}`} data-variant={variant} style={height ? { height } : undefined}>
-        {marketcap === 'security' && !plotOnly && <div className={`${styles.chartUnit} ${styles.plotUnit}`}><span /></div>}
-        <div className={variant === 'monthly' ? styles.monthGrid : styles.grid} />
-      </div>
+      {loading ? <ChartWhenVisible onApproach={loading.onApproach} fallback={plot}>
+        <PendingChart label={loading.label}>{plot}</PendingChart>
+      </ChartWhenVisible> : plot}
       {marketcap === 'company' && !plotOnly && <div className={`${chartStyles.marketcapReadout} ${styles.marketcapReadout}`}><span /><span /></div>}
       {!plotOnly && variant !== 'plot' && <div className={styles.caption} />}
       {trend && withStatistics && <div className={styles.statistics}><span /><span /><span /></div>}

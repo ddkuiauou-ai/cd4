@@ -1,4 +1,6 @@
 import { SiteDocumentLink as Link } from "@/components/site-document-link";
+import Image from "next/image";
+import { rankingImage } from "@/config/site";
 import { ChevronDown } from "lucide-react";
 import type { ReactNode } from "react";
 import { CsvDownloadButton } from "@/components/CsvDownloadButton";
@@ -7,7 +9,7 @@ import { ServerTable } from "@/components/server-table";
 import { Pager } from "@/components/pager";
 import { MarketCsvDownload } from "@/components/market-csv-download";
 import type { MarketCsvMetadata } from "@/lib/csv/market";
-import { scopedRankingPagePath } from "@/lib/ranking-page-address";
+import { rankingMarketName, scopedRankingPagePath } from "@/lib/ranking-page-address";
 import { usesStaticDocuments } from "@/components/site-document-link";
 import { MarketNav } from "@/components/market-nav";
 import { RANKING_METRICS, type RankingMetric, type RankingRow, type RankingScope, type RankingPublication } from "@/lib/ranking-view";
@@ -30,19 +32,16 @@ export interface RankingPageViewProps {
   scopeKey?: string;
   staticCsvSource?: StaticCsvSource;
   marketCsv?: MarketCsvMetadata | null;
+  structuredData?: ReactNode;
   feedback?: { title: string; description?: string; alert?: boolean; busy?: boolean; action?: ReactNode };
 }
 
 const formatDate = (date: string | null) => date && date !== "N/A" ? date.replaceAll("-", ".") : "정보 없음";
-const scopeNames: Record<string, string> = {
-  "krx-all": "코스피 · 코스닥 전체", kospi: "코스피", kosdaq: "코스닥",
-  "kospi-common": "코스피 보통주", "kospi-preferred": "코스피 우선주",
-  "kosdaq-common": "코스닥 보통주", "kosdaq-preferred": "코스닥 우선주",
-};
 
 export function RankingPageView({ rows, metric, scope, latestDate, totalCount, currentPage, totalPages, basePath,
-  publication, state = "published", revisionChanged = false, scopeKey = "krx-all", staticCsvSource, marketCsv, feedback }: RankingPageViewProps) {
+  publication, state = "published", revisionChanged = false, scopeKey = "krx-all", staticCsvSource, marketCsv, feedback, structuredData }: RankingPageViewProps) {
   const isCurrent = state === "published" && !revisionChanged && !feedback;
+  const home = scope === "company" && currentPage === 1;
   const referenceDate = isCurrent ? publication?.asOf ?? latestDate : null;
   const definition = RANKING_METRICS[metric];
   const revision = publication?.revision;
@@ -56,7 +55,7 @@ export function RankingPageView({ rows, metric, scope, latestDate, totalCount, c
   const nextCount = Math.max(0, Math.min(100, totalCount - offset - rows.length));
   const entity = scope === "company" ? "기업" : "종목";
   const title = `${scope === "company" ? "기업 합산" : "종목별"} ${definition.title}`;
-  const marketLabel = scopeNames[scopeKey] ?? scopeKey;
+  const marketLabel = scopeKey === "krx-all" ? "코스피 · 코스닥 전체" : rankingMarketName(scopeKey);
   return (
     <>
     <div className="ranking-shell">
@@ -73,7 +72,7 @@ export function RankingPageView({ rows, metric, scope, latestDate, totalCount, c
               </dl>
               {definition.sortHint && <p className={styles.sortHint}>{definition.sortHint}</p>}
             </div>
-            {(isCurrent || marketCsv) && <div className={styles.download}>
+            {(isCurrent || marketCsv) && <div className={styles.download} id="ranking-download">
               {isCurrent && <CsvDownloadButton scope={scope} metric={metric} scopeKey={scopeKey} revision={revision}
                 refreshHref={refreshHref} expectedDate={referenceDate} expectedTotalCount={totalCount} staticSource={staticCsvSource} />}
               {marketCsv && <MarketCsvDownload source={marketCsv} />}
@@ -104,14 +103,28 @@ export function RankingPageView({ rows, metric, scope, latestDate, totalCount, c
       </aside>
     </div>
     <section className={bottom.dataBasis} aria-labelledby="ranking-basis-title">
-      {scope === "company" && <p className={bottom.companyBasis}>시총은 보통주·우선주 합산. 종가·등락률·추이는 대표 보통주 기준.</p>}
+      {scope === "company" && <p className={bottom.companyBasis}>
+        {home && <picture className={bottom.podium}>
+          <source type="image/webp" sizes="(max-width: 600px) 76px, 96px"
+            srcSet={`${rankingImage.small} 320w, ${rankingImage.src} ${rankingImage.size}w`} />
+          <Image src={rankingImage.src} alt={rankingImage.alt} width={rankingImage.size} height={rankingImage.size}
+            unoptimized loading="lazy" />
+        </picture>}
+        시총은 보통주·우선주 합산. 종가·등락률·추이는 대표 보통주 기준.
+      </p>}
+      {home && marketCsv && marketCsv.rowCount > 0 && <p className={bottom.marketGuide}>
+        <a href={marketCsv.url} download>시장 전체 CSV</a>를 엑셀에서 열면 전 종목의 주가와 거래량, 투자 지표 7개를 한 번에 볼 수 있습니다.
+      </p>}
       <details className={bottom.publication}>
         <summary id="ranking-basis-title">조회 기준 · 자료 공개 정보<ChevronDown size={16} aria-hidden="true" /></summary>
         {scope === "security" && <p>{definition.description} 종가·등락률·추이는 해당 종목의 주가 기준입니다.</p>}
-        <dl><div><dt>자료 갱신 번호</dt><dd>{publication?.revision ?? "미공개"}</dd></div><div><dt>공개 대상</dt><dd>{publication ? publication.scopeKey === "krx-all" ? "KRX 전체" : scopeNames[publication.scopeKey] ?? publication.scopeKey : "미공개"}</dd></div><div><dt>지표 단위</dt><dd>{definition.unit}</dd></div></dl>
+        {isCurrent && totalCount > 0 && <p className={bottom.rankKey}><strong>전체 순위 CSV</strong>에는 모든 페이지의 순위와 {scope === "company" ? "기업별 합산 시가총액, 대표 종목코드와 종가" : `종목코드, ${definition.label} 값과 종가`}가 담깁니다.</p>}
+        {marketCsv && marketCsv.rowCount > 0 && <p className={bottom.rankKey}><strong>시장 전체 CSV</strong>는 전 종목의 시가·고가·저가·종가와 거래량, 시가총액·PER·PBR·EPS·BPS·배당수익률·주당배당금을 한 파일에 담습니다. 엑셀에서 각 지표의 관측일과 제공 상태, 종목 순위도 확인할 수 있습니다.</p>}
+        <dl><div><dt>자료 갱신 번호</dt><dd>{publication?.revision ?? "미공개"}</dd></div><div><dt>공개 대상</dt><dd>{publication ? publication.scopeKey === "krx-all" ? "KRX 전체" : rankingMarketName(publication.scopeKey) : "미공개"}</dd></div><div><dt>지표 단위</dt><dd>{definition.unit}</dd></div></dl>
         <p className={bottom.rankKey}><strong>순위 변화</strong> 화살표와 숫자는 이전 순위에서 이동한 계단 수입니다. 주가 등락과 별개입니다.</p>
       </details>
     </section>
+    {structuredData}
     </>
   );
 }

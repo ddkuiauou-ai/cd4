@@ -17,7 +17,7 @@ import { DETAIL_METRICS, actualCandlesticks, priceMovingAverages, earlierDate, m
 import { businessChartAxisValue, compareBusinessValues, dividendYieldDistribution, projectBusinessChartRows, formatBusinessValue, formatCompactBusinessValue, formatMarketcapAmount, isBusinessDay, medianBusinessValues, subtractBusinessValues, summarizeBusinessWindow, type BusinessValue } from '@/lib/business-analysis';
 
 function PriceChartPlaceholder() {
-  return <div className={`${styles.pricePlot} flex items-center justify-center border-y border-border text-sm text-muted-foreground`}>차트 준비 중…</div>;
+  return <div className={`${styles.pricePlot} border-y border-border`}><span className="sr-only">차트 준비 중…</span></div>;
 }
 const Candles = dynamic(() => import('./chart-candlestick').then(module => module.CandlestickChart));
 const MetricHeatmap = dynamic(() => import('./chart-metric-heatmap'));
@@ -89,7 +89,7 @@ function MonthlyRecord({ rows, metric, name }: { rows: DetailObservation[]; metr
       {constant && <> · {formatBusinessValue(projection.min)}{info.unit}</>}
       {yearCount * heatmap.length > calendar.length && <> · 빈칸은 기간 밖</>}
     </p>
-    <ChartWhenVisible fallback={<DetailChartSkeleton variant="monthly" height={chartHeight} label="월별 기록 차트" plotOnly />}>
+    <ChartWhenVisible loadingLabel="월별 기록 차트 준비 중" fallback={<DetailChartSkeleton variant="monthly" height={chartHeight} label="월별 기록 차트" plotOnly />}>
       <MetricHeatmap metric={metric} chartHeight={chartHeight} showLegend={!constant}
         data={heatmap} observations={observations} formatValue={valueFormatter}
         onPick={(month, year) => {
@@ -135,7 +135,7 @@ function DistributionRecord({ rows, metric, currentValue }: { rows: DetailObserv
         <span className="text-muted-foreground"> ({belowCurrent.toLocaleString('ko-KR')}/{summary.count.toLocaleString('ko-KR')} 관측일)</span>
       </>}
     </p>
-    <ChartWhenVisible fallback={<DetailChartSkeleton variant="distribution" label="과거 분포 차트" plotOnly />}>
+    <ChartWhenVisible loadingLabel="과거 분포 차트 준비 중" fallback={<DetailChartSkeleton variant="distribution" label="과거 분포 차트" plotOnly />}>
       <Distribution data={distribution} unit={info.unit} markers={markers} formatCoordinate={formatAxis}
         formatDetailCoordinate={formatTooltip} sourceSummary={sourceSummary} />
     </ChartWhenVisible>
@@ -149,7 +149,7 @@ export function DetailPriceHistory({ rows, start, end, usePlotSkeleton = false, 
   const range = useMarketcapChartRange('priceRange', marketcapRange?.initial);
   const reading = useReading();
   if (reading) return <div className="min-h-[540px] min-w-0">
-    <ChartWhenVisible fallback={<DetailChartSkeleton variant="price" label="주가 차트" plotOnly />}>
+    <ChartWhenVisible loadingLabel="주가 차트 준비 중" fallback={<DetailChartSkeleton variant="price" label="주가 차트" plotOnly />}>
       <Candles history={{ rows, start: reading.start, end: reading.end, selectedDate: reading.day || undefined,
         onSelectDate: reading.selectDay, metricAt: reading.metricAt, periodLabel: reading.label }} />
     </ChartWhenVisible>
@@ -170,7 +170,7 @@ export function DetailPriceHistory({ rows, start, end, usePlotSkeleton = false, 
   }
   return <figure className={styles.figure}>
     {controls}
-    <ChartWhenVisible fallback={staticPreview ? <StaticTrendLine label="종가" points={projectBusinessChartRows(closeRows).rows} />
+    <ChartWhenVisible loadingLabel="주가 차트 준비 중" fallback={staticPreview ? <StaticTrendLine label="종가" points={projectBusinessChartRows(closeRows).rows} />
       : usePlotSkeleton ? <DetailChartSkeleton variant="price" label="주가 차트" plotOnly /> : <PriceChartPlaceholder />}>
       <Candles data={candles} movingAverageValues={closeRows.map(row => ({ time: row.date, average5: row.average5, average10: row.average10 }))} />
     </ChartWhenVisible>
@@ -292,7 +292,7 @@ export function DividendComparisonChart({ members, metric, start, end, selectedS
     </dl>}
     <div className={styles.chartArea} role="group" aria-label={`${info.name} 비교 차트. 좌우 방향키로 관측값을 확인할 수 있습니다.`}>
       <p className={styles.axisUnit}>단위 {info.unit}</p>
-      <ChartWhenVisible fallback={<DetailChartSkeleton label={info.name + ' 비교 차트'} />}>
+      <ChartWhenVisible loadingLabel={info.name + ' 비교 차트 준비 중'} fallback={<DetailChartSkeleton label={info.name + ' 비교 차트'} />}>
         <DividendComparisonPlot months={months} series={series} differences={differences} minimum={min} maximum={max} unit={info.unit} />
       </ChartWhenVisible>
     </div>

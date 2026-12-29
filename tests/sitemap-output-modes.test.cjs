@@ -115,7 +115,12 @@ async function assertXml(response, root, locations) {
   assert.equal(response.headers.get("Content-Type"), "application/xml");
   assert.equal(response.headers.get("Cache-Control"), "public, max-age=0, s-maxage=3600");
   const xml = await response.text();
-  assert.ok(xml.startsWith(`<?xml version="1.0" encoding="UTF-8"?>\n<${root} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">`));
+  const hasHome = locations.includes(SITE_ORIGIN + "/");
+  const namespace = hasHome ? ' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"' : "";
+  assert.ok(xml.startsWith(`<?xml version="1.0" encoding="UTF-8"?>\n<${root} xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"${namespace}>`));
+  const images = [...xml.matchAll(/<image:loc>([^<]+)<\/image:loc>/g)].map(match => match[1]);
+  assert.deepEqual(images, hasHome ? [SITE_ORIGIN + "/stock-ranking-podium.webp"] : []);
+  if (hasHome) assert.ok(xml.includes(`<loc>${SITE_ORIGIN}/</loc>\n    <image:image>`));
   assert.ok(xml.endsWith(`</${root}>`));
   assert.deepEqual([...xml.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]), locations);
   assert.doesNotMatch(xml, /<lastmod>/, "the request clock is not a page modification date");

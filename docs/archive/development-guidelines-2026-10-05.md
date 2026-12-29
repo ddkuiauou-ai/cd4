@@ -1,8 +1,7 @@
 > **과거 문서 보존본 — 2026-11-01 이관. 현재 작업 지침이 아닙니다.**
 > 원문 표기일은 2026-10-05이며 이후 2026년 10월 빌드 메모도 포함합니다.
 > 과거 디자인·CRUD 4파일 제한·pnpm 명령·완료/향후 계획은 당시 기록입니다.
-> 현재 원칙은 [AGENTS.md](../../AGENTS.md), 영역별 규칙은
-> [개발 지침](../development-guidelines.md)을 읽습니다. 과거 명령을 그대로 실행하지 않습니다.
+> 지금은 [AGENTS.md](../../AGENTS.md)와 [현행 기준](../README.md#현재-지침과-기준)을 따릅니다. 아래 명령과 규칙은 당시 기록입니다.
 > 원문 내용은 보존하고, 이동에 따른 상대 링크만 조정했습니다.
 
 # CD3 Development Guidelines
@@ -286,22 +285,9 @@ const isValidSecurity = (data: unknown): data is MarketCapData => {
 - **CLS**: < 0.1
 - **번들 크기**: < 100KB (초기 JavaScript)
 
-## 📚 문서 유지보수
+## 당시 문서 유지보수
 
-### 문서 업데이트 규칙
-
-1. **기능 추가/변경시 문서 동시 업데이트**
-2. **예시 코드는 실제 동작하는 코드로 작성**
-3. **변경 이력 `Last Updated` 날짜 갱신**
-4. **문서 간 일관성 유지**
-
-### 문서 역할 분담
-
-- **`copilot-instructions.md`**: 개발 지침 요약
-- **`spec.md`**: 기술 사양서
-- **`ui.md`**: UI/컴포넌트 가이드
-- **`service.md`**: 서비스 기능 문서
-- **`development-guidelines.md`**: 종합 개발 가이드
+CD3에서는 기능 변경 시 [명세](cd3-spec.md), [UI](cd3-ui.md), [서비스](cd3-service.md), 개발 가이드의 예시와 수정일을 함께 갱신했다. 현재 작업은 [문서 안내](../README.md#현재-지침과-기준)를 따른다.
 
 ---
 
@@ -591,10 +577,10 @@ pnpm start
 
 정적 export는 별도 checkout 또는 복사본에서 R2/Netlify workflow의 단계를 재현한다. `NEXT_OUTPUT_MODE=export`로 빌드하고, 요청 URL을 읽는 SSR sitemap route를 export용 복사본에서 제외한 뒤 `NEXT_OUTPUT_MODE=export pnpm sitemap`을 실행한다. 원본 소스의 sitemap 디렉터리를 삭제해 로컬 검증하지 않는다.
 
-CI는 `.next/cache/turbopack`만 복원한다. 금융 조회 Data Cache의 복원과 컴파일 캐시 복원은 별개의 작업이며, 새 export는 현재 완료 데이터 snapshot을 읽어야 한다. 수집·집계의 기준일 계약은 [DAG 연동 문서](../dag-integration.md)를 따른다.
+CI는 `.next/cache/turbopack`만 복원한다. 금융 조회 Data Cache의 복원과 컴파일 캐시 복원은 별개의 작업이며, 새 export는 현재 완료 데이터 snapshot을 읽어야 한다. 수집·집계의 기준일 계약은 [DAG 연동 문서](dag-integration-2026-10-04.md)를 따른다.
 
 전체 빌드와 브라우저 검증에는 실제 읽기 DB 또는 명시적인 fixture가 필요하다. isolated query/page 테스트 통과만으로 모든 production route 검증이 끝났다고 표시하지 않는다. 생성 URL·총 파일 수·산출물 크기·최대 메모리·DB 조회·build/upload 시간과 LCP/INP/CLS를 동일한 조건에서 비교한다.
 
 과거 청크 병렬 빌드 명령은 현재 package scripts에 없다. 같은 checkout에서 여러 build를 동시에 실행하지 않으며, 지원하지 않는 명령이나 과거의 페이지 수·시간 수치를 현재 성능으로 안내하지 않는다.
 
-배포 workflow는 수동 실행이다. 업그레이드의 로컬 검증, 외부 업로드, 운영 공개 결과를 각각 기록한다. Vercel은 선택 경로이며 [설정 안내](../../VERCEL_SETUP.md)에서 정적 출력과 서버 배포 조건을 구분한다.
+배포 workflow는 수동 실행이다. 업그레이드의 로컬 검증, 외부 업로드, 운영 공개 결과를 각각 기록한다. Vercel은 선택 경로이며 [설정 안내](vercel-setup-2026-10.md)에서 정적 출력과 서버 배포 조건을 구분한다.

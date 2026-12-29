@@ -1,10 +1,12 @@
 .navigation {
   position: fixed;
   z-index: 60;
-  inset-block-start: calc(var(--app-header-layout-height, 52px) + 4px);
+  inset-block-start: var(--app-header-height, 54px);
   inset-inline-end: 1rem;
+  display: flex;
+  align-items: center;
   max-inline-size: calc(100% - 2rem);
-  padding: 0.375rem 0.625rem;
+  padding-block: 2px;
   background: var(--background);
   pointer-events: none;
 }

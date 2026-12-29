@@ -6,18 +6,65 @@ const { createElement } = require('react');
 const { JSDOM } = require('jsdom');
 const { loader, renderToStaticMarkup } = require('./helpers/detail-presentation-loader.cjs');
 
-test('the seven loading marks use the complete header logo and announce their label once', () => {
+test('compact feedback mounts only a spinner and one accessible label', () => {
+  const { RecordLoading } = loader()('components/record-loading.tsx');
+  const label = '종목 상세를 여는 중';
+  const { window } = new JSDOM(renderToStaticMarkup(createElement(RecordLoading, { label })));
+  try {
+    const status = window.document.querySelector('[role="status"][data-nosnippet]');
+    assert.equal(status.textContent, label);
+    assert.ok(status.querySelector('svg.search-loading-icon[aria-hidden="true"]'));
+    assert.equal(status.querySelector('img, .scene, .dragon'), null);
+  } finally { window.close(); }
+});
+
+test('a pending chart contains both its compact fallback and seven header marks with one announced label', () => {
   const { RecordLoading } = loader()('components/record-loading.tsx');
   const label = '선택한 기간의 관측을 불러오는 중…';
-  const { window } = new JSDOM(renderToStaticMarkup(createElement(RecordLoading, { label })));
+  const { window } = new JSDOM(renderToStaticMarkup(createElement(RecordLoading, { label, overChart: true })));
   try {
     const statuses = window.document.querySelectorAll('[role="status"]');
     assert.equal(statuses.length, 1);
+    assert.ok(statuses[0].matches('.overChart'));
+    assert.ok(statuses[0].querySelector('.spinner[aria-hidden="true"]'));
     assert.equal(statuses[0].textContent, label);
     const marks = [...statuses[0].querySelectorAll('[aria-hidden="true"] img')];
     assert.deepEqual(marks.map(mark => mark.getAttribute('src')), Array(7).fill('/icon.svg'));
     assert.ok(marks.every(mark => mark.getAttribute('alt') === ''));
   } finally { window.close(); }
+});
+
+test('the loading overlay covers only the requested plot after it approaches, leaving controls and statistics outside', () => {
+  let near = false;
+  const request = () => {};
+  const load = loader({
+    '@/components/detail-chart-visibility': {
+      ChartWhenVisible({ children, fallback, onApproach }) {
+        assert.equal(onApproach, request);
+        return near ? children : fallback;
+      },
+    },
+  });
+  const { DetailChartSkeleton } = load('components/detail-record-skeleton.tsx');
+  const render = () => new JSDOM(renderToStaticMarkup(createElement(DetailChartSkeleton, {
+    variant: 'per', loading: { label: 'PER 추이 불러오는 중', onApproach: request },
+  }))).window;
+  const before = render();
+  try {
+    assert.ok(before.document.querySelector('[data-variant="per"]'));
+    assert.equal(before.document.querySelector('img, .overChart'), null);
+  } finally { before.close(); }
+  near = true;
+  const after = render();
+  try {
+    const status = after.document.querySelector('.frame > [data-variant="per"] + [role="status"]');
+    assert.equal(status.textContent, 'PER 추이 불러오는 중');
+    assert.equal(status.closest('[aria-hidden="true"]'), null);
+    assert.equal(after.document.querySelectorAll('[role="status"]').length, 1);
+    assert.ok(after.document.querySelector('.controls'));
+    assert.ok(after.document.querySelector('.statistics'));
+    assert.equal(status.parentElement.querySelector('.controls, .statistics, .caption'), null);
+  } finally { after.close(); }
 });
 
 test('metric route fallbacks reserve their summary and first chart with one accessible status', () => {
