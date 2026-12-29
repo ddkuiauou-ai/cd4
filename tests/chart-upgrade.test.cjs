@@ -271,6 +271,47 @@ for (const metric of ["per", "bps", "dps"]) {
 }
 
 
+test("monthly hover follows mouse movement, clears on scroll and keeps tap selection accurate", async () => {
+  await withChartEnvironment(async ({ container, render, load, flushFrames }) => {
+    const Heatmap = load(path.join(root, "components/chart-metric-heatmap.tsx")).default;
+    const picked = [];
+    const Chart = () => React.createElement(Heatmap, {
+      metric: "per", chartHeight: 350, showLegend: false, formatValue: String,
+      data: [{ id: "1월", data: [{ x: "2026", y: 0 }, { x: "2025", y: null }] },
+        { id: "2월", data: [{ x: "2025", y: 1 }] }],
+      observations: new Map([["1월/2026", { date: "2026-01-30", value: "0" }]]),
+      onPick: (month, year) => picked.push([month, year]),
+    });
+    await render(Chart);
+    const cells = container.querySelectorAll("svg g[cursor=pointer] > rect");
+    assert.equal(cells.length, 4);
+    const send = async (cell, name) => {
+      await React.act(async () => {
+        cell.dispatchEvent(new window.MouseEvent(name, { bubbles: true }));
+      });
+      await flushFrames();
+    };
+    const tip = () => document.querySelector('[role="tooltip"]')?.textContent;
+    // Mere entry can be caused by scrolling the grid beneath a stationary mouse.
+    await send(cells[0], "mouseover");
+    assert.equal(tip(), undefined);
+    await send(cells[0], "mousemove");
+    assert.match(tip(), /2026-01-30PER 0배/);
+    await React.act(async () => { window.dispatchEvent(new window.Event("scroll")); });
+    await flushFrames();
+    assert.equal(tip(), undefined);
+    assert.equal(container.querySelector('g[opacity="0.15"]'), null);
+    await send(cells[1], "click");
+    assert.match(tip(), /미제공/);
+    await send(cells[2], "click");
+    assert.match(tip(), /기간 밖/);
+    assert.deepEqual(picked, []);
+    await send(cells[0], "click");
+    assert.deepEqual(picked, [["1월", "2026"]]);
+    assert.match(tip(), /2026-01-30PER 0배/);
+  });
+});
+
 test('restored single financial observations keep a real dot for positive, zero and negative source values',async()=>{
   await withChartEnvironment(async({container,render,load})=>{
     const History=load(path.join(root,'components/detail-history-chart.tsx')).DetailHistoryChart;

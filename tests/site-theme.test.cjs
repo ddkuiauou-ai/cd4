@@ -15,9 +15,9 @@ test("site provider follows system changes and persists a manual choice across m
   });
   const savedModules = new Map(Object.entries(require.cache));
   const previousGlobals = new Map();
-  const pendingTimers = new Map();
+  const pendingFrames = new Map();
   const loaded = new Map();
-  let timerId = 0;
+  let frameId = 0;
   let systemDark = false;
   let root;
 
@@ -48,12 +48,8 @@ test("site provider follows system changes and persists a manual choice across m
     Node: dom.window.Node, Element: dom.window.Element, EventTarget: dom.window.EventTarget, Event: dom.window.Event,
     localStorage: dom.window.localStorage,
     IS_REACT_ACT_ENVIRONMENT: true,
-    // next-themes schedules removal of its transition guard; drain it explicitly, without sleeps.
-    setTimeout: (callback, _delay, ...args) => {
-      pendingTimers.set(++timerId, () => callback(...args));
-      return timerId;
-    },
-    clearTimeout: (id) => pendingTimers.delete(id),
+    requestAnimationFrame: callback => { pendingFrames.set(++frameId, callback); return frameId; },
+    cancelAnimationFrame: id => pendingFrames.delete(id),
   };
   for (const [key, value] of Object.entries(globals)) {
     previousGlobals.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -86,13 +82,16 @@ test("site provider follows system changes and persists a manual choice across m
     return mod.exports;
   }
 
-  async function flushTimers() {
-    await React.act(async () => {
-      const callbacks = [...pendingTimers.values()];
-      pendingTimers.clear();
-      callbacks.forEach((callback) => callback());
-    });
-    assert.equal(pendingTimers.size, 0, "Transition cleanup must not leave pending timers");
+  async function flushFrames() {
+    for (let frame = 0; frame < 2; frame++) {
+      await React.act(async () => {
+        const callbacks = [...pendingFrames.values()];
+        pendingFrames.clear();
+        callbacks.forEach(callback => callback(frame * 16));
+      });
+    }
+    assert.equal(pendingFrames.size, 0, "Transition cleanup must not leave pending frames");
+    assert.equal(dom.window.document.documentElement.hasAttribute("data-theme-changing"), false);
   }
 
   function assertTheme(theme, resolvedTheme, systemTheme) {
@@ -106,16 +105,19 @@ test("site provider follows system changes and persists a manual choice across m
 
   async function changeSystem(dark) {
     assert.notEqual(systemDark, dark, "Each simulated OS change must change the media result");
+    const html = dom.window.document.documentElement;
+    const before = html.classList.contains("dark");
     await React.act(async () => {
       systemDark = dark;
       mediaQuery.dispatchEvent(Object.assign(new dom.window.Event("change"), { matches: dark, media }));
     });
-    await flushTimers();
+    assert.equal(html.hasAttribute("data-theme-changing"), before !== html.classList.contains("dark"));
+    await flushFrames();
   }
 
   async function choose(theme) {
     await React.act(async () => dom.window.document.getElementById(`choose-${theme}`).click());
-    await flushTimers();
+    await flushFrames();
     assert.equal(dom.window.localStorage.getItem("theme"), theme);
   }
 
@@ -123,7 +125,7 @@ test("site provider follows system changes and persists a manual choice across m
     const mountedRoot = root;
     root = undefined;
     if (mountedRoot) await React.act(async () => mountedRoot.unmount());
-    await flushTimers();
+    await flushFrames();
   }
 
   try {
@@ -144,9 +146,11 @@ test("site provider follows system changes and persists a manual choice across m
       root = createRoot(dom.window.document.getElementById("root"));
       // Use the same options as RootLayout.
       await React.act(async () => root.render(React.createElement(ThemeProvider, {
-        attribute: "class", defaultTheme: "system", enableSystem: true, disableTransitionOnChange: true,
+        attribute: "class", defaultTheme: "system", enableSystem: true,
       }, React.createElement(ThemeProbe))));
-      await flushTimers();
+      assert.equal(pendingFrames.size, 0, "applying the initial class must not disable transitions");
+      assert.equal(dom.window.document.head.querySelector("style"), null);
+      await flushFrames();
       assert.equal(mediaListeners.size, 1, "A mounted provider must listen for system changes");
     }
 
@@ -178,7 +182,7 @@ test("site provider follows system changes and persists a manual choice across m
     try {
       await unmount();
     } finally {
-      pendingTimers.clear();
+      pendingFrames.clear();
       loaded.clear();
       dom.window.close();
       for (const [key, descriptor] of previousGlobals) {

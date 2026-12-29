@@ -2,11 +2,11 @@ import { connection } from "next/server";
 import { notFound } from "next/navigation";
 import type { RankingMetric, RankingSearch } from "@/lib/ranking-view";
 import { RankingPageView } from "./ranking-page-view";
-import { Suspense } from "react";
 import { isStaticBuild, getStaticRankingManifest } from "@/lib/static-build/server";
 import { StaticRankingPage } from "./static-ranking-page";
 import { rankingManifestForPage } from "@/lib/static-ranking";
 import { rankingPage, rankingStructuredData } from "@/lib/ranking-structured-data";
+import { prepareRankingTableRow } from "@/lib/ranking-quote-layout";
 import { jsonLd } from "@/lib/structured-data";
 
 export async function PublishedRankingPage({ metric = "marketcap", company = false, page = 1, search = {}, documentScope }: {
@@ -34,6 +34,7 @@ export async function PublishedRankingPage({ metric = "marketcap", company = fal
       && (!manifest || Boolean(ranking.staticCsvSource)) });
   const props = { ...ranking, structuredData: Object.entries(data).map(([key, node]) =>
     <script key={key} type="application/ld+json" dangerouslySetInnerHTML={jsonLd(node)} />) };
-  return manifest ? <Suspense fallback={<RankingPageView {...props} />}><StaticRankingPage initial={props} manifest={rankingManifestForPage(manifest, page)} documentScope={documentScope} /></Suspense>
+  return manifest ? <StaticRankingPage initial={{ ...props, rows: rows.map(prepareRankingTableRow) }}
+    manifest={rankingManifestForPage(manifest, page)} documentScope={documentScope} />
     : <RankingPageView {...props} />;
 }

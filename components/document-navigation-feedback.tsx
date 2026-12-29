@@ -12,6 +12,13 @@ export function DocumentNavigationFeedback() {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
       const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[data-document-link]') : null;
       if (!link || link.hasAttribute('download') || link.target && link.target !== '_self') return;
+      // Absolute detail links can point into this page. A fragment jump has
+      // no new document and no pageshow event to dismiss a loading message.
+      const here = window.location;
+      if (link.hash && link.origin === here.origin && link.pathname === here.pathname && link.search === here.search) {
+        setLabel('');
+        return;
+      }
       if (link.pathname.startsWith('/security/')) setLabel('종목 상세를 여는 중');
       else if (link.pathname.startsWith('/company/')) setLabel('기업 상세를 여는 중');
       else if (link.pathname === '/dashboard/') setLabel('대회장을 여는 중');

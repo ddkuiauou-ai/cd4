@@ -9,7 +9,7 @@ import { MarketcapRangeLink, useMarketcapChartRange } from './marketcap-chart-ra
 import { ReadingProvider, ReadingRange, PeriodComparison, PriceTrace, AmountHistory } from './detail-reading';
 import { MetricInsights, insightTitles } from './detail-insights';
 import { comparisonHistory, isShortHistory, periodStart } from '@/lib/detail-reading';
-import { SiteDocumentLink as Link } from '@/components/site-document-link';
+import { SiteDocumentLink as Link, usesStaticDocuments } from '@/components/site-document-link';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { getSecurityDetailSnapshot } from '@/lib/data/detail-snapshot';
 import type { SecurityListingPeriod, SecurityLifecycleEvent } from '@/lib/security-lifecycle';
@@ -272,7 +272,8 @@ export function DetailSurface(props: DetailSurfaceProps) {
   const fileName = [stem, fileMetric, periodId ? security?.selectedPeriod?.listingDate : null, historyEnd].filter(Boolean).join('-') + '.csv';
   const headerCompact = compactActions || marketcapDetail;
   const deferred = props.deferredHistory;
-  useStaticRecordAnchor(Boolean(deferred && !basic));
+  // Both single-file and yearly static histories can move an incoming fragment.
+  useStaticRecordAnchor(usesStaticDocuments && !basic);
   // A fragment may open a pre-rendered table without ever passing the first chart.
   const requestRecords = deferred && pendingHistory ? deferred.request : undefined;
   const requestPrices = deferred?.pricesPending && !deferred.pricesFailed ? deferred.requestPrices : undefined;

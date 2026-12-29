@@ -3,29 +3,33 @@ const test = require('node:test');
 const { createBusinessPageLoader } = require('./helpers/business-page-loader.cjs');
 const { layoutRankingQuote } = createBusinessPageLoader().load('lib/ranking-quote-layout.ts');
 
-const point = (x, y) => ({ x, y });
-const layout = (segments, overrides = {}) => layoutRankingQuote({
-  width: 120, height: 30, hasEndpoint: true, segments, ...overrides,
+const quote = values => layoutRankingQuote(values.map((close, i) => ({ date: '2026-10-0' + (i + 1), close })));
+
+test('the viewBox preserves the date spacing and six decimal places of the display ratio', () => {
+  const prices = [
+    { date: '2026-10-01', close: '9007199254740992' },
+    { date: '2026-10-02', close: '9007199254740993' },
+    { date: '2026-10-05', close: '9007199255740992' },
+    { date: '2026-10-07', close: '9007199254740994' },
+  ];
+  const snapshot = JSON.stringify(prices);
+  const layout = layoutRankingQuote(prices);
+  assert.equal(layout.viewBox, '0 0 10000 10000');
+  assert.deepEqual(layout.segments, ['0.00,10000.00 1666.67,9999.99 6666.67,0.00 10000.00,9999.98']);
+  assert.equal(layout.endpoint.left, 100);
+  assert.ok(Math.abs(layout.endpoint.top - 99.9998) < 1e-10);
+  assert.deepEqual(layout.isolated, []);
+  assert.equal(JSON.stringify(prices), snapshot);
 });
 
-test('short and wide plots keep their shape and the 14px endpoint inset', () => {
-  const segments = [[point(0, 0), point(0.5, 1), point(1, 0)]];
-  const narrow = layout(segments);
-  assert.deepEqual(narrow.segments[0], [point(7, 7), point(60, 23), point(113, 7)]);
-  assert.deepEqual(narrow.endpoint, point(113, 7));
-  const wide = layout(segments, { width: 450, height: 46 });
-  assert.deepEqual(wide.segments[0], [point(7, 7), point(225, 39), point(443, 7)]);
-  assert.deepEqual(wide.endpoint, point(443, 7));
-});
-
-test('gap segments, single observations and missing endpoints keep their meaning', () => {
-  const source = [[point(0, 0.5)], [], [point(0.75, 1), point(1, 0)]];
-  const snapshot = JSON.stringify(source);
-  const result = layout(source, { width: 300, height: 56 });
-  assert.deepEqual(result.segments.map(segment => segment.length), [1, 2]);
-  assert.deepEqual(result.endpoint, point(293, 7));
-  assert.equal(JSON.stringify(source), snapshot, 'Layout must not mutate normalized finance geometry');
-  assert.deepEqual(layout([[point(0.5, 0.5)]]).endpoint, point(60, 15));
-  assert.equal(layout(source, { hasEndpoint: false }).endpoint, null);
-  assert.equal(layout([]).endpoint, null);
+test('the last observation alone decides whether to show an endpoint, even across gaps', () => {
+  const layout = quote(['10', null, '5', '15', null, '10']);
+  assert.equal(layout.segments.length, 3);
+  assert.deepEqual(layout.isolated, [{ left: 0, top: 50 }, { left: 100, top: 50 }]);
+  assert.deepEqual(layout.endpoint, { left: 100, top: 50 });
+  assert.deepEqual(quote(['0']).endpoint, { left: 50, top: 50 });
+  assert.deepEqual(quote(['1', '1']).endpoint, { left: 100, top: 50 });
+  for (const prices of [['0', null], ['1', 'bad'], [null], []]) {
+    assert.equal(quote(prices).endpoint, null);
+  }
 });

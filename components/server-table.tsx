@@ -1,4 +1,5 @@
-import { RANKING_METRICS, type RankingMetric, type RankingRow, type RankingScope } from "@/lib/ranking-view";
+import { RANKING_METRICS, type RankingMetric, type RankingScope } from "@/lib/ranking-view";
+import type { RankingTableRow } from "@/lib/ranking-quote-layout";
 import { RankingIdentityLayout } from "@/components/ranking-identity-layout";
 import { RankingName, RankingTablePosition, RankingTableValue } from "@/components/ranking-row-parts";
 import { RankingQuote } from "@/components/ranking-quote";
@@ -6,7 +7,7 @@ import styles from "./ranking-view.module.css";
 import { useId } from "react";
 
 interface ServerTableProps {
-  rows: RankingRow[];
+  rows: RankingTableRow[];
   scope?: RankingScope;
   metric?: RankingMetric;
 }

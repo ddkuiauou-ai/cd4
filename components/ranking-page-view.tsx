@@ -12,13 +12,14 @@ import type { MarketCsvMetadata } from "@/lib/csv/market";
 import { rankingMarketName, scopedRankingPagePath } from "@/lib/ranking-page-address";
 import { usesStaticDocuments } from "@/components/site-document-link";
 import { MarketNav } from "@/components/market-nav";
-import { RANKING_METRICS, type RankingMetric, type RankingRow, type RankingScope, type RankingPublication } from "@/lib/ranking-view";
+import { RANKING_METRICS, type RankingMetric, type RankingScope, type RankingPublication } from "@/lib/ranking-view";
+import type { RankingTableRow } from "@/lib/ranking-quote-layout";
 import styles from "./ranking-view.module.css";
 import bottom from "./ranking-bottom.module.css";
 import type { StaticCsvSource } from "@/lib/static-build/types";
 
 export interface RankingPageViewProps {
-  rows: RankingRow[];
+  rows: RankingTableRow[];
   metric: RankingMetric;
   scope: RankingScope;
   latestDate: string | null;

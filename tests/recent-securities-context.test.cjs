@@ -17,6 +17,23 @@ const period = 'listing-period:ec1669133cafe3d53ceb081f0017e997db599a77969f36094
 const context = { period, start: '2015-01-01', end: '2016-05-04' };
 const record = overrides => ({ ...identity, secCode: 'relisted-id', lastViewed: 20, metrics: { marketcap: { value: null, lastViewed: 20 } }, ...overrides });
 
+test('recent links honor explicit null and representative codes even in a filtered search list', () => withRecentStorage(recent => {
+  const published = { ...identity, routeCode: null, companyRouteCode: 'KOSDAQ.036221' };
+  const visit = path => {
+    recent.addRecentlyViewedSecurity({ ...identity, secCode: 'KOSDAQ.036220', lastPath: path }, 'marketcap', '0');
+    recent.migrateRecentSecurityIdentities([published]);
+    return recent.getRecentlyViewedSecurities()[0];
+  };
+  const security = visit('/security/KOSDAQ.036220/per?start=2015-01-01');
+  assert.equal(security.routeCode, null);
+  assert.equal(security.secCode, identity.securityId);
+  assert.equal(recent.getRecentSecurityPath(security), '/security/relisted-id/per?start=2015-01-01');
+  const company = visit('/company/company-id/marketcap');
+  assert.equal(recent.getRecentSecurityPath(company), '/company/KOSDAQ.036221/marketcap');
+  recent.migrateRecentSecurityIdentities([{ ...published, companyRouteCode: null }]);
+  assert.equal(recent.getRecentSecurityPath(recent.getRecentlyViewedSecurities()[0]), '/company/company-id/marketcap');
+}));
+
 test('a historical recent visit restores its listing period and date window after storage and alias migration', () => withRecentStorage((recent, stored) => {
   const path = recent.recentDetailPath('/security/relisted-id/marketcap', context);
   recent.addRecentlyViewedSecurity({ ...identity, secCode: 'relisted-id', lastPath: path }, 'marketcap', null);

@@ -1,10 +1,11 @@
 import CompanyLogo from "./CompanyLogo";
 import { SiteDocumentLink as RankingDocumentLink } from "./site-document-link";
 import { ArrowDown, ArrowUp, ChevronRight } from "lucide-react";
-import { formatRankingRate, formatRankingValue, rankMovement, RANKING_METRICS, type RankingRow } from "@/lib/ranking-view";
+import { formatRankingRate, formatRankingValue, rankMovement, RANKING_METRICS } from "@/lib/ranking-view";
+import type { RankingTableRow } from "@/lib/ranking-quote-layout";
 import styles from "./ranking-view.module.css";
 
-export function RankingName({ row }: { row: RankingRow }) {
+export function RankingName({ row }: { row: RankingTableRow }) {
   const contents = <>
     <CompanyLogo logoKey={row.logoKey} className={styles.companyLogo} />
     <span className={styles.identity}>
@@ -19,12 +20,12 @@ export function RankingName({ row }: { row: RankingRow }) {
   return row.href ? <RankingDocumentLink href={row.href} className={styles.nameLink} title={`${row.name} ${row.scope === "company" ? "기업 합산 " : ""}${RANKING_METRICS[row.metric].label} 상세 보기`}>{contents}</RankingDocumentLink> : <div className={styles.nameLink}>{contents}</div>;
 }
 
-function RankingCompleteness({ status }: { status: RankingRow["completeness"] }) {
+function RankingCompleteness({ status }: { status: RankingTableRow["completeness"] }) {
   if (!status || status === "complete") return null;
   return <span className={styles.completeness}>합산 자료 {status === "missing_input" ? "부족" : "연결 근거 부족"}</span>;
 }
 
-export function RankingTableValue({ row }: { row: RankingRow }) {
+export function RankingTableValue({ row }: { row: RankingTableRow }) {
   const value = formatRankingValue(row.metric, row.value);
   return <>
     <span className={styles.value}>{value === "—"
@@ -55,7 +56,7 @@ export function RankingTablePosition({ rank, priorRank }: { rank: number | null;
   </div>;
 }
 
-export function RankingRate({ row }: { row: RankingRow }) {
+export function RankingRate({ row }: { row: RankingTableRow }) {
   const direction = row.rate == null || row.rate === 0 ? "flat" : row.rate > 0 ? "up" : "down";
   return <span className={styles.rate} data-direction={direction}>{formatRankingRate(row.rate)}</span>;
 }

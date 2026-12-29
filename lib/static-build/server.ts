@@ -68,7 +68,9 @@ let historyPackMemo: Record<string, YearlyHistory> | undefined;
 let companyAssetsMemo: Record<string, StaticDetailAssets> | undefined;
 let cachedGeneration: string | undefined;
 export function staticInputDirectory() {
-  return path.resolve(process.env.STATIC_SNAPSHOT_DIR || '.static-build');
+  // Only the export runner supplies this private snapshot. Tracing the dynamic
+  // root would copy the entire project into the standalone server.
+  return path.resolve(/* turbopackIgnore: true */ process.env.STATIC_SNAPSHOT_DIR || '.static-build');
 }
 function refreshStaticCache() {
   const directory = staticInputDirectory();

@@ -13,6 +13,7 @@ import { useCompanyTabNavigation } from './company-tab-navigation';
 import { MarketcapComposition, type MarketcapCompositionModel } from './detail-marketcap-composition';
 import { DetailRecordInfo } from './detail-record-info';
 import { getReadingTarget, PageNavigation, type PageSection } from './page-navigation';
+import { currentRecordPosition, rememberRecordPosition } from './detail-chart-visibility';
 import { RecentSecuritiesSidebar } from './recent-securities-sidebar';
 import { useDetailChartHref } from './marketcap-chart-range';
 import type { DetailSecurityRow } from './detail-types';
@@ -75,6 +76,10 @@ function closeDisclosureOnBlur(event: FocusEvent<HTMLDetailsElement>) {
   if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
 }
 
+function opensHere(event: MouseEvent<HTMLAnchorElement>) {
+  return !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+}
+
 function MetricLinks({ groups, onNavigate }: { groups: DetailNavGroup[]; onNavigate?: () => void }) {
   const navigateCompanyTab = useCompanyTabNavigation();
   const chartHref = useDetailChartHref();
@@ -92,7 +97,9 @@ function MetricLinks({ groups, onNavigate }: { groups: DetailNavGroup[]; onNavig
         </DetailRecordInfo>;
         const destination = chartHref(href);
         return <Link key={label} className={styles.metricItem} href={destination} prefetch={false} aria-current={current}
-          aria-label={accessibleLabel} onNavigate={event => {
+          aria-label={accessibleLabel} onClick={usesStaticDocuments ? event => {
+            if (opensHere(event)) onNavigate?.();
+          } : undefined} onNavigate={event => {
             onNavigate?.();
             if (!navigateCompanyTab?.(destination)) return;
             event.preventDefault();
@@ -123,7 +130,7 @@ export function DetailInvestorNavigation({ groups, name, sections = [] }: {
 }) {
   return <div id="detail-metric-navigation" className={styles.metrics} tabIndex={-1}>
     <p className={styles.metricOwner}>{name}</p>
-    <MetricLinks groups={groups} />
+    <MetricLinks groups={groups} onNavigate={usesStaticDocuments ? () => rememberRecordPosition(currentRecordPosition()) : undefined} />
     {sections.length > 0 && <section className={styles.leftOutline} data-detail-side-outline="left">
       <h2>이 페이지에서</h2>
       <PageNavigation sections={sections} label="본문 목차" className={styles.outlineLinks} readingMedia={desktopMetricMedia}
@@ -134,6 +141,8 @@ export function DetailInvestorNavigation({ groups, name, sections = [] }: {
 
 export function DetailMetricMenu({ groups, name, metricLabel }: { groups: DetailNavGroup[]; name: string; metricLabel: string }) {
   const [menuOpen, setMenuOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const beforeOpen = useRef<ReturnType<typeof currentRecordPosition>>(undefined);
   useEffect(() => {
     if (!menuOpen) return;
     const desktop = window.matchMedia(desktopMetricMedia);
@@ -142,31 +151,41 @@ export function DetailMetricMenu({ groups, name, metricLabel }: { groups: Detail
     return () => desktop.removeEventListener('change', closeOnDesktop);
   }, [menuOpen]);
 
-  return <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
-    <DialogTrigger className={styles.metricTrigger} data-detail-metric-disclosure
+  return <Dialog open={menuOpen} onOpenChange={open => {
+    // Locking the body for the dialog can move the section under the header.
+    if (open && usesStaticDocuments) beforeOpen.current = currentRecordPosition();
+    setMenuOpen(open);
+  }}>
+    <DialogTrigger ref={trigger} className={styles.metricTrigger} data-detail-metric-disclosure
       aria-label={'지표 변경, 현재 ' + metricLabel}>{metricLabel}<ChevronDown size={16} aria-hidden="true" /></DialogTrigger>
     <DialogContent showCloseButton={false} overlayClassName={styles.metricOverlay}
       className={styles.metricDialog} aria-describedby={undefined} onCloseAutoFocus={event => {
-        if (!window.matchMedia(desktopMetricMedia).matches) return;
         event.preventDefault();
-        document.getElementById('detail-metric-navigation')?.focus({ preventScroll: true });
+        const target = window.matchMedia(desktopMetricMedia).matches
+          ? document.getElementById('detail-metric-navigation') : trigger.current;
+        target?.focus({ preventScroll: true });
       }}>
       <div className={styles.dialogHeader}>
         <DialogTitle>{name} 지표</DialogTitle>
         <DialogClose className={styles.dialogClose} aria-label="지표 변경 닫기"><X size={20} aria-hidden="true" /></DialogClose>
       </div>
-      <MetricLinks groups={groups} onNavigate={() => setMenuOpen(false)} />
+      <MetricLinks groups={groups} onNavigate={() => {
+        if (usesStaticDocuments) rememberRecordPosition(beforeOpen.current);
+        setMenuOpen(false);
+      }} />
     </DialogContent>
   </Dialog>;
 }
 
 export function DetailInlineOutline({ sections }: { sections: PageSection[] }) {
   const disclosure = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
   if (!sections.length) return null;
 
-  return <details ref={disclosure} className={`investor-outline-inline ${styles.inlineOutline}`} data-detail-inline-outline>
+  return <details ref={disclosure} className={`investor-outline-inline ${styles.inlineOutline}`} data-detail-inline-outline
+    onToggle={event => setOpen(event.currentTarget.open)}>
     <summary>이 페이지에서 <ChevronDown size={16} aria-hidden="true" /></summary>
-    <PageNavigation sections={sections} label="본문 목차" className={styles.outlineLinks} readingMedia={mobileOutlineMedia} onNavigate={() => {
+    <PageNavigation sections={sections} label="본문 목차" className={styles.outlineLinks} trackReading={open} readingMedia={mobileOutlineMedia} onNavigate={() => {
       if (disclosure.current) disclosure.current.open = false;
     }} />
   </details>;
@@ -206,7 +225,8 @@ export function DetailHeaderOutline({ sections }: { sections: PageSection[] }) {
     const resize = new ResizeObserver(schedule);
     resize.observe(header);
     resize.observe(inline);
-    window.addEventListener('scroll', schedule, { passive: true });
+    const onScroll = () => { if (!desktop.matches) schedule(); };
+    window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('hashchange', schedule);
     window.addEventListener('pageshow', schedule);
     desktop.addEventListener('change', schedule);
@@ -216,7 +236,7 @@ export function DetailHeaderOutline({ sections }: { sections: PageSection[] }) {
       cancelAnimationFrame(frame);
       header.removeAttribute('data-outline-promoted');
       inline.inert = false;
-      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('hashchange', schedule);
       window.removeEventListener('pageshow', schedule);
       desktop.removeEventListener('change', schedule);
@@ -268,7 +288,7 @@ export function DetailSwitchLink({ candidate, children, className, sections, ari
     data-security-id={securityId} aria-current={current} aria-label={ariaLabel}>{children}</Link>;
 
   const switchSecurity = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+    if (!opensHere(event)) return;
     event.preventDefault();
     const disclosure = event.currentTarget.closest<HTMLDetailsElement>(capTitleSelector);
     const keyboard = event.detail === 0;

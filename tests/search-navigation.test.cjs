@@ -121,6 +121,17 @@ function companyLink(row) {
   return row.querySelector('a[href^="/company/"]');
 }
 
+test("search honors the full inventory's null security alias and a company representative outside the results", async () => {
+  const security = securityFixture("우선주", { ticker: "005935", routeCode: null, companyRouteCode: "KOSPI.005930" });
+  await withMenu([security], async menu => {
+    const row = menu.row(security.securityId);
+    assert.equal(securityLink(row).getAttribute("href"), "/security/security-uuid/marketcap");
+    assert.equal(companyLink(row).getAttribute("href"), "/company/KOSPI.005930");
+    await menu.update([{ ...security, companyRouteCode: null }], "success");
+    assert.equal(companyLink(menu.row(security.securityId)).getAttribute("href"), "/company/company-uuid");
+  });
+});
+
 // A company is an action on a security result, so two destinations must not
 // duplicate the stock row or become interactive controls inside an option.
 test("one security row exposes its name, code, market and type with separate stock and company links", async () => {

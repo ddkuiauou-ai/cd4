@@ -71,7 +71,7 @@ test("search prefetch starts while the menu is closed and shares the cached requ
     await withFetch((url, options) => {
       calls++;
       assert.equal(url, "/search-data.json");
-      assert.equal(options.cache, "no-cache");
+      assert.equal(options.cache, "default");
       assert.equal(options.priority, "low");
       return new Promise((resolve) => { finish = resolve; });
     }, async () => {
@@ -127,13 +127,14 @@ test("recent histories subscribe without requesting data and migrate when the sh
   }
 });
 
-test("the client revalidates after 300 seconds instead of retaining old search data forever", async () => {
+test("after five minutes in the same document the browser still decides HTTP freshness", async () => {
   const previousNow = Date.now;
   let now = 1_000_000;
   let calls = 0;
   Date.now = () => now;
   try {
-    await withFetch(async () => {
+    await withFetch(async (_url, options) => {
+      assert.equal(options.cache, "default");
       calls++;
       return Response.json(fixture.map((item) => ({ ...item, korName: `검색 버전 ${calls}` })));
     }, async () => {
@@ -152,7 +153,10 @@ test("the client revalidates after 300 seconds instead of retaining old search d
 test("HTTP errors and malformed JSON evict failed requests and allow retry", async () => {
   for (const response of [new Response("unavailable", { status: 503 }), Response.json({ data: fixture })]) {
     let calls = 0;
-    await withFetch(async () => ++calls === 1 ? response : Response.json(fixture), async () => {
+    await withFetch(async (_url, options) => {
+      assert.equal(options.cache, calls === 0 ? "default" : "reload");
+      return ++calls === 1 ? response : Response.json(fixture);
+    }, async () => {
       const client = createSearchClient();
       await assert.rejects(client.load());
       assert.equal(client.snapshot().status, "error");
@@ -239,12 +243,14 @@ test("unsubscribing one menu does not abort the request or prevent another menu 
 
 test("the static GET exports only the search fields and preserves the ticker route identity", async () => {
   const route = loadSource("app/search-data.json/route.ts", {
+    "@/config/cache-control.cjs": require("../config/cache-control.cjs"),
     "@/lib/getSearch": { getSecuritySearchNames: async () => fixture.map((item) => ({ ...item, name: "unused name" })) },
   });
   assert.equal(route.dynamic, "force-static");
   assert.equal(route.revalidate, 300, "Server Full Route Cache must also revalidate");
   const response = await route.GET();
   assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "public, max-age=86400, must-revalidate");
   assert.match(response.headers.get("content-type"), /application\/json/);
   assert.deepEqual(await response.json(), fixture);
 });

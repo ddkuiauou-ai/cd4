@@ -100,8 +100,8 @@ const animations = {
 } as const;
 
 function IconComponent({ size, ...props }: LinkProps) {
-  const { controls } = useAnimateIconContext();
-  const variants = getVariants(animations);
+  const { controls, animation } = useAnimateIconContext();
+  const variants = getVariants(animations, animation);
 
   return (
     <motion.svg

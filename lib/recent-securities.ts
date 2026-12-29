@@ -1,5 +1,5 @@
 import { formatBusinessValue, formatCompactBusinessValue, formatMarketcapAmount, isBusinessDay, type BusinessValue } from "./business-analysis";
-import { companyPath, companyRouteCodes, securityPath, securityRouteCodes, type SecurityRouteIdentity } from './entity-paths';
+import { companyPath, createSearchRouteResolver, securityPath, type SearchRouteIdentity } from './entity-paths';
 import { formatInvestorAmount } from './investor-number';
 import { metricItems } from './metric-navigation';
 /**
@@ -275,24 +275,24 @@ export function getRecentSecurityPreview(security: RecentlyViewedSecurity, path:
 }
 
 /** Upgrade old aliases only after a unique match in the complete identity inventory. */
-export function migrateRecentSecurityIdentities(identities: readonly (SecurityRouteIdentity & { companyId?: string | null; type?: string | null; delistingDate?: Date | string | null })[]): void {
+export function migrateRecentSecurityIdentities(identities: readonly SearchRouteIdentity[]): void {
     if (typeof window === 'undefined') return;
     const recent = getRecentlyViewedSecurities();
     if (!recent.length) return;
-    const aliases = securityRouteCodes(identities);
-    const companies = companyRouteCodes(identities.map(identity => ({ ...identity, companyId: identity.companyId ?? null })));
+    const resolveRoutes = createSearchRouteResolver(identities);
     const result = new Map<string, RecentlyViewedSecurity>();
     for (const item of recent) {
         const byId = identities.find(identity => identity.securityId === (item.securityId || item.secCode));
         const matches = byId ? [byId] : identities.filter(identity => item.ticker
             ? identity.ticker === item.ticker : `${identity.exchange}.${identity.ticker}` === item.secCode);
         const identity = matches.length === 1 ? matches[0] : null;
-        const routeCode = identity ? aliases.get(identity.securityId) ?? null : item.routeCode;
+        const routes = identity && resolveRoutes(identity);
+        const routeCode = routes ? routes.routeCode : item.routeCode;
         const destination = parseRecentDetailPath(item.lastPath);
         const path = !identity ? item.lastPath : destination?.kind === 'security'
             ? securityPath({ ...identity, routeCode }, destination.metric)
             : destination?.kind === 'company' && identity.companyId
-                ? companyPath({ companyId: identity.companyId, routeCode: companies.get(identity.companyId) ?? null }, destination.metric)
+                ? companyPath({ companyId: identity.companyId, routeCode: routes?.companyRouteCode }, destination.metric)
                 : securityPath({ ...identity, routeCode }, getLastViewedMetric(item));
         const query = destination?.query.toString();
         const updated: RecentlyViewedSecurity = identity ? { ...item, securityId: identity.securityId, routeCode,

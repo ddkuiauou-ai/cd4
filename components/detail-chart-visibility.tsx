@@ -2,6 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { PendingChart } from './record-loading';
+import { getReadingTarget } from './page-navigation';
 
 export function observeApproach(element: HTMLElement, onApproach: () => void) {
   if (!window.IntersectionObserver) {
@@ -17,8 +18,20 @@ export function observeApproach(element: HTMLElement, onApproach: () => void) {
   return () => observer.disconnect();
 }
 
+type RecordPosition = { url: string; id: string; top: number };
+
+export function currentRecordPosition(): RecordPosition | undefined {
+  if (!window.scrollY) return;
+  const target = getReadingTarget(Array.from(document.querySelectorAll<HTMLElement>('section.investor-record[id]')));
+  if (target) return { url: window.location.href, id: target.id, top: target.getBoundingClientRect().top };
+}
+
+export function rememberRecordPosition(position: RecordPosition | undefined) {
+  if (position) window.history.replaceState({ ...window.history.state, detailRecordPosition: position }, '');
+}
+
 // The requested section can move while the charts above it hydrate. Follow
-// the fragment only until the reader takes control of the page.
+// the fragment or restored reading position until the reader takes control.
 export function useStaticRecordAnchor(enabled: boolean) {
   useEffect(() => {
     if (!enabled || !window.ResizeObserver) return;
@@ -28,15 +41,19 @@ export function useStaticRecordAnchor(enabled: boolean) {
       observer?.disconnect();
       cancelAnimationFrame(frame);
     };
-    const follow = () => {
+    const follow = (position?: RecordPosition) => {
       stop();
-      const id = window.location.hash.slice(1);
+      const id = position?.id ?? window.location.hash.slice(1);
       const record = id && document.getElementById(id === 'history-preview' ? 'indicators' : id);
       if (!record || !record.matches('section.investor-record') || !record.parentElement) return;
       observer = new ResizeObserver(() => {
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(() => {
-          if (record.isConnected && location.hash === '#' + id) {
+          if (!record.isConnected) return;
+          if (position && window.location.href === position.url) {
+            const delta = record.getBoundingClientRect().top - position.top;
+            if (Math.abs(delta) >= 1) window.scrollBy({ top: delta, behavior: 'instant' });
+          } else if (!position && location.hash === '#' + id) {
             const target = id === 'history-preview' ? document.getElementById(id) ?? record : record;
             target.scrollIntoView({ block: 'start', behavior: 'instant' });
           }
@@ -44,14 +61,28 @@ export function useStaticRecordAnchor(enabled: boolean) {
       });
       observer.observe(record.parentElement);
     };
+    const fragment = () => follow();
+    const restore = () => {
+      const state = window.history.state;
+      const position = state?.detailRecordPosition as RecordPosition | undefined;
+      if (!position) return;
+      const remaining = { ...state };
+      delete remaining.detailRecordPosition;
+      window.history.replaceState(remaining, '');
+      if (position.url === window.location.href && Number.isFinite(position.top)) follow(position);
+    };
+    const onShow = (event: PageTransitionEvent) => { if (event.persisted) restore(); };
     const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
-    if (navigation?.type === 'navigate') follow();
-    window.addEventListener('hashchange', follow);
+    if (navigation?.type === 'back_forward') restore();
+    else if (navigation?.type === 'navigate') fragment();
+    window.addEventListener('pageshow', onShow);
+    window.addEventListener('hashchange', fragment);
     const interrupts = ['wheel', 'pointerdown', 'touchstart', 'keydown'];
     for (const name of interrupts) window.addEventListener(name, stop, { capture: true, passive: true });
     return () => {
       stop();
-      window.removeEventListener('hashchange', follow);
+      window.removeEventListener('pageshow', onShow);
+      window.removeEventListener('hashchange', fragment);
       for (const name of interrupts) window.removeEventListener(name, stop, true);
     };
   }, [enabled]);

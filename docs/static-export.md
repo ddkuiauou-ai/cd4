@@ -95,7 +95,8 @@ GitHub Actions에서 `full`을 완료하면 평일 `daily`가 다른 러너에�
 - 과거 수정주가의 소급 변경은 해당 종목의 과거 묶음에 반영한다. 상세의 차트와 CSV는 같은 가격 JSON을 사용한다.
 - 순위 CSV는 지표와 공개 범위 전체, 종목 상세 CSV는 선택한 상장기의 제공 이력 전체를 담는다. [다운로드 열](../DESIGN.md#buttons-and-csv)은 순위 여섯 열과 지표 이력 세 열이다. 일반 `/ranking-data/*.csv`는 기본 범위를 제공하고 다른 `scope`·`revision`은 정적 명세와 해당 해시 파일을 쓴다. 시장 전체 CSV는 `/downloads/market/YYYY-MM-DD.csv`에서 해당일 상장 종목을 제공한다. 날짜·종목코드 앞자리 0·정확한 값·행 수·UTF-8 BOM을 보존한다.
 - 내부 링크·canonical·사이트맵은 같은 대표 경로를 쓴다. 검색 목록은 공개일의 상장 종목, 상세와 사이트맵은 상폐 종목까지 포함한다. [상장기와 검색](security-lifecycle-contract-2026-10-13.md#웹-조회) · [크롤링 규칙](../app/robots.ts)
-- HTML·검색·사이트맵·일반 CSV는 재검증하고, 해시가 붙은 JSON·CSV·JS·CSS는 장기 캐시한다. R2의 응답 헤더는 파일을 게시할 때 설정한다. 대회장 이력과 검색 로딩 동작은 [대회장 기준](../.impeccable/surfaces/app-dashboard-page-tsx.md)과 [검색 기준](../DESIGN.md#search-recent-and-theme)을 따른다.
+- [검색 목록](../app/search-data.json/route.ts)은 같은 주소 `/search-data.json`에 [24시간 캐시 정책](../config/cache-control.cjs)을 적용한다. 일반 페이지 이동에서는 브라우저가 저장한 응답을 재사용한다. 만료 후 첫 요청에서 R2 Worker는 ETag가 일치하면 `304`, 변경되면 새 목록을 보낸다. 새 상장과 상장 폐지는 기존 캐시가 만료된 뒤 반영될 수 있다. [검색 클라이언트](../components/search-data.ts)는 오류 후 재시도할 때 캐시를 건너뛴다.
+- HTML·사이트맵·일반 CSV는 재검증하고, 해시가 붙은 JSON·CSV·JS·CSS는 장기 캐시한다. R2의 응답 헤더는 파일을 게시할 때 설정한다. 대회장 이력과 검색 로딩 동작은 [대회장 기준](../.impeccable/surfaces/app-dashboard-page-tsx.md)과 [검색 기준](../DESIGN.md#search-recent-and-theme)을 따른다.
 
 ### 기업 로고
 

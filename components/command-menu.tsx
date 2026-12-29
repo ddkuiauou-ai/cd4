@@ -9,7 +9,7 @@ import { LaptopIcon, MoonIcon, SunIcon } from "@radix-ui/react-icons";
 import { useTheme } from "next-themes";
 import { ArrowUpRight, LoaderCircle, RotateCw, Search, X } from "lucide-react";
 import { useSearchData, useSearchPrefetch } from "@/components/search-data";
-import { companyPath, securityPath, securityRouteCodes, companyRouteCodes } from "@/lib/entity-paths";
+import { companyPath, securityPath, createSearchRouteResolver } from "@/lib/entity-paths";
 import { createSecuritySearchIndex, searchSecurityIndex } from "@/lib/security-search";
 import { createSecurityTypoIndex, searchSecurityTypos } from "@/lib/security-typo-search";
 import { Button } from "@/components/ui/button";
@@ -59,21 +59,10 @@ export function CommandMenu() {
     };
   }, []);
 
-  // Prepare fields and identity-safe destinations once per data snapshot.
-  // Only the bounded result set becomes React rows; input has no debounce.
+  // Prepare search fields once per snapshot. Only build links for visible results.
   const index = React.useMemo(() => createSecuritySearchIndex(data), [data]);
   const typoIndex = React.useMemo(() => createSecurityTypoIndex(data), [data]);
-  const destinations = React.useMemo(() => {
-    const securities = securityRouteCodes(data);
-    const companies = companyRouteCodes(data);
-    return new Map(data.map(item => [item.securityId, {
-      security: securityPath({ ...item, routeCode: item.routeCode !== undefined
-        ? item.routeCode : securities.get(item.securityId) ?? null }, "marketcap"),
-      company: item.companyId ? companyPath({ companyId: item.companyId,
-        routeCode: item.companyRouteCode !== undefined
-          ? item.companyRouteCode : companies.get(item.companyId) ?? null }) : null,
-    }]));
-  }, [data]);
+  const resolveRoutes = React.useMemo(() => createSearchRouteResolver(data), [data]);
   const directResults = React.useMemo(() => searchSecurityIndex(index, query), [index, query]);
   const suggestions = React.useMemo(() => (
     directResults.total === 0 && status === "success" && !isComposing
@@ -81,9 +70,16 @@ export function CommandMenu() {
   ), [directResults.total, status, isComposing, typoIndex, query]);
   const isSuggestion = suggestions.length > 0;
   const results = isSuggestion ? { items: suggestions, total: suggestions.length } : directResults;
+  const destinations = React.useMemo(() => results.items.map(item => {
+    const { routeCode, companyRouteCode } = resolveRoutes(item);
+    return {
+      security: securityPath({ securityId: item.securityId, routeCode }, "marketcap"),
+      company: item.companyId ? companyPath({ companyId: item.companyId, routeCode: companyRouteCode }) : null,
+    };
+  }), [resolveRoutes, results.items]);
   const selectedRow = selection ? results.items.findIndex(item => item.securityId === selection.securityId) : -1;
   const selectedColumn = selectedRow >= 0 && selection?.column === 1
-    && destinations.get(results.items[selectedRow].securityId)?.company ? 1 : 0;
+    && destinations[selectedRow].company ? 1 : 0;
 
   const openSearch = React.useCallback((source?: HTMLElement) => {
     if (entryState === "loading") return false;
@@ -124,7 +120,7 @@ export function CommandMenu() {
 
   function selectCell(row: number, column: 0 | 1) {
     const item = results.items[row];
-    const nextColumn = column === 1 && destinations.get(item.securityId)?.company ? 1 : 0;
+    const nextColumn = column === 1 && destinations[row].company ? 1 : 0;
     setSelection({ securityId: item.securityId, column: nextColumn });
     document.getElementById(cellId(row, nextColumn))?.scrollIntoView({ block: "nearest" });
   }
@@ -240,7 +236,7 @@ export function CommandMenu() {
             <div ref={grid} id={gridId} role="grid" aria-label="종목 검색 결과" aria-colcount={2}
               className="min-h-0 overflow-y-auto overscroll-contain pb-1">
               {results.items.map((item, row) => {
-                const destination = destinations.get(item.securityId)!;
+                const destination = destinations[row];
                 return (
                   <div key={item.securityId} role="row" data-security-id={item.securityId}
                     className="search-result-row grid grid-cols-[minmax(0,1fr)_auto] items-center">

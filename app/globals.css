@@ -302,6 +302,7 @@
 
 /* 대회 기록실: one service shell, stable detail context, quiet data. */
 html { scroll-padding-top: calc(var(--app-header-height) + 24px); scroll-padding-bottom: var(--mobile-dock-clearance); }
+html[data-theme-changing] *, html[data-theme-changing] *::before, html[data-theme-changing] *::after { transition: none !important; }
 body { font-size: 15px; }
 a { text-underline-offset: 4px; }
 ::selection { background: var(--selected); color: var(--foreground); }
@@ -363,6 +364,7 @@ input { caret-color: var(--brand-ink); }
 .app-header {
   position: sticky;
   top: 0;
+  height: var(--app-header-height);
   padding-top: var(--app-safe-top);
   z-index: 50;
   background: var(--background);

@@ -135,6 +135,30 @@ async function withDom(run) {
   }
 }
 
+test('the exported table stays mounted while the browser resolves the default query', async () => {
+  await withDom(async root => {
+    let ready = false;
+    const pending = new Promise(() => {});
+    const load = createBusinessPageLoader({
+      'next/navigation': { usePathname: () => '/per/', useSearchParams: () => {
+        if (!ready) throw pending;
+        return new URLSearchParams('scope=krx-all&revision=' + publication.revision);
+      } },
+    }).load;
+    const { StaticRankingPage } = load('components/static-ranking-page.tsx');
+    const initial = { rows: load('lib/ranking-view.ts').createRankingRows([item], 'per', 'security'), metric: 'per',
+      scope: 'security', latestDate: publication.asOf, currentPage: 1, totalPages: 1, totalCount: 1,
+      basePath: '/per', scopeKey: 'krx-all', state: 'published', publication };
+    const render = () => React.act(async () => root.render(React.createElement(StaticRankingPage, { initial, manifest: manifest() })));
+    await render();
+    const row = document.querySelector('tbody tr');
+    assert.match(row.textContent, /정적종목/);
+    ready = true;
+    await render();
+    assert.equal(document.querySelector('tbody tr'), row);
+  });
+});
+
 test('ranking browser adapter prevents old rows during scope changes and aborts obsolete JSON fetches', async (t) => {
   await withDom(async root => {
     let query = new URLSearchParams();

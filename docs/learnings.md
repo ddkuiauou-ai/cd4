@@ -66,6 +66,10 @@ Turbopack 개발 모드에서 BPS 상세의 분포와 히트맵에 동적 모듈
 
 정적 상세의 연도별 표에 바로 들어오면 상단 차트가 화면에 나타나지 않아 이력 요청 자체가 빠질 수 있다. 표가 보일 때도 이력을 요청하고 위쪽 차트의 높이가 바뀌어도 사용자가 직접 조작하기 전까지 요청한 구간을 유지한다. 표 끝에서 펼치고 접을 때는 직전 기간과 관측일, 스크롤 위치까지 확인한다. **기준** [기간과 관측](../.impeccable/surfaces/components-detail-surface-tsx.md#기간과-관측) · **근거** [정적 진입](../tests/static-detail-assets.test.cjs) · [공통 기간](../tests/detail-reading.test.cjs)
 
+단일 파일로 이력을 읽는 화면에서도 위쪽 차트가 커지면 도착한 구간이 밀린다. 다른 문서에서 바로 들어오는 경우와 같은 문서의 절대 주소로 이동하는 경우를 나눠 확인한다. 후자는 새 문서의 `pageshow`가 발생하지 않아 로딩 표시가 남을 수 있다. **기준** [상세 탐색](../DESIGN.md#detail-navigation) · **근거** [상세 이동 검증](ranking-scroll-2026-12-29.md#상세-이동) · [페이지 이동 회귀](../tests/page-navigation.test.cjs)
+
+정적 지표 메뉴에서 뒤로 돌아올 때는 주소에 남은 목차와 실제 읽던 구간이 다를 수 있다. 모바일 메뉴를 열기 전 구간과 위치를 기준으로 문서를 다시 만들 때와 캐시에서 복원할 때를 함께 확인한다. 고정 버튼에 포커스를 돌려줄 때는 본문을 스크롤하지 않는다. **기준** [상세 탐색](../DESIGN.md#detail-navigation) · **근거** [방문 기록 회귀](../tests/page-navigation.test.cjs) · [뒤로 가기 검증](ranking-scroll-2026-12-29.md#상세-이동)
+
 ## L8 — 반응형 시안은 중간 폭의 공간 배분부터 확인
 
 좌우 레일이 나타나는 중간 폭에서는 실제 본문 너비로 정렬을 확인한다. 랭킹은 식별·지표 열과 차트의 폭을, 상세는 긴 제목과 작업 버튼, 대표값과 순위의 기준선을 대조한다. [랭킹 표 배치](../DESIGN.md#ranking-metric-first) · [시안 측정](archive/ranking-mock-review-2026-11-01.md) · [상세 화면 검수](../.impeccable/surfaces/components-detail-surface-tsx.md#다운로드와-검수)
@@ -104,7 +108,7 @@ PER 상세는 글꼴이 로드된 뒤 위쪽 두 라벨과 아래쪽 두 숫자�
 
 ## L10 — 작은 차트의 오버레이는 선분·끝점·최소 높이를 함께 확인
 
-오버레이는 종가·전일 등락률을 추이선 밖에 두는 배치로 **대체**됐다. 폭이 변할 때 차트 크기만 측정하고 선과 끝점이 같은 좌표를 쓰는지 확인한다. **기준** [랭킹 차트 배치](../DESIGN.md#ranking-metric-first) · **근거** [차트 크기와 끝점 회귀](../tests/ranking-quote-layout.test.cjs) · [이전 오버레이 브라우저 확인](ranking-responsive-verification-2026-11-02.md#실제-브라우저)
+오버레이는 종가·전일 등락률을 추이선 밖에 두는 배치로 **대체**됐다. 차트마다 크기를 읽지 않아도 선·고립점·끝점이 같은 여백과 좌표를 쓰는지, 결측 뒤에 선을 잇지 않는지 확인한다. **기준** [랭킹 차트 배치](../DESIGN.md#ranking-metric-first) · **근거** [차트 크기와 끝점 회귀](../tests/ranking-quote-layout.test.cjs) · [순위표 폭과 스크롤 검증](ranking-scroll-2026-12-29.md)
 
 막대 구간 수와 밀도 추정 점 수가 다르면 범주 축에 점 순서를 그대로 넣었을 때 곡선 앞부분만 보인다. 숫자 축 전체에 곡선과 현재·평균·중앙값 표시를 함께 투영한다. **기준** [재무·배당 지표 상세](../DESIGN.md#재무배당-지표-상세) · **근거** [분포 양 끝과 툴팁 경계 검사](../tests/detail-chart-distribution.test.cjs)
 
@@ -112,7 +116,7 @@ PER 상세는 글꼴이 로드된 뒤 위쪽 두 라벨과 아래쪽 두 숫자�
 
 ## L11 — 절대 배치한 숫자의 폭은 이전 위치에 의존하지 않게 한다
 
-숫자 위치를 다시 측정하는 로직은 일반 흐름의 표 배치로 **대체**됐다. 줄였다 넓힐 때 추이만 다시 측정하며 정적 HTML과 브라우저 첫 렌더에서 같은 값을 표시한다. **기준** [랭킹 차트 배치](../DESIGN.md#ranking-metric-first) · **근거** [차트 초기 렌더와 크기 변경 회귀](../tests/ranking-quote-client.test.cjs) · [이전 오버레이 연속 폭 변경 재현](ranking-responsive-verification-2026-11-02.md#구현과-검토)
+숫자 위치를 다시 측정하는 로직은 일반 흐름의 표 배치로 **대체**됐다. 폭을 줄였다 넓힐 때 이름과 코드가 들어갈 자리는 현재 배치에서 확인한다. 정적 HTML의 표와 추이를 브라우저에서도 그대로 사용한다. **기준** [랭킹 차트 배치](../DESIGN.md#ranking-metric-first) · **근거** [차트 초기 렌더와 크기 변경 회귀](../tests/ranking-quote-client.test.cjs) · [이전 오버레이 연속 폭 변경 재현](ranking-responsive-verification-2026-11-02.md#구현과-검토)
 
 ## L12 — 모바일 하단 메뉴와 데스크탑 푸터의 역할 중복
 
@@ -135,6 +139,8 @@ PER 상세는 글꼴이 로드된 뒤 위쪽 두 라벨과 아래쪽 두 숫자�
 기업 구성 카드·비교 표·시총 차트는 구성 기준일에 유효한 SID를 공유한다. 화면은 선정된 종목의 표시값만 보강하고 상장 중인 종목의 결측을 보존한다. **기준** [기업 구성과 기준일 대체 순서](security-lifecycle-contract-2026-10-13.md#웹-조회) · **근거** [상장 경계 회귀](../tests/security-lifecycle.test.cjs) · [서버·정적 표본 대조](archive/learning-evidence-2026-11-20.md#l16)
 
 ## L17 — 첫 검색 준비·목록 갱신과 최근 본 진입
+
+새 문서에서는 검색 목록을 다시 읽어도 브라우저 캐시로 처리할 수 있다. 요청의 `no-cache` 또는 응답의 `max-age=0`이 남으면 매번 서버를 거친다. 서버 요청 수와 브라우저 전송량을 함께 확인한다. **기준** [검색 목록 캐시](static-export.md#데이터와-화면) · **근거** [페이지 이동과 만료 검증](search-cache-2026-12-29.md) · [클라이언트 회귀](../tests/search-data.test.cjs)
 
 첫 검색은 목록 준비 뒤 열고 갱신 중에는 직전 목록을 쓴다. 모바일 키보드 가림을 모의 검증할 때는 레이아웃 높이를 유지한 채 `VisualViewport`만 줄여 팔레트의 위아래 경계를 확인한다. 키보드를 내렸을 때 원래 높이와 입력 초점이 돌아오는지도 확인한다. **기준** [검색 팔레트](../DESIGN.md#search-recent-and-theme) · **근거** [검색 회귀](../tests/search-navigation.test.cjs) · [당시 검색 검증](archive/learning-evidence-2026-11-20.md#l17)
 
@@ -229,3 +235,11 @@ Recharts의 키보드 이벤트와 Radix UI의 검색창·툴팁이 실패하면
 ## L35 — Git 푸시와 Worker 자동 빌드
 
 Vercel·Netlify 제외 표시를 넣은 두 커밋에서 R2 게시와 별도로 `Workers Builds: cd4`가 성공하고 버전이 생성됐다. 커밋 상태만 보면 이 확인 항목이 빠진다. 푸시 전 check runs와 배포 설정을 함께 확인한다. 두 버전의 운영 트래픽 비율은 미확인이다. **기준** [배포 보류](rules/verification.md#실행-환경) · **근거** [이전 커밋 검사](https://github.com/ddkuiauou-ai/cd4/runs/162239606441) · [검색 개선 커밋 검사](https://github.com/ddkuiauou-ai/cd4/runs/162364603122)
+
+## L36 — 정적 입력 경로와 서버 배포 파일
+
+동결 입력의 루트를 동적으로 계산하면 Turbopack이 프로젝트 전체를 서버 의존성으로 추적할 수 있다. export 전용 루트만 추적에서 제외하고 두 출력 모드를 확인한다. **기준** [출력 모드](rules/app-server.md#출력-모드) · **근거** [서버 파일 비교](build-warnings-2026-12-29.md#서버-배포-파일)
+
+## L37 — 연속 복사와 성공 표시
+
+링크를 연속으로 복사하면 앞선 타이머가 나중에 받은 성공 표시를 지울 수 있다. 마지막 성공을 기준으로 시간을 다시 세고 화면을 떠날 때 타이머를 정리한다. **기준** [상세 작업 버튼](../DESIGN.md#재무배당-지표-상세) · **근거** [공유 회귀](../tests/share-feedback.test.cjs) · [브라우저 확인](build-warnings-2026-12-29.md#공유-버튼)

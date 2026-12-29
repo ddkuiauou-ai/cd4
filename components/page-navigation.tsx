@@ -5,19 +5,29 @@ import { cn } from '@/lib/utils';
 
 export type PageSection = { id: string; label: string };
 
-export function getReadingTarget(targets: HTMLElement[]) {
+function readingOffsets(targets: HTMLElement[]) {
+    const padding = parseFloat(window.getComputedStyle(document.documentElement).scrollPaddingTop);
+    let fallback: number | undefined;
+    return targets.map(target => {
+        const offset = padding + parseFloat(window.getComputedStyle(target).scrollMarginTop);
+        if (Number.isFinite(offset)) return offset + 6;
+        if (fallback === undefined) {
+            const headerHeight = document.querySelector('[data-site-header]')?.getBoundingClientRect().height ?? 64;
+            const detailHeight = document.querySelector('[data-detail-header]')?.getBoundingClientRect().height ?? 0;
+            fallback = headerHeight + detailHeight + 24 + 6;
+        }
+        return fallback;
+    });
+}
+
+export function getReadingTarget(targets: HTMLElement[], offsets = readingOffsets(targets)) {
     const root = document.documentElement;
-    const padding = parseFloat(window.getComputedStyle(root).scrollPaddingTop);
-    const headerHeight = document.querySelector('[data-site-header]')?.getBoundingClientRect().height ?? 64;
-    const detailHeight = document.querySelector('[data-detail-header]')?.getBoundingClientRect().height ?? 0;
     const atEnd = window.scrollY > 0 && Math.ceil(window.scrollY + window.innerHeight) >= root.scrollHeight;
     let current: HTMLElement | null = null;
     let clampedHash: HTMLElement | null = null;
     let lastReached: HTMLElement | null = null;
-    for (const target of targets) {
-        // Match each fragment's actual margin and allow for a compacting sticky title and rounding.
-        const anchorOffset = padding + parseFloat(window.getComputedStyle(target).scrollMarginTop);
-        const line = (Number.isFinite(anchorOffset) ? anchorOffset : headerHeight + detailHeight + 24) + 6;
+    for (const [index, target] of targets.entries()) {
+        const line = offsets[index];
         const { top } = target.getBoundingClientRect();
         if (top <= line) current = target;
         if (atEnd && top < window.innerHeight) {
@@ -67,30 +77,35 @@ export function PageNavigation({ sections, onNavigate, className, currentIndicat
             const element = document.getElementById(id);
             return element ? [element] : [];
         });
+        // Only the positions move on a normal scroll. A compacted title or
+        // changed viewport can also change each fragment's scroll margin.
+        let offsets: number[] | undefined;
         const update = () => {
             frame = 0;
             if (media?.matches === false) return;
-            setReading(getReadingTarget(targets)?.id ?? null);
+            offsets ??= readingOffsets(targets);
+            setReading(getReadingTarget(targets, offsets)?.id ?? null);
         };
         const schedule = () => { if (!frame && media?.matches !== false) frame = requestAnimationFrame(update); };
+        const invalidate = () => { offsets = undefined; schedule(); };
         update();
-        const observer = new ResizeObserver(schedule);
+        const observer = new ResizeObserver(invalidate);
         if (header) observer.observe(header);
         if (detailHeader) observer.observe(detailHeader);
         for (const target of targets) observer.observe(target);
         window.addEventListener('scroll', schedule, { passive: true });
-        window.addEventListener('resize', schedule);
+        window.addEventListener('resize', invalidate);
         window.addEventListener('hashchange', schedule);
         window.addEventListener('popstate', schedule);
-        media?.addEventListener('change', schedule);
+        media?.addEventListener('change', invalidate);
         return () => {
             observer.disconnect();
             cancelAnimationFrame(frame);
             window.removeEventListener('scroll', schedule);
-            window.removeEventListener('resize', schedule);
+            window.removeEventListener('resize', invalidate);
             window.removeEventListener('hashchange', schedule);
             window.removeEventListener('popstate', schedule);
-            media?.removeEventListener('change', schedule);
+            media?.removeEventListener('change', invalidate);
         };
     }, [sections, trackReading, readingMedia]);
     return <nav aria-label={label} className={className ?? 'space-y-1'}>

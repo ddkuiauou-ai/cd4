@@ -502,7 +502,7 @@ test("ambiguous aliases use immutable IDs, prices stay exact, and dated chart ga
   const exactChart = documentOf((await loader.renderElement(React.createElement(RankingQuote, { row: adjacent }))).html);
   const [, , width, height] = exactChart.querySelector("svg").getAttribute("viewBox").split(" ").map(Number);
   const points = exactChart.querySelector("polyline").getAttribute("points").split(" ").map(pair => pair.split(",").map(Number));
-  assert.deepEqual(points, [[7, height - 7], [width - 7, 7]], "A one-won change above the safe integer range must span the plot without flattening");
+  assert.deepEqual(points, [[0, height], [width, 0]], "A one-won change above the safe integer range must span the plot without flattening");
 });
 
 test("sparkline and quote directions follow the stored daily rate independently of the whole price trend", async () => {
@@ -556,7 +556,8 @@ test("the latest endpoint follows the last plotted price through gaps, exact lar
       const svg = document.querySelector("svg");
       const [, , width, height] = svg.getAttribute("viewBox").split(" ").map(Number);
       const finalPoint = [...svg.querySelectorAll("polyline")].at(-1).getAttribute("points").split(" ").at(-1).split(",").map(Number);
-      const expectedPoint = [7 + endpoint[0] * (width - 14), 7 + endpoint[1] * (height - 14)];
+      assert.equal(svg.parentElement, marker.parentElement, "The line and marker must share the same inset");
+      const expectedPoint = [endpoint[0] * width, endpoint[1] * height];
       assert.deepEqual(finalPoint, expectedPoint);
       assert.equal(svg.getAttribute("preserveAspectRatio"), "none");
       assert.equal(svg.getAttribute("aria-hidden"), "true");

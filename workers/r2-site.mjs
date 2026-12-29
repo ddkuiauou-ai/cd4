@@ -1,5 +1,5 @@
-const revalidate = 'public, max-age=0, must-revalidate';
-const immutable = 'public, max-age=31536000, immutable';
+import cacheControl from '../config/cache-control.cjs';
+
 const metrics = 'marketcap|per|pbr|eps|bps|div|dps';
 const marketCode = '[A-Z][A-Z0-9_-]*\\.[A-Z0-9][A-Z0-9.-]*';
 const leaderboard = new RegExp(`^(?:/marketcaps(?:/[1-9]\\d*)?|/(?:${metrics})(?:/(?:[A-Za-z0-9._-]{1,80}~)?[1-9]\\d*)?)$`);
@@ -85,13 +85,13 @@ const worker = {
       : await (condition ? bucket.get(key, { onlyIf: new Headers({ 'if-none-match': condition }) }) : bucket.get(key));
     if (!object) return errorResponse(method, 404, 'Not Found');
     if (redirect) return new Response(null, {
-      status: 308, headers: { location: redirect + url.search, 'cache-control': revalidate },
+      status: 308, headers: { location: redirect + url.search, 'cache-control': cacheControl.revalidate },
     });
 
     const headers = new Headers();
     object.writeHttpMetadata(headers);
     if (!headers.has('content-type')) headers.set('content-type', contentTypes[key.slice(key.lastIndexOf('.'))]);
-    if (!headers.has('cache-control')) headers.set('cache-control', nextAsset.test(key) || hashedTable.test(key) ? immutable : revalidate);
+    if (!headers.has('cache-control')) headers.set('cache-control', cacheControl.forFile(key, nextAsset.test(key) || hashedTable.test(key)));
     const gzip = headers.get('content-encoding') === 'gzip';
     const decode = gzip && !acceptsGzip(request);
     if (gzip) headers.set('vary', 'Accept-Encoding');

@@ -13,4 +13,5 @@
 ## 출력 모드
 
 - [Next 설정](../../next.config.ts)의 기본 출력은 standalone이며 `NEXT_OUTPUT_MODE=export`는 정적 출력이다. 전체 export는 [준비 스크립트](../../scripts/prepare-static.cjs)로 입력을 동결하고 페이지 생성 중에는 파일만 읽는다. 새 데이터 공개에는 재빌드와 배포가 필요하다.
+- [정적 입력 경로](../../lib/static-build/server.ts)는 export 전용이다. 이 경로를 바꾸면 서버 빌드의 `.next/server/app/**/*.nft.json`과 `.next/standalone`에 동결 입력·프로젝트 소스·테스트가 포함되지 않는지 확인한다. 정적 표본에서도 입력을 읽고 페이지를 생성할 수 있어야 한다.
 - 서버 전용 기능이나 출력 모드 변경은 요청 범위를 확인한다. 변경한 모드에서 실제 응답·화면·내부 이동을 확인하고 [검증 규칙](verification.md#변경별-최소-확인)에 따라 확인 범위를 보고한다.

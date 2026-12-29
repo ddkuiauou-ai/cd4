@@ -16,23 +16,19 @@ type WithAsChild<Base extends object> =
   | (Base & { asChild?: false | undefined });
 
 type SlotProps<T extends HTMLElement = HTMLElement> = {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  children?: any;
+  children?: React.ReactNode;
 } & DOMMotionProps<T>;
 
-function mergeRefs<T>(
-  ...refs: (React.Ref<T> | undefined)[]
+function useMergedRefs<T>(
+  childRef: React.Ref<T> | undefined,
+  slotRef: React.Ref<T> | undefined,
 ): React.RefCallback<T> {
-  return (node) => {
-    refs.forEach((ref) => {
-      if (!ref) return;
-      if (typeof ref === 'function') {
-        ref(node);
-      } else {
-        (ref as React.RefObject<T | null>).current = node;
-      }
-    });
-  };
+  return React.useCallback((node: T | null) => {
+    for (const ref of [childRef, slotRef]) {
+      if (typeof ref === 'function') ref(node);
+      else if (ref) ref.current = node;
+    }
+  }, [childRef, slotRef]);
 }
 
 function mergeProps<T extends HTMLElement>(
@@ -58,33 +54,27 @@ function mergeProps<T extends HTMLElement>(
   return merged;
 }
 
+// Keep the motion component stable while forwarding its props to the single child.
+const MotionChild = motion.create(function Child({
+  element,
+  ...props
+}: { element: React.ReactElement<AnyProps> }) {
+  return React.cloneElement(element, props);
+});
+
 function Slot<T extends HTMLElement = HTMLElement>({
   children,
   ref,
   ...props
 }: SlotProps<T>) {
-  const isAlreadyMotion =
-    typeof children.type === 'object' &&
-    children.type !== null &&
-    isMotionComponent(children.type);
+  const element = React.isValidElement<AnyProps>(children) ? children : null;
+  const { ref: childRef, ...childProps } = element?.props ?? {};
+  const mergedRef = useMergedRefs(childRef as React.Ref<T>, ref);
+  if (!element) return null;
 
-  const Base = React.useMemo(
-    () =>
-      isAlreadyMotion
-        ? (children.type as React.ElementType)
-        : motion.create(children.type as React.ElementType),
-    [isAlreadyMotion, children.type],
-  );
-
-  if (!React.isValidElement(children)) return null;
-
-  const { ref: childRef, ...childProps } = children.props as AnyProps;
-
-  const mergedProps = mergeProps(childProps, props);
-
-  return (
-    <Base {...mergedProps} ref={mergeRefs(childRef as React.Ref<T>, ref)} />
-  );
+  const mergedProps = { ...mergeProps(childProps, props), ref: mergedRef };
+  if (isMotionComponent(element.type)) return React.cloneElement(element, mergedProps);
+  return <MotionChild element={element} {...mergedProps} />;
 }
 
 export {

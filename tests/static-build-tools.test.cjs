@@ -72,6 +72,9 @@ test('sitemap images must be deployable at the canonical origin and do not count
 test('static finalization verifies shared assets, retains RSC, and the complete inventory is served without SPA fallback', async () => {
   const data = fixture();
   try {
+    data.write(data.output, 'search-data.json', '[]');
+    data.manifest.requiredFiles.push('search-data.json');
+    writeJson(data.manifestPath, data.manifest);
     finalize(data);
     const report = await verifyStatic({ ...data, compression: true });
     assert.equal(report.canonicalPages, 2);
@@ -80,7 +83,7 @@ test('static finalization verifies shared assets, retains RSC, and the complete 
     assert.equal(report.output.byFamily['security/per'].pages, 1);
     assert.ok(fs.existsSync(path.join(data.output, 'security/test/per/__next._full.txt')));
     const rules = headerRules(data.output);
-    for (const url of ['/', '/index.txt', '/security/test/per/', '/security/test/per/index.txt', '/old/', '/404.html', '/_static-build.json', `/${data.manifest.assets[0].path}`, '/_next/static/chunks/test.js']) {
+    for (const url of ['/', '/search-data.json', '/index.txt', '/security/test/per/', '/security/test/per/index.txt', '/old/', '/404.html', '/_static-build.json', `/${data.manifest.assets[0].path}`, '/_next/static/chunks/test.js']) {
       assert.equal(rules.filter(rule => rule.values['cache-control'] && rule.match.test(url)).length, 1, `Cache-Control rules must not overlap: ${url}`);
     }
     const alias = fs.readFileSync(path.join(data.output, 'old/index.html'), 'utf8');
@@ -89,6 +92,11 @@ test('static finalization verifies shared assets, retains RSC, and the complete 
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     try {
       const base = `http://127.0.0.1:${server.address().port}`;
+      const search = await fetch(`${base}/search-data.json`);
+      assert.equal(search.headers.get('cache-control'), 'public, max-age=86400, must-revalidate');
+      assert.deepEqual(await search.json(), []);
+      const html = await fetch(base + '/', { method: 'HEAD' });
+      assert.equal(html.headers.get('cache-control'), 'public, max-age=0, must-revalidate');
       const asset = await fetch(`${base}/${data.manifest.assets[0].path}`);
       assert.match(asset.headers.get('cache-control'), /immutable/);
       await asset.arrayBuffer();
@@ -96,6 +104,10 @@ test('static finalization verifies shared assets, retains RSC, and the complete 
       assert.equal(missing.status, 404);
       await missing.arrayBuffer();
     } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+
+    const headers = fs.readFileSync(path.join(data.output, '_headers'), 'utf8');
+    data.write(data.output, '_headers', headers.replace('max-age=86400,', 'max-age=0,'));
+    await assert.rejects(verifyStatic(data), /Incorrect search-data\.json browser cache policy/);
   } finally { data.cleanup(); }
 });
 

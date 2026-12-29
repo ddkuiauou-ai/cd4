@@ -120,9 +120,6 @@ function composeEventHandlers<E extends React.SyntheticEvent<unknown>>(
   };
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type AnyProps = Record<string, any>;
-
 function AnimateIcon({
   asChild = false,
   animate = false,
@@ -143,82 +140,7 @@ function AnimateIcon({
 }: AnimateIconProps) {
   const controls = useAnimation();
 
-  const [localAnimate, setLocalAnimate] = React.useState<boolean>(() => {
-    if (animate === undefined || animate === false) return false;
-    return delay <= 0;
-  });
-  const [currentAnimation, setCurrentAnimation] = React.useState<
-    string | StaticAnimations
-  >(typeof animate === 'string' ? animate : animation);
-  const [status, setStatus] = React.useState<'initial' | 'animate'>('initial');
-
-  const delayRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const loopDelayRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
-  const isAnimateInProgressRef = React.useRef<boolean>(false);
-  const animateEndPromiseRef = React.useRef<Promise<void> | null>(null);
-  const resolveAnimateEndRef = React.useRef<(() => void) | null>(null);
-  const activeRef = React.useRef<boolean>(localAnimate);
-
-  const runGenRef = React.useRef(0);
-  const cancelledRef = React.useRef(false);
-
-  const bumpGeneration = React.useCallback(() => {
-    runGenRef.current++;
-  }, []);
-
-  const startAnimation = React.useCallback(
-    (trigger: TriggerProp) => {
-      const next = typeof trigger === 'string' ? trigger : animation;
-      bumpGeneration();
-      if (delayRef.current) {
-        clearTimeout(delayRef.current);
-        delayRef.current = null;
-      }
-      setCurrentAnimation(next);
-      if (delay > 0) {
-        setLocalAnimate(false);
-        delayRef.current = setTimeout(() => {
-          setLocalAnimate(true);
-        }, delay);
-      } else {
-        setLocalAnimate(true);
-      }
-    },
-    [animation, delay, bumpGeneration],
-  );
-
-  const stopAnimation = React.useCallback(() => {
-    bumpGeneration();
-    if (delayRef.current) {
-      clearTimeout(delayRef.current);
-      delayRef.current = null;
-    }
-    if (loopDelayRef.current) {
-      clearTimeout(loopDelayRef.current);
-      loopDelayRef.current = null;
-    }
-    setLocalAnimate(false);
-  }, [bumpGeneration]);
-
-  React.useEffect(() => {
-    activeRef.current = localAnimate;
-  }, [localAnimate]);
-
-  React.useEffect(() => {
-    if (animate === undefined) return;
-    setCurrentAnimation(typeof animate === 'string' ? animate : animation);
-    if (animate) startAnimation(animate as TriggerProp);
-    else stopAnimation();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [animate]);
-
-  React.useEffect(() => {
-    return () => {
-      if (delayRef.current) clearTimeout(delayRef.current);
-      if (loopDelayRef.current) clearTimeout(loopDelayRef.current);
-    };
-  }, []);
-
+  const [interaction, setInteraction] = React.useState<'hover' | 'tap' | null>(null);
   const viewOuterRef = React.useRef<HTMLElement>(null);
   const { ref: inViewRef, isInView } = useIsInView(viewOuterRef, {
     inView: !!animateOnView,
@@ -226,179 +148,77 @@ function AnimateIcon({
     inViewMargin: animateOnViewMargin,
   });
 
-  const startAnim = React.useCallback(
-    async (anim: 'initial' | 'animate', method: 'start' | 'set' = 'start') => {
-      try {
-        await controls[method](anim);
-        setStatus(anim);
-      } catch {
-        return;
-      }
-    },
-    [controls],
-  );
+  const pointerTrigger = interaction === 'tap' ? animateOnTap
+    : interaction === 'hover' ? animateOnHover : false;
+  const trigger = pointerTrigger || (animateOnView ? isInView && animateOnView : animate);
+  const currentAnimation = typeof trigger === 'string' ? trigger : animation;
+  const localAnimate = Boolean(trigger);
+  const playback = React.useRef<Promise<unknown> | null>(null);
 
   React.useEffect(() => {
-    if (!animateOnView) return;
-    if (isInView) startAnimation(animateOnView);
-    else stopAnimation();
-  }, [isInView, animateOnView, startAnimation, stopAnimation]);
+    // Only this run can schedule another loop or reset the icon after completion.
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
 
-  React.useEffect(() => {
-    const gen = ++runGenRef.current;
-    cancelledRef.current = false;
-
-    async function run() {
-      if (cancelledRef.current || gen !== runGenRef.current) {
-        await startAnim('initial');
-        return;
-      }
-
-      if (!localAnimate) {
-        if (
-          completeOnStop &&
-          isAnimateInProgressRef.current &&
-          animateEndPromiseRef.current
-        ) {
-          try {
-            await animateEndPromiseRef.current;
-          } catch {
-            // noop
-          }
-        }
-        if (!persistOnAnimateEnd) {
-          if (cancelledRef.current || gen !== runGenRef.current) {
-            await startAnim('initial');
-            return;
-          }
-          await startAnim('initial');
-        }
-        return;
-      }
-
-      if (loop) {
-        if (cancelledRef.current || gen !== runGenRef.current) {
-          await startAnim('initial');
-          return;
-        }
-        await startAnim('initial', 'set');
-      }
-
-      isAnimateInProgressRef.current = true;
-      animateEndPromiseRef.current = new Promise<void>((resolve) => {
-        resolveAnimateEndRef.current = resolve;
+    function play() {
+      if (loop) controls.set('initial');
+      const run = controls.start('animate');
+      playback.current = run;
+      void run.then(() => {
+        if (playback.current === run) playback.current = null;
+        if (cancelled) return;
+        if (initialOnAnimateEnd) controls.set('initial');
+        if (loop) timer = setTimeout(play, loopDelay);
       });
-
-      if (cancelledRef.current || gen !== runGenRef.current) {
-        isAnimateInProgressRef.current = false;
-        resolveAnimateEndRef.current?.();
-        resolveAnimateEndRef.current = null;
-        animateEndPromiseRef.current = null;
-        await startAnim('initial');
-        return;
-      }
-
-      await startAnim('animate');
-
-      if (cancelledRef.current || gen !== runGenRef.current) {
-        isAnimateInProgressRef.current = false;
-        resolveAnimateEndRef.current?.();
-        resolveAnimateEndRef.current = null;
-        animateEndPromiseRef.current = null;
-        await startAnim('initial');
-        return;
-      }
-
-      isAnimateInProgressRef.current = false;
-      resolveAnimateEndRef.current?.();
-      resolveAnimateEndRef.current = null;
-      animateEndPromiseRef.current = null;
-
-      if (initialOnAnimateEnd) {
-        if (cancelledRef.current || gen !== runGenRef.current) {
-          await startAnim('initial');
-          return;
-        }
-        await startAnim('initial', 'set');
-      }
-
-      if (loop) {
-        if (loopDelay > 0) {
-          await new Promise<void>((resolve) => {
-            loopDelayRef.current = setTimeout(() => {
-              loopDelayRef.current = null;
-              resolve();
-            }, loopDelay);
-          });
-
-          if (cancelledRef.current || gen !== runGenRef.current) {
-            await startAnim('initial');
-            return;
-          }
-          if (!activeRef.current) {
-            if (status !== 'initial' && !persistOnAnimateEnd)
-              await startAnim('initial');
-            return;
-          }
-        } else {
-          if (!activeRef.current) {
-            if (status !== 'initial' && !persistOnAnimateEnd)
-              await startAnim('initial');
-            return;
-          }
-        }
-        if (cancelledRef.current || gen !== runGenRef.current) {
-          await startAnim('initial');
-          return;
-        }
-        await run();
-      }
     }
 
-    void run();
+    function reset() {
+      if (!cancelled && !persistOnAnimateEnd) void controls.start('initial');
+    }
+
+    if (localAnimate) {
+      if (delay > 0) timer = setTimeout(play, delay);
+      else play();
+    } else if (completeOnStop && playback.current) {
+      void playback.current.then(reset);
+    } else {
+      reset();
+    }
 
     return () => {
-      cancelledRef.current = true;
-      if (delayRef.current) {
-        clearTimeout(delayRef.current);
-        delayRef.current = null;
-      }
-      if (loopDelayRef.current) {
-        clearTimeout(loopDelayRef.current);
-        loopDelayRef.current = null;
-      }
+      cancelled = true;
+      clearTimeout(timer);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [localAnimate, controls]);
+  }, [controls, localAnimate, currentAnimation, delay, loop, loopDelay, completeOnStop,
+    initialOnAnimateEnd, persistOnAnimateEnd]);
 
-  const childProps = (
-    React.isValidElement(children) ? (children as React.ReactElement).props : {}
-  ) as AnyProps;
+  const childProps = React.isValidElement<React.DOMAttributes<HTMLElement>>(children)
+    ? children.props : {};
 
   const handleMouseEnter = composeEventHandlers<React.MouseEvent<HTMLElement>>(
     childProps.onMouseEnter,
     () => {
-      if (animateOnHover) startAnimation(animateOnHover);
+      if (animateOnHover) setInteraction('hover');
     },
   );
 
   const handleMouseLeave = composeEventHandlers<React.MouseEvent<HTMLElement>>(
     childProps.onMouseLeave,
     () => {
-      if (animateOnHover || animateOnTap) stopAnimation();
+      if (animateOnHover || animateOnTap) setInteraction(null);
     },
   );
 
   const handlePointerDown = composeEventHandlers<
     React.PointerEvent<HTMLElement>
   >(childProps.onPointerDown, () => {
-    if (animateOnTap) startAnimation(animateOnTap);
+    if (animateOnTap) setInteraction('tap');
   });
 
   const handlePointerUp = composeEventHandlers<React.PointerEvent<HTMLElement>>(
     childProps.onPointerUp,
     () => {
-      if (animateOnTap) stopAnimation();
+      if (animateOnTap) setInteraction(null);
     },
   );
 
@@ -437,6 +257,7 @@ function AnimateIcon({
         animate,
         initialOnAnimateEnd,
         completeOnStop,
+        persistOnAnimateEnd,
         delay,
       }}
     >
@@ -549,6 +370,7 @@ function IconWrapper<T extends string>({
           active: parentActive,
           animate: parentAnimate,
           initialOnAnimateEnd: parentInitialOnAnimateEnd,
+          persistOnAnimateEnd: parentPersistOnAnimateEnd,
           delay: parentDelay,
           completeOnStop: parentCompleteOnStop,
         }}
@@ -586,6 +408,8 @@ function IconWrapper<T extends string>({
         loopDelay={loopDelay}
         delay={delay}
         completeOnStop={completeOnStop}
+        initialOnAnimateEnd={initialOnAnimateEnd}
+        persistOnAnimateEnd={persistOnAnimateEnd}
         asChild
       >
         <IconComponent
@@ -617,10 +441,7 @@ function IconWrapper<T extends string>({
 function getVariants<
   V extends { default: T; [key: string]: T },
   T extends Record<string, Variants>,
->(animations: V): T {
-  // eslint-disable-next-line react-hooks/rules-of-hooks
-  const { animation: animationType } = useAnimateIconContext();
-
+>(animations: V, animationType: string): T {
   let result: T;
 
   if (animationType in staticAnimations) {

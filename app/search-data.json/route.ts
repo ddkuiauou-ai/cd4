@@ -1,4 +1,5 @@
 import { getSecuritySearchNames } from "@/lib/getSearch";
+import { searchData } from "@/config/cache-control.cjs";
 
 export const dynamic = "force-static";
 // Server requests can trigger revalidation after five minutes. Static
@@ -11,5 +12,5 @@ export async function GET() {
     securityId, companyId, korName, type, exchange, ticker, routeCode, companyRouteCode,
     ...(logoKey ? { logoKey } : {}),
   }));
-  return Response.json(data);
+  return Response.json(data, { headers: { "Cache-Control": searchData } });
 }

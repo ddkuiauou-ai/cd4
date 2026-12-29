@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Check, Copy, Link } from "lucide-react";
 
 import { Button, type ButtonProps } from "@/components/ui/button";
@@ -11,6 +11,10 @@ import { Link as AnimatedLink } from "@/components/animate-ui/icons/link";
 import { Copy as AnimatedCopy } from "@/components/animate-ui/icons/copy";
 import { Check as AnimatedCheck } from "@/components/animate-ui/icons/check";
 import { withMarketcapChartRanges } from './detail-chart-observations';
+
+// Web Share support has no change event. Hydrate from the server's copy-only state.
+const subscribeShareSupport = () => () => {};
+const supportsNativeShare = () => typeof navigator !== "undefined" && typeof navigator.share === "function";
 
 function shareUrl(url: string | undefined, preserveChartRanges: boolean) {
     if (!preserveChartRanges) return url ?? window.location.href;
@@ -48,18 +52,15 @@ export function ShareButton({
     const { toast } = useToast();
     const [isSharing, setIsSharing] = useState(false);
     const [isCopying, setIsCopying] = useState(false);
-    const [canNativeShare, setCanNativeShare] = useState(false);
+    const canNativeShare = useSyncExternalStore(subscribeShareSupport, supportsNativeShare, () => false);
     const [copyState, setCopyState] = useState<"idle" | "success">("idle");
     const [animateKey, setAnimateKey] = useState(0);
 
     useEffect(() => {
-        if (typeof navigator === "undefined") {
-            setCanNativeShare(false);
-            return;
-        }
-
-        setCanNativeShare(typeof navigator.share === "function");
-    }, []);
+        if (copyState !== "success") return;
+        const timer = setTimeout(() => setCopyState("idle"), 1600);
+        return () => clearTimeout(timer);
+    }, [copyState, animateKey]);
 
     const resolvedPayload = useMemo<SharePayload>(() => {
         if (typeof window === "undefined") {
@@ -101,9 +102,6 @@ export function ShareButton({
             toast({ description: "페이지 링크가 복사되었습니다." });
             setCopyState("success");
             setAnimateKey((key) => key + 1);
-            setTimeout(() => {
-                setCopyState("idle");
-            }, 1600);
         } catch (error) {
             console.error("[ShareButton] Failed to copy", error);
             toast({

@@ -20,7 +20,8 @@ type SearchDataState = {
   hasSnapshot: boolean;
 };
 
-const CACHE_TTL_MS = 300_000;
+// This only limits repeated work in one document. HTTP freshness spans navigations.
+const MEMORY_TTL_MS = 300_000;
 const REQUEST_TIMEOUT_MS = 20_000;
 const initialState: SearchDataState = { status: "idle", data: [], hasSnapshot: false };
 let state = initialState;
@@ -46,7 +47,7 @@ function isSearchItem(value: unknown): value is SearchMenuItem {
 
 export function loadSearchData(): Promise<SearchMenuItem[]> {
   if (pending) return pending;
-  if (state.status === "success" && Date.now() - fetchedAt < CACHE_TTL_MS) {
+  if (state.status === "success" && Date.now() - fetchedAt < MEMORY_TTL_MS) {
     return Promise.resolve(state.data);
   }
 
@@ -59,7 +60,8 @@ export function loadSearchData(): Promise<SearchMenuItem[]> {
     pending = null;
   };
   pending = fetch("/search-data.json", {
-    cache: "no-cache", priority: "low", signal: controller.signal,
+    // A retry must be able to replace a cached 200 whose JSON failed validation.
+    cache: state.status === "error" ? "reload" : "default", priority: "low", signal: controller.signal,
   })
     .then(async (response) => {
       if (!response.ok) throw new Error(`Search data request failed: ${response.status}`);

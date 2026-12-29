@@ -11,6 +11,13 @@ export interface CompanyRouteIdentity {
   routeCode?: string | null;
 }
 
+export interface SearchRouteIdentity extends SecurityRouteIdentity {
+  companyId?: string | null;
+  companyRouteCode?: string | null;
+  type?: string | null;
+  delistingDate?: Date | string | null;
+}
+
 export function securityRouteCode(identity: SecurityRouteIdentity): string {
   if (identity.routeCode !== undefined) return identity.routeCode || identity.securityId;
   return identity.exchange && identity.ticker
@@ -41,7 +48,7 @@ export function securityRouteCodes(identities: readonly SecurityRouteIdentity[])
 }
 
 export function companyRouteCodes(
-  identities: readonly (SecurityRouteIdentity & { companyId: string | null; type?: string | null; delistingDate?: Date | string | null })[],
+  identities: readonly SearchRouteIdentity[],
 ): Map<string, string | null> {
   const marketCodes = securityRouteCodes(identities);
   const result = new Map<string, string | null>();
@@ -57,4 +64,20 @@ export function companyRouteCodes(
     result.set(identity.companyId, marketCodes.get(identity.securityId) ?? null);
   }
   return result;
+}
+
+/** Published codes (including null) reflect the full inventory, even when
+ * search only contains listed securities. Infer codes only for older data. */
+export function createSearchRouteResolver(identities: readonly SearchRouteIdentity[]) {
+  let securities: Map<string, string | null> | undefined;
+  let companies: Map<string, string | null> | undefined;
+  return (item: SearchRouteIdentity) => {
+    if (item.routeCode === undefined) securities ??= securityRouteCodes(identities);
+    if (item.companyId && item.companyRouteCode === undefined) companies ??= companyRouteCodes(identities);
+    return {
+      routeCode: item.routeCode !== undefined ? item.routeCode : securities?.get(item.securityId) ?? null,
+      companyRouteCode: item.companyRouteCode !== undefined ? item.companyRouteCode
+        : item.companyId ? companies?.get(item.companyId) ?? null : null,
+    };
+  };
 }

@@ -13,6 +13,7 @@ test('the real toast renderer exposes copy and share feedback with a single cont
   const saved = new Map();
   const modules = new Map(Object.entries(require.cache));
   const pending = new Map();
+  const copyTimers = new Set();
   let timer = 0;
   let mounted;
   let rejectCopy = true;
@@ -32,8 +33,12 @@ test('the real toast renderer exposes copy and share feedback with a single cont
     getComputedStyle: dom.window.getComputedStyle, IS_REACT_ACT_ENVIRONMENT: true,
     requestAnimationFrame: callback => { pending.set(++timer, () => callback(0)); return timer; },
     cancelAnimationFrame: id => pending.delete(id),
-    setTimeout: callback => { pending.set(++timer, callback); return timer; },
-    clearTimeout: id => pending.delete(id),
+    setTimeout: (callback, delay) => {
+      pending.set(++timer, callback);
+      if (delay === 1600) copyTimers.add(timer);
+      return timer;
+    },
+    clearTimeout: id => { copyTimers.delete(id); pending.delete(id); },
   };
   for (const [key, value] of Object.entries(globals)) {
     saved.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -72,12 +77,23 @@ test('the real toast renderer exposes copy and share feedback with a single cont
     return mod.exports;
   }
   try {
-    const { createRoot } = require('react-dom/client');
+    const { hydrateRoot } = require('react-dom/client');
+    const { renderToString } = require('react-dom/server');
     const { ShareButton } = load(path.join(project, 'components/share-button.tsx'));
     const { Toaster } = load(path.join(project, 'components/ui/toaster.tsx'));
-    mounted = createRoot(document.getElementById('root'));
-    await React.act(async () => mounted.render(React.createElement(React.Fragment, null,
-      React.createElement(ShareButton, { url: 'http://localhost/detail/' }), React.createElement(Toaster))));
+    const container = document.getElementById('root');
+    const app = React.createElement(React.Fragment, null,
+      React.createElement(ShareButton, { url: 'http://localhost/detail/' }), React.createElement(Toaster));
+    container.innerHTML = renderToString(app);
+    assert.equal(container.querySelectorAll('[data-share-actions] button').length, 1);
+    const initialCopy = container.querySelector('button[aria-label="링크 복사"]');
+    const hydrationErrors = [];
+    await React.act(async () => {
+      mounted = hydrateRoot(container, app, { onRecoverableError: error => hydrationErrors.push(error) });
+    });
+    assert.deepEqual(hydrationErrors, []);
+    assert.equal(container.querySelector('button[aria-label="링크 복사"]'), initialCopy);
+    assert.ok(container.querySelector('button[aria-label="공유하기"]'));
     const click = async label => React.act(async () => document.querySelector(`button[aria-label="${label}"]`).click());
     await click('링크 복사');
     assert.match(document.body.textContent, /링크를 복사하지 못했습니다/);
@@ -90,6 +106,7 @@ test('the real toast renderer exposes copy and share feedback with a single cont
     assert.deepEqual(copied, ['http://localhost/detail/']);
     assert.match(document.body.textContent, /페이지 링크가 복사되었습니다/);
     assert.ok(document.querySelector('button[aria-label="복사 완료"]'));
+    assert.equal(copyTimers.size, 1);
 
     Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
     await React.act(async () => mounted.render(React.createElement(React.Fragment, null,
@@ -97,6 +114,7 @@ test('the real toast renderer exposes copy and share feedback with a single cont
       React.createElement(Toaster))));
     const copy = document.querySelector('button[aria-label="링크 복사"]');
     const share = document.querySelector('button[aria-label="공유하기 (링크 복사)"]');
+    assert.equal(copyTimers.size, 0, 'unmount cancels the copy feedback timer');
     assert.equal(copy.title, '링크 복사');
     assert.equal(share.title, '공유하기 (링크 복사)');
     assert.equal(copy.textContent + share.textContent, '');
@@ -110,6 +128,14 @@ test('the real toast renderer exposes copy and share feedback with a single cont
     assert.deepEqual(copied, ['http://localhost/detail/', 'http://localhost/detail/?period=123']);
     assert.ok(document.querySelector('button[aria-label="복사 완료"] [data-animated-icon="Check"]'));
     assert.ok(document.querySelector('button[aria-label="복사 완료"] .lucide-check'));
+    const [firstTimer] = copyTimers;
+    await click('복사 완료');
+    assert.equal(copyTimers.size, 1);
+    assert.equal(pending.has(firstTimer), false, 'a second copy replaces the old timer');
+    const [latestTimer] = copyTimers;
+    await React.act(async () => pending.get(latestTimer)());
+    assert.equal(copy.getAttribute('aria-label'), '링크 복사');
+    assert.equal(copyTimers.size, 0);
   } finally {
     if (mounted) await React.act(async () => mounted.unmount());
     pending.clear();

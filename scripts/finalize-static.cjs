@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const cacheControl = require('../config/cache-control.cjs');
 const { STAGE, OUT, MARKER, readManifest, relativeFile, outputFileForRoute, filesBelow, sha256, writeJson } = require('./static-tools.cjs');
 
 function escapeHtml(value) {
@@ -22,21 +23,21 @@ function cacheHeaders(output, marketCsv) {
     mutable.add(`/${entry.name}`);
     if (entry.isDirectory()) mutable.add(`/${entry.name}/*`);
   }
-  const lines = [...mutable].sort().flatMap(pattern => [pattern, '  Cache-Control: public, max-age=0, must-revalidate']);
+  const lines = [...mutable].sort().flatMap(pattern => [pattern, `  Cache-Control: ${cacheControl.forFile(pattern.slice(1))}`]);
   const rscPatterns = new Set();
   for (const file of filesBelow(output)) {
     if (!file.endsWith('.txt') || !(path.posix.basename(file) === 'index.txt' || path.posix.basename(file).startsWith('__next'))) continue;
     rscPatterns.add(file.includes('/') ? `/${file.split('/')[0]}/*.txt` : `/${file}`);
   }
   return [...lines,
-    '/_next/static/*', '  Cache-Control: public, max-age=31536000, immutable',
-    '/static-data/*', '  Cache-Control: public, max-age=31536000, immutable', '',
+    '/_next/static/*', `  Cache-Control: ${cacheControl.immutable}`,
+    '/static-data/*', `  Cache-Control: ${cacheControl.immutable}`, '',
     ...[...rscPatterns].sort().flatMap(pattern => [pattern, '  Content-Type: text/x-component; charset=utf-8']),
     '/ranking-data/*.csv', '  Content-Type: text/csv; charset=utf-8', '  Content-Disposition: attachment',
     '/static-data/ranking/*.csv', '  Content-Type: text/csv; charset=utf-8', '  Content-Disposition: attachment', '',
     ...(marketCsv ? [marketCsv.url, '  Content-Type: text/csv; charset=utf-8',
       `  Content-Disposition: attachment; filename="market-${marketCsv.date}.csv"`,
-      '  Cache-Control: public, max-age=0, must-revalidate',
+      `  Cache-Control: ${cacheControl.revalidate}`,
       `  X-Market-Reference-Date: ${marketCsv.date}`, `  X-Market-Row-Count: ${marketCsv.rowCount}`, ''] : []),
   ].join('\n');
 }

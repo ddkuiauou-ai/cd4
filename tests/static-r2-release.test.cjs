@@ -188,6 +188,8 @@ test('full and daily sign the stored gzip bytes and read back the original files
     for (const [name, original] of [['index.html', html], ['search-data.json', json], [market, csv]]) {
       const { body, headers } = objects.get('/public-test/' + name);
       assert.equal(headers['content-encoding'], 'gzip');
+      assert.equal(headers['cache-control'], name === 'search-data.json'
+        ? 'public, max-age=86400, must-revalidate' : 'public, max-age=0, must-revalidate');
       assert.match(headers.authorization, /SignedHeaders=[^,]*content-encoding/);
       assert.equal(headers['x-amz-content-sha256'], createHash('sha256').update(body).digest('hex'));
       assert.deepEqual(gunzipSync(body), Buffer.from(original));

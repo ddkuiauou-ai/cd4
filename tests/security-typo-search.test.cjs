@@ -15,6 +15,19 @@ function ids(items) {
   return items.map(item => item.securityId);
 }
 
+test("only the first eligible miss reads names to build the fallback index", () => {
+  let reads = 0;
+  const item = security("samsung");
+  Object.defineProperty(item, "korName", { get() { reads++; return "삼성전자"; } });
+  const index = createSecurityTypoIndex([item]);
+  for (const query of ["", "삼성", "005930", "ㅅㅅㅈㅈ"]) assert.deepEqual(searchSecurityTypos(index, query), []);
+  assert.equal(reads, 0);
+  assert.equal(searchSecurityTypos(index, "삼성전저")[0], item);
+  assert.equal(reads, 1);
+  assert.equal(searchSecurityTypos(index, "삼성전쟈")[0], item);
+  assert.equal(reads, 1);
+});
+
 test("Korean jamo typos find the original security and rank a shorter name before longer equal matches", () => {
   const data = [
     security("long", { korName: "검색검증삼성전자상품" }),

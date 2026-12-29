@@ -1,14 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash, randomUUID } = require('node:crypto');
+const cacheControl = require('../config/cache-control.cjs');
 const { filesBelow, readJson, relativeFile, sha256, writeJson } = require('./static-tools.cjs');
 const { contentType } = require('./preview-static.cjs');
 require('./register-typescript.cjs');
 const { parseCsvRecords } = require('../lib/csv/ranking.ts');
 
 const CURRENT = 'current.json';
-const IMMUTABLE = 'public, max-age=31536000, immutable';
-const REVALIDATE = 'public, max-age=0, must-revalidate';
 const marketDate = key => /^downloads\/market\/(\d{4}-\d{2}-\d{2})\.csv$/.exec(key)?.[1];
 const hashedData = /^static-data\/(?:[a-z\d-]+\/)*[a-f0-9]{16,64}\.(?:json|csv)$/;
 const isRsc = key => /(?:^|\/)(?:index\.txt|__next[^/]*\.txt)$/.test(key) || /\.rsc$/.test(key)
@@ -48,7 +47,7 @@ function objectHeaders(filename, key) {
   const other = { '.webmanifest': 'application/manifest+json; charset=utf-8', '.wasm': 'application/wasm',
     '.avif': 'image/avif', '.gif': 'image/gif' };
   const headers = {
-    'cache-control': immutable(key) ? IMMUTABLE : REVALIDATE,
+    'cache-control': cacheControl.forFile(key, immutable(key)),
     'content-type': other[path.extname(key)] ?? contentType(key),
   };
   if (key.endsWith('.csv')) headers['content-disposition'] = 'attachment';

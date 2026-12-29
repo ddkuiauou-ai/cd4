@@ -11,14 +11,19 @@ interface TypoSearchEntry {
   jamoName: string;
 }
 
-export type SecurityTypoIndex = Fuse<TypoSearchEntry>;
+export type SecurityTypoIndex = () => Fuse<TypoSearchEntry>;
 
 function normalizeName(value: string): string {
   return value.normalize("NFC").toLowerCase().replace(/\s+/gu, "");
 }
 
-/** Build the optional name-only fallback once for each shared data snapshot. */
+/** Delay jamo expansion and Fuse indexing until the first eligible miss. */
 export function createSecurityTypoIndex(data: readonly SearchMenuItem[]): SecurityTypoIndex {
+  let index: Fuse<TypoSearchEntry> | undefined;
+  return () => index ??= buildIndex(data);
+}
+
+function buildIndex(data: readonly SearchMenuItem[]) {
   const seen = new Set<string>();
   const entries: TypoSearchEntry[] = [];
   for (const item of data) {
@@ -43,7 +48,7 @@ export function createSecurityTypoIndex(data: readonly SearchMenuItem[]): Securi
 }
 
 /** Call only after direct search found nothing and Korean IME composition ended. */
-export function searchSecurityTypos(index: SecurityTypoIndex, query: string): SearchMenuItem[] {
+export function searchSecurityTypos(getIndex: SecurityTypoIndex, query: string): SearchMenuItem[] {
   if (query.length > 256) return [];
   const name = normalizeName(query);
   // Numeric identifiers, standalone/mixed initials and search operators keep
@@ -56,7 +61,7 @@ export function searchSecurityTypos(index: SecurityTypoIndex, query: string): Se
   // Keep the score budget near two jamo edits without implementing another
   // fuzzy matcher. Fuse owns substring matching, scoring and candidate order.
   const maximumScore = Math.min(MAX_FUZZINESS, 2 / pattern.length);
-  return index.search(pattern, { limit: SUGGESTION_LIMIT })
+  return getIndex().search(pattern, { limit: SUGGESTION_LIMIT })
     .filter(result => (result.score ?? 1) <= maximumScore)
     .map(result => result.item.item);
 }

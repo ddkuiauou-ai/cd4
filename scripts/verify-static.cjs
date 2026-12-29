@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const { ROOT, OUT, STAGE, MARKER, readManifest, readJson, writeJson, routePath, outputFileForRoute,
   filesBelow, sha256, measureOutput, familyForRoute } = require('./static-tools.cjs');
 const { createStaticServer } = require('./preview-static.cjs');
+const cacheControl = require('../config/cache-control.cjs');
 const { siteOrigin: defaultSiteOrigin } = require('../config/site-origin.cjs');
 
 function directoryFileCounts(files, limit = 54000) {
@@ -174,6 +175,9 @@ async function verifyStatic({ allowSample = false, output = OUT, manifestPath, h
     for (const file of [MARKER, 'index.txt', ...(manifest.requiredFiles ?? []), ...manifest.assets.slice(0, 2).map(asset => asset.path)]) {
       const response = await fetch(`${base}/${file}`, { method: 'HEAD', signal: AbortSignal.timeout(15000) });
       if (response.status !== 200) throw new Error(`Static file failed over HTTP: ${file} (${response.status})`);
+      if (file === 'search-data.json' && response.headers.get('cache-control') !== cacheControl.searchData) {
+        throw new Error('Incorrect search-data.json browser cache policy');
+      }
       if (file.startsWith('static-data/') && !response.headers.get('cache-control')?.includes('immutable')) throw new Error(`Shared asset is not immutable: ${file}`);
       if (file === 'index.txt' && !response.headers.get('content-type')?.startsWith('text/x-component')) throw new Error('RSC preview MIME type is incorrect');
     }

@@ -476,6 +476,57 @@ test('compact static props retain current metric fields, comparison summaries an
   }
 });
 
+test('a static fragment follows single-file history layout changes until the reader scrolls', async t => {
+  const dom = new JSDOM('<div id="root"></div>', { url: 'http://localhost/security/KOSPI.000001/pbr/#price-history' });
+  const { window } = dom;
+  const frames = new Map();
+  const observed = new Map();
+  const jumps = [];
+  let frame = 0;
+  window.ResizeObserver = class {
+    constructor(callback) { this.callback = callback; }
+    observe(target) { this.target = target; observed.set(target, this.callback); }
+    disconnect() { observed.delete(this.target); }
+  };
+  window.HTMLElement.prototype.scrollIntoView = function () { jumps.push(this.id); };
+  t.mock.method(performance, 'getEntriesByType', name => name === 'navigation' ? [{ type: 'navigate' }] : []);
+  const restore = replaceGlobals({ window, document: window.document, location: window.location, IS_REACT_ACT_ENVIRONMENT: true,
+    ResizeObserver: window.ResizeObserver, requestAnimationFrame: fn => { frames.set(++frame, fn); return frame; },
+    cancelAnimationFrame: id => frames.delete(id) });
+  const { createRoot } = require('react-dom/client');
+  const root = createRoot(document.getElementById('root'));
+  try {
+    const context = presentationLoader({
+      'next/navigation': { useSearchParams: () => new URLSearchParams() },
+      '@/components/site-document-link': { ...loader()('components/site-document-link.tsx'), usesStaticDocuments: true },
+    });
+    const { DetailSurface, prepareDetailAnalysis } = context.load('components/detail-surface.tsx');
+    const initial = { ...props, history: [], sourceHistory: [], prices: [], historyPending: true,
+      initialAnalysis: prepareDetailAnalysis(props) };
+    await React.act(async () => root.render(React.createElement(DetailSurface, initial)));
+    const content = document.getElementById('price-history').parentElement;
+    const flush = () => {
+      const callbacks = [...frames.values()];
+      frames.clear();
+      for (const callback of callbacks) callback(0);
+    };
+    assert.ok(observed.has(content));
+    await React.act(async () => root.render(React.createElement(DetailSurface, props)));
+    observed.get(content)();
+    flush();
+    assert.deepEqual(jumps, ['price-history']);
+    observed.get(content)();
+    window.dispatchEvent(new window.Event('wheel'));
+    flush();
+    assert.equal(observed.has(content), false);
+    assert.deepEqual(jumps, ['price-history'], 'manual scrolling cancels even a queued correction');
+  } finally {
+    await React.act(async () => root.unmount());
+    restore();
+    window.close();
+  }
+});
+
 test('direct annual links request the full history without scrolling through the first chart', async () => {
   const dom = new JSDOM('<div id="root"></div>', {url:'http://localhost/security/KOSPI.000001/pbr/#annual-data'});
   const observed = new Map();

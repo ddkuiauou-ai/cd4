@@ -103,7 +103,7 @@ test('canonical pages stream the precise index key and redirects preserve the or
 test('allowlisted JSON, dated CSV, sitemap and encoded chunk paths resolve to exact keys and headers', async () => {
   const { request, requests } = fixture();
   for (const [key, type] of [
-    [pack, 'application/json; charset=utf-8'], ['search-data.json', 'application/json; charset=utf-8'],
+    [pack, 'application/json; charset=utf-8'],
     [csv, 'text/csv; charset=utf-8'], ['sitemaps/core-0/sitemap.xml', 'application/xml; charset=utf-8'],
     [chunk, 'text/javascript; charset=utf-8'], [turboChunk, 'text/javascript; charset=utf-8'],
     [favicon, 'image/x-icon'],
@@ -123,6 +123,23 @@ test('allowlisted JSON, dated CSV, sitemap and encoded chunk paths resolve to ex
       assert.deepEqual([...new Uint8Array(await result.arrayBuffer()).slice(0, 3)], [239, 187, 191]);
     }
   }
+});
+
+test('the search list keeps its one-day cache policy when revalidated by ETag', async () => {
+  const { request, requests } = fixture({ gzip: true });
+  const headers = { 'accept-encoding': 'gzip' };
+  const first = await request('/search-data.json', { headers });
+  assert.equal(requests.at(-1).key, 'search-data.json');
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.get('content-type'), 'application/json; charset=utf-8');
+  assert.equal(first.headers.get('cache-control'), 'public, max-age=86400, must-revalidate');
+  assert.equal(first.headers.get('etag'), tag);
+  assert.equal(gunzipSync(await first.arrayBuffer()).toString(), '[]');
+  headers['if-none-match'] = tag;
+  const same = await request('/search-data.json', { headers });
+  assert.equal(same.status, 304);
+  assert.equal(same.headers.get('cache-control'), first.headers.get('cache-control'));
+  assert.equal(same.body, null);
 });
 
 test('gzip HTML, JSON and CSV stream directly from the original keys with their original MIME types', async () => {
