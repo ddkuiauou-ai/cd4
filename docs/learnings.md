@@ -225,3 +225,7 @@ Recharts의 키보드 이벤트와 Radix UI의 검색창·툴팁이 실패하면
 ## L34 — 검색 설명과 공개 자료의 일치
 
 종목 제공 여부를 따로 조회하던 이전 구현은 하위 쿼리의 바깥 종목 조건이 사라지면 다른 종목 이력으로 CSV를 안내할 수 있었다. 지금은 본문과 검색 설명에 같은 자료를 사용한다. 미제공 우선주, 기업 합산과 보통주, 기준일이 다른 순위, 다음 페이지 동점을 첫 HTML과 CSV에서 대조한다. **기준** [서버 조회와 라우트](rules/app-server.md#서버-조회와-라우트) · **근거** [메타데이터 회귀](../tests/page-metadata.test.cjs) · [질문별 검증](google-search-2026-12-29.md#질문별-검색-답변)
+
+## L35 — Git 푸시와 Worker 자동 빌드
+
+Vercel·Netlify 제외 표시를 넣은 두 커밋에서 R2 게시와 별도로 `Workers Builds: cd4`가 성공하고 버전이 생성됐다. 커밋 상태만 보면 이 확인 항목이 빠진다. 푸시 전 check runs와 배포 설정을 함께 확인한다. 두 버전의 운영 트래픽 비율은 미확인이다. **기준** [배포 보류](rules/verification.md#실행-환경) · **근거** [이전 커밋 검사](https://github.com/ddkuiauou-ai/cd4/runs/162239606441) · [검색 개선 커밋 검사](https://github.com/ddkuiauou-ai/cd4/runs/162364603122)

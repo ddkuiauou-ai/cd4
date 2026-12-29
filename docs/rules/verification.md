@@ -8,7 +8,8 @@
 - 개발 서버에서 Node 경고와 PostCSS 패닉이 함께 나오면 실행 중인 Node를 확인하고 서버를 재시작한다. 캐시 영향을 확인할 때는 서버를 중지한 뒤 `.next/dev/cache/turbopack`만 비우고 같은 Node로 재시작해 홈 HTTP 응답과 브라우저의 랭킹·CSS 로딩을 비교한다. 평소에는 `.nvmrc`의 Node로 `bun run dev`를 실행한다. nvm을 쓰는 셸에서는 `nvm use`로 전환하고, 해당 버전이 설치되어 있지 않으면 먼저 `nvm install`을 실행한다.
 - **프로덕션 빌드 전** `NODE_ENV`를 확인한다. 개발 셸에서 `development`가 상속됐다면 해당 실행에서 해제하거나 `production`으로 지정한다. `bun run build`와 `bun run build:static` 모두에 적용한다.
 - 운영 배포와 복구는 [R2 운영 안내](../static-export.md#r2-운영)를 따른다. [Netlify 워크플로](../../.github/workflows/deploy-netlify.yml)는 수동이지만 GitHub 연동 앱도 푸시·PR·머지에 반응할 수 있다.
-- 배포를 보류할 때는 브랜치 끝 커밋과 머지 커밋 제목에 `[skip vercel] [skip netlify]`를 넣고 PR을 처음 열 때 제목에 `[skip netlify]`를 넣는다. [Vercel 빌드 제외 조건](../../vercel.json)과 [Netlify의 PR·커밋 구분](https://docs.netlify.com/deploy/manage-deploys/manage-deploys-overview/#skip-a-deploy)을 참고한다. 서비스별 건너뛰기 표시를 넣은 뒤에도 각 SHA의 실제 상태를 확인한다.
+- **배포를 보류할 때** 푸시 전에 대상 브랜치의 직전 커밋에서 GitHub Actions 실행, commit statuses, check runs를 모두 확인한다. 이 저장소의 `Workers Builds: cd4`는 [R2 워크플로](../../.github/workflows/deploy-r2.yml)와 별개로 푸시에 반응한다. Cloudflare의 [운영 브랜치와 배포 명령](https://developers.cloudflare.com/workers/ci-cd/builds/)을 확인하고, 배포를 막을 수 있는지 불확실하면 로컬에 커밋하고 푸시는 보류한다. `Version ID`는 버전 생성의 증거다. 운영 적용은 `Active Deployment`와 실제 트래픽 비율로 확인한다.
+- 배포를 제외하고 푸시할 수 있는 경우 [Workers Builds의 건너뛰기 표시](https://github.com/cloudflare/workers-sdk/discussions/13216) `[skip ci]`는 다른 CI 검사도 건너뛸 수 있다. 적용 전에 필요한 검사를 로컬에서 실행한다. 이 표시와 [Vercel 빌드 제외 조건](../../vercel.json) `[skip vercel]`, [Netlify 제외 표시](https://docs.netlify.com/deploy/manage-deploys/manage-deploys-overview/#skip-a-deploy) `[skip netlify]`의 적용 범위는 다르다. PR은 처음 열 때 제목에 `[skip netlify]`를 넣는다. 브랜치 끝 커밋과 머지 커밋마다 연동별 적용 여부와 최종 결과를 따로 확인한다.
 - 관리형 Windows에서 Node 테스트 프로세스 실행이 `spawn EPERM`으로 차단되면 `node --experimental-test-isolation=none --test tests/<파일>.test.cjs`로 필요한 회귀를 확인할 수 있다. 프로세스·포트·심볼릭 링크가 필요한 검사와 파일 격리가 필요한 검사는 별도로 확인하고 결과를 구분한다.
 
 ## 명령 선택

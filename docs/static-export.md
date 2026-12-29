@@ -4,7 +4,7 @@
 
 CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다. GitHub Actions가 HTML·JSON·CSV를 R2의 `cd-static`에 게시한다. [Worker](../workers/r2-site.mjs)는 방문자의 문서 경로를 `index.html` 키로 해석하고 JSON·CSV는 해당 키로 읽는다. 두 버킷 모두 직접 공개를 끄고 Worker에는 사이트 파일 버킷만 연결한다. `cd-static-state`에는 다음 데일리에 필요한 최신 배포 명세와 동결 입력을 둔다. [버킷 바인딩](../wrangler.jsonc)
 
-사이트 파일은 `main`의 [Publish CD to R2](../.github/workflows/deploy-r2.yml)에서 게시한다. 이 워크플로는 Worker 코드를 배포하지 않는다. 새 공개 경로를 추가하면 [Worker와 사이트 파일의 반영 순서](#검색-주소와-사이트맵)를 확인한다. 아래 시간은 한국 시간이다. [운영 배포와 독립 검증 기록](r2-release-2026-12-29.md)
+사이트 파일은 `main`의 [Publish CD to R2](../.github/workflows/deploy-r2.yml)에서 게시한다. 이 워크플로는 Worker 코드를 배포하지 않는다. 별도 Cloudflare Workers Builds가 Git 푸시에 반응할 수 있다. [배포 보류 시 푸시 전 확인](rules/verification.md#실행-환경)을 따른다. 새 공개 경로를 추가하면 [Worker와 사이트 파일의 반영 순서](#검색-주소와-사이트맵)를 확인한다. 아래 시간은 한국 시간이다. [운영 배포와 독립 검증 기록](r2-release-2026-12-29.md)
 
 | 모드 | 실행 시점·러너 | 처리 |
 | --- | --- | --- |
