@@ -47,9 +47,19 @@ try {
   const remote = args[0] === '--r2';
   if (remote) args.shift();
   if (args.includes('--help')) {
+    const dates = '[--date YYYY-MM-DD | --from YYYY-MM-DD [--to YYYY-MM-DD]]';
     console.log(remote
-      ? 'Usage: bun run deploy:r2 --mode status|provision|full|daily|verify|promote|resume|smoke [--date YYYY-MM-DD | --from YYYY-MM-DD [--to YYYY-MM-DD]] [--candidate-id <ID>]'
-      : 'Usage: bun run build:release[:daily] [--date YYYY-MM-DD | --from YYYY-MM-DD [--to YYYY-MM-DD]] [--input <snapshot>] [--previous <snapshot>] [--store <path>] [--candidate-only] [--clean]');
+      ? [
+        'bun run deploy:r2 --mode status [--pointer-only]',
+        'bun run deploy:r2 --mode daily ' + dates,
+        'bun run deploy:r2 --mode full|verify|smoke|provision',
+        'bun run deploy:r2 --mode resume [--candidate-id <ID>]',
+        'bun run deploy:r2 --mode promote --candidate-id <ID>',
+      ].join('\n')
+      : [
+        'bun run build:release[:daily] [--input <snapshot>] [--previous <snapshot>] [--store <path>] [--candidate-only] [--clean]',
+        'bun run build:release:daily ' + dates + ' (DB input only)',
+      ].join('\n'));
   } else {
     const tools = installedToolchain();
     if (args.includes('--version')) console.log(JSON.stringify({ node: nodeVersion, pnpm: pnpmVersion }));

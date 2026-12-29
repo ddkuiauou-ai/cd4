@@ -27,7 +27,7 @@ Next.js 서버 모드는 로컬 실행과 서버 렌더링을 지원한다. tem�
 ## 운영 배포
 
 [현재 공개 사이트](https://cd4.craigchoi-ktnet.workers.dev/)는 Worker 주소를 사용한다. [검색 주소](docs/static-export.md#검색-주소와-사이트맵)는 정식 도메인을 결정할 때 변경한다.
-Mac 또는 Windows에서 전체 배포한 뒤 평일에는 GitHub Ubuntu가 R2에 저장된 기준을 이어받는다. [다른 PC에서 데일리 실행](docs/static-export.md#다른-pc에서-데일리-실행)과 [운영 모드·복구](docs/static-export.md#r2-운영)를 참고한다.
+Mac 또는 Windows에서 전체를 게시하면 평일에는 GitHub Ubuntu가 마지막 성공일 이후의 거래일을 한 번에 반영한다. 수동 정정과 게시 중단 시에는 [누락일과 날짜 정정](docs/static-export.md#누락일과-날짜-정정), 직접 실행 시에는 [다른 PC에서 데일리 실행](docs/static-export.md#다른-pc에서-데일리-실행)을 참고한다.
 
 ## 실행과 검사
 

@@ -70,7 +70,7 @@ function candidate(day, revision, calls) {
   };
 }
 
-test('durable R2 full, delta, resumable batch and independent verify/promotion with memory S3', async () => {
+test('legacy non-portable R2 release resumes a local batch and verifies or promotes with memory S3', async () => {
   const store = path.join(home, 'store');
   const mock = memoryR2(), calls = [];
   const options = { store, commit };

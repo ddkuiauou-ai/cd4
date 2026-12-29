@@ -190,7 +190,7 @@ KO 자료월의 발행 여부와 원천 사업장의 업종 유무를 따로 확
 
 ## L26 — Node 전환 뒤 Turbopack의 PostCSS 패닉
 
-Node 24.21.0에서 `childProcesses`로 전환한 뒤 기존 체크아웃의 PostCSS 프로세스가 `worker_thread/globals.ts`에서 실패했다. 같은 체크아웃을 고정된 Node 22.23.3으로 재시작하니 홈과 CSS가 로드됐다. 이후 Node 24.21.0에서는 개발 캐시를 비우기 전후 모두 홈이 HTTP 200을 반환했고 전환 경고는 계속 표시됐다. 캐시의 영향은 같은 런타임의 초기화 전후 응답으로 확인한다. **기준** [개발 실행 환경](rules/verification.md#실행-환경) · **근거** [개발용 Turbopack 설정](../next.config.ts) · [Next.js의 Node 호환성 안내](https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopackPluginRuntimeStrategy#nodejs-compatibility)
+Node 변경 직후 PostCSS가 `worker_thread/globals.ts`에서 실패하면 [저장소의 Node 버전](../.nvmrc)으로 개발 서버를 재시작해 홈과 CSS를 확인한다. 캐시의 영향은 같은 런타임의 초기화 전후 응답으로 확인한다. **기준** [개발 실행 환경](rules/verification.md#실행-환경) · **근거** [개발용 Turbopack 설정](../next.config.ts) · [Next.js의 Node 호환성 안내](https://nextjs.org/docs/app/api-reference/config/next-config-js/turbopackPluginRuntimeStrategy#nodejs-compatibility)
 
 ## L27 — 주가·거래량 구간에서 상세가 오류 화면으로 바뀜
 
