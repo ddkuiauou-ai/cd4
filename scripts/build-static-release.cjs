@@ -13,6 +13,7 @@ const { augmentMarketInput } = require('./augment-static-market-input.cjs');
 const { augmentDetailHistoryPacks } = require('./prepare-static-detail-history-packs.cjs');
 const { blob, documentAssetKeys, forEachCandidateFile, isRsc, operationReport, planRelease, publishRelease, readRelease,
   acquireStoreLock, releaseBuildState, writeReleaseBuildState } = require('./static-release-store.cjs');
+const { dailyRange } = require('./static-daily-input.cjs');
 const { planRender, routeFingerprints } = require('./static-render-plan.cjs');
 const { RUNS, markReleaseRun, cleanReleaseRuns } = require('./clean-static-release.cjs');
 const { hostedBatchHtmlBytes, hostedRenderBatches, mergeHostedExport } = require('./static-hosted-build.cjs');
@@ -152,7 +153,9 @@ async function buildRelease(options = {}) {
 }
 
 async function buildLocked({ input, previousInput, root, daily = false, candidateOnly = false, allowSample = false,
-  clean = false, day, independent = false, previousRelease, previousState, portable }) {
+  clean = false, day, independent = false, previousRelease, previousState, portable, date, from, to }) {
+  const repair = dailyRange({ date, from, to });
+  if (repair && (!daily || input)) throw new Error('Date ranges require a daily DB build');
   if (allowSample && (!input || !root.startsWith(STAGE + path.sep) || !path.basename(root).startsWith('fixture-'))) {
     throw new Error('Sample release requires --input and a separate .static-build/fixture-* store');
   }
@@ -189,6 +192,7 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
       report.stages.push(await runNodeStage(name, [path.join(__dirname, 'prepare-static.cjs'), ...args], {
         env: { ...env, STATIC_SNAPSHOT_DIR: destination, STATIC_BUILD_COMPACT_PRIVATE: '1', STATIC_BUILD_SOURCE_INDEX: '1',
           STATIC_RELEASE_MODE: daily ? 'daily' : 'full', STATIC_RELEASE_DAY: targetDay ?? '',
+          STATIC_DAILY_FROM: repair?.from ?? '', STATIC_DAILY_TO: repair?.to ?? '',
           STATIC_RELEASE_PORTABLE: portable ? '1' : '',
           STATIC_PREVIOUS_SNAPSHOT_DIR: previousSource ?? '' },
         reportDirectory: run, reserveBytes,
@@ -237,6 +241,7 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
     if (sourceManifest.perPilot) throw new Error('A PER pilot input cannot be used for a release build');
     if (targetDay && !unchangedInput && sourceManifest.referenceDate !== targetDay) throw new Error('Frozen source day differs from requested release day');
     report.day = sourceManifest.referenceDate;
+    if (daily) report.daily = sourceManifest.daily;
     const prior = daily && compilerMatches;
     if (prior && source === state.source && sourceManifest.snapshotId === state.snapshotId && !external) {
       if (readRelease(root)?.releaseId !== previous.releaseId) throw new Error('Current release changed while checking the source; retry');
@@ -251,6 +256,19 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
     const manifest = readManifest({ allowSample, filename: path.join(packInput, 'manifest.json') });
     const routes = routeFingerprints(packInput, manifest);
     let selection = planRender(routes, state?.routes, Boolean(prior));
+    const oldManifest = portable && readJson(path.join(state.source, 'manifest.json'));
+    // A requested reread must check the rows, even when the publication did not change.
+    // Skip rendering only when neither the private histories nor the public inputs changed.
+    if (portable && repair && !portable.interruptedKeys && report.daily?.refreshedSecurities === 0
+      && sourceManifest.sourceIndexDigest && sourceManifest.sourceIndexDigest === oldManifest.sourceIndexDigest
+      && !selection.changed.length && !selection.removed.length) {
+      return finishPrepare({ unchanged: true, reason: 'same-history' });
+    }
+    if (portable?.interruptedKeys) {
+      const changed = new Set(selection.changed);
+      for (const route of Object.keys(routes)) if (portable.interruptedKeys.has(outputFileForRoute(route))) changed.add(route);
+      selection.changed = [...changed];
+    }
     const envNext = { ...env, STATIC_SNAPSHOT_DIR: packInput, STATIC_RELEASE_FROZEN_SNAPSHOT: manifest.snapshotId };
     if (prior) {
       envNext.STATIC_RELEASE_PARAMS = path.join(run, 'render-params.json');
@@ -260,12 +278,12 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
     const candidateState = { source, packInput, sourceCode, routes, snapshotId: manifest.snapshotId,
       compilerWorkspace: workspace, buildId: envNext.STATIC_RELEASE_BUILD_ID,
       baseReleaseId, sample: manifest.sample.enabled, day: sourceManifest.referenceDate, mode: daily ? 'daily' : 'full' };
-    const previousYear = portable && readJson(path.join(state.source, 'manifest.json')).referenceDate?.slice(0, 4);
+    const previousYear = oldManifest?.referenceDate?.slice(0, 4);
     const compressedHtml = previousYear && sourceManifest.referenceDate?.slice(0, 4) !== previousYear ? new Map() : undefined;
     let output, assets, result, plan, retained;
     async function publishCandidate() {
       if (external) {
-        plan = await planRelease({ candidate: output, previous, retained, previousDocuments: portable ? state.documents : undefined, compressedHtml });
+        plan = await planRelease({ candidate: output, previous, retained, retainPrevious: false, previousDocuments: portable ? state.documents : undefined, compressedHtml });
         candidateState.documents = plan.documents;
         return { releaseId: plan.releaseId, dryRun: true, totalObjects: plan.inventory.objects.length,
           ...operationReport(plan.operations, plan.rollbackOperations), objectWrites: 0, bytesWritten: 0, pointerWrites: 0 };
@@ -362,12 +380,13 @@ async function buildLocked({ input, previousInput, root, daily = false, candidat
 if (require.main === module) {
   const { values } = parseArgs({ options: { input: { type: 'string' }, previous: { type: 'string' },
     store: { type: 'string' }, daily: { type: 'boolean' }, 'candidate-only': { type: 'boolean' }, 'allow-sample': { type: 'boolean' },
-    clean: { type: 'boolean' }, day: { type: 'string' } } });
-  buildRelease({ input: values.input, previousInput: values.previous, store: values.store, daily: values.daily,
+    clean: { type: 'boolean' }, day: { type: 'string' },
+    date: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' } } });
+  buildRelease({ date: values.date, from: values.from, to: values.to, input: values.input, previousInput: values.previous, store: values.store, daily: values.daily,
     candidateOnly: values['candidate-only'], allowSample: values['allow-sample'], clean: values.clean, day: values.day }).then(report => {
       if (report.requiresFull) process.exitCode = 2;
       console.log(JSON.stringify({
-    requiresFull: report.requiresFull, reason: report.reason,
+    requiresFull: report.requiresFull, reason: report.reason, daily: report.daily,
     output: report.output, releaseId: report.releaseId, changedRoutes: report.selection?.changed.length ?? 0,
     putKeys: report.putKeys, putBytes: report.putBytes, deleteKeys: report.deleteKeys,
     objectWrites: report.objectWrites, bytesWritten: report.bytesWritten, pointerWrites: report.pointerWrites,

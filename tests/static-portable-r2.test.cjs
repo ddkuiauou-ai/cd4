@@ -66,8 +66,8 @@ function memoryR2() {
       privateReads.push(object.key);
       fs.writeFileSync(file, bytes);
     },
-    async *listPortableKeys() {
-      yield* [...metadata.keys(), ...privateObjects.keys()].filter(key => key.startsWith('cd-release/portable/'));
+    async *listPortableKeys(prefix = 'cd-release/portable/') {
+      yield* [...metadata.keys(), ...privateObjects.keys()].filter(key => key.startsWith(prefix));
     },
     async putObject(bucket, object, raw) {
       assert.equal(bucket, config.publicBucket);
@@ -140,6 +140,7 @@ test('the owning Mac can safely claim an exact registered full candidate before 
   const [registered, { value: descriptor }] = candidates.at(-1);
   const candidateId = path.basename(registered, '.json');
   assert.equal(descriptor.releaseId, saved.plan.releaseId);
+  assert.deepEqual((await run('status')).fullCandidates, [{ candidateId, run: path.basename(saved.run) }]);
   const putCount = mock.publicWrites.length;
   const resume = (options, dependencies) => run('resume', { candidateId, commit: '9'.repeat(40), ...options }, dependencies);
   const pointer = () => mock.metadata.get(CURRENT).value;
@@ -149,11 +150,7 @@ test('the owning Mac can safely claim an exact registered full candidate before 
   await assert.rejects(resume({ store: path.join(home, 'other') }), /differs from the owning runner records/);
   await assert.rejects(resume({}, { fingerprint: () => 'wrong-commit' }), /snapshot or commit differs/);
 
-  const reference = `cd-release/portable/refs/${candidateId}.json`;
-  const registeredReference = mock.metadata.get(reference);
-  mock.metadata.delete(reference);
-  await assert.rejects(resume(), /portable references are missing or differ/);
-  mock.metadata.set(reference, registeredReference);
+  assert.ok(![...mock.metadata.keys()].some(key => key.startsWith('cd-release/portable/refs/')));
   const bundle = descriptor.portable.parts[0].key;
   const bytes = mock.privateObjects.get(bundle);
   mock.privateObjects.delete(bundle);
@@ -199,7 +196,8 @@ test('the owning Mac can safely claim an exact registered full candidate before 
   assert.equal(status.current.commit, commit);
   assert.ok(status.current.portable);
   assert.equal(status.pending, null);
-  await assert.rejects(run('resume', { candidateId: first.candidateId }), /base is stale/);
+  assert.ok(!mock.metadata.has(`cd-release/candidates/${first.candidateId}.json`));
+  await assert.rejects(run('resume', { candidateId: first.candidateId }), /missing release candidate/);
   const review = await run('verify', {}, { build: options => fixture(secondDay, 'independent review', options) });
   await assert.rejects(run('resume', { candidateId: review.candidateId }), /Only a registered full candidate/);
 });
@@ -264,7 +262,7 @@ for (const bundler of ['turbopack', 'webpack']) test(`Windows full to clean Linu
   await run('2026-11-30', 'ddd', true);
   assert.ok(!mock.publicObjects.has(chart('bbb')), 'unrelated compiler outputs must not accumulate');
   await run('2026-12-01', 'ddd', false);
-  assert.ok(mock.publicObjects.has(chart('aaa')), 'preserve the previous release for one transition');
+  assert.ok(!mock.publicObjects.has(chart('aaa')), 'retire unused chart as soon as the referencing document changes');
   await run('2026-12-02', 'ddd', true);
   assert.ok(!mock.publicObjects.has(chart('aaa')));
   assert.ok(!mock.publicObjects.has(entry('aaa')));
@@ -272,11 +270,10 @@ for (const bundler of ['turbopack', 'webpack']) test(`Windows full to clean Linu
   assert.equal(mock.publicObjects.get(chart('ddd')), 'ddd');
 });
 
-test('a full seeds portable input, no-op reads only heads, and a clean runner resumes a daily batch', async () => {
+test('a full seeds portable input, no-op reads only heads, a clean runner rebuilds a failed daily without an output backup', async () => {
   const mock = memoryR2();
-  let currentTime = Date.parse(firstDay);
   const run = (mode, folder, build, extra = {}) => deploy({ mode, store: path.join(home, folder), commit, ...extra },
-    { client: mock.client, config, build, now: () => currentTime });
+    { client: mock.client, config, build });
   const descriptor = id => mock.metadata.get(`cd-release/candidates/${id}.json`).value;
   const pointer = () => mock.metadata.get(CURRENT).value;
   const full = await run('full', 'mac', options => {
@@ -325,20 +322,22 @@ test('a full seeds portable input, no-op reads only heads, and a clean runner re
   const interrupted = pointer().pending;
   const pending = descriptor(interrupted.id);
   assert.equal(pointer().current.candidateId, full.candidateId);
-  assert.equal(interrupted.next, 1);
+  assert.equal(interrupted.next, 0);
+  assert.equal(pending.portable.output, undefined);
   assert.equal((await run('status', 'dispatch')).pendingMode, 'daily');
   assert.equal(mock.privateWrites.filter(key => key === oldArchive.key).length, 1);
   fs.rmSync(path.join(RUNS, pending.run), { recursive: true, force: true });
 
   mock.failPublic = null;
   mock.privateReads.length = 0;
-  const second = await run('daily', 'new-linux', () => assert.fail('a pending daily should resume directly'));
+  const second = await run('daily', 'new-linux', build);
   assert.equal(second.releaseId, pending.releaseId);
   assert.equal(pointer().current.day, secondDay);
-  assert.equal(pointer().previous.day, firstDay);
+  assert.equal(pointer().previous, undefined);
   assert.equal(pointer().pending, null);
-  assert.deepEqual(mock.privateReads, pending.portable.output[1].map(part => part.key));
-  assert.ok(pending.portable.output.flat().every(part => mock.privateObjects.has(part.key)));
+  assert.deepEqual(mock.privateReads.sort(), seeded.parts.map(part => part.key).sort());
+  assert.ok(!mock.privateWrites.some(key => key.includes('/output/')));
+  assert.equal([...mock.metadata.keys()].filter(key => key.startsWith('cd-release/candidates/')).length, 1);
   assert.equal(mock.publicObjects.get('index.html'), '<p>1001</p>');
   assert.ok(mock.publicObjects.has(`downloads/market/${firstDay}.csv`));
   assert.ok(!fs.existsSync(path.join(home, 'new-linux/current.json')));
@@ -354,7 +353,6 @@ test('a full seeds portable input, no-op reads only heads, and a clean runner re
   assert.equal(verify.equal, true);
   assert.deepEqual(mock.privateReads, []);
 
-  currentTime += 24 * 60 * 60 * 1000;
   const third = await run('daily', 'third-linux', async options => {
     const { previousRelease, previousState } = await options.portable.restoreSource();
     assert.equal(previousRelease.releaseId, second.releaseId);
@@ -364,89 +362,162 @@ test('a full seeds portable input, no-op reads only heads, and a clean runner re
   });
   assert.equal(third.day, thirdDay);
   assert.equal(pointer().current.day, thirdDay);
-  assert.equal(pointer().previous.day, secondDay);
+  assert.equal(pointer().previous, undefined);
   assert.equal(mock.privateWrites.filter(key => key === oldArchive.key).length, 1);
-  assert.ok(pending.portable.output.flat().every(part => !mock.privateObjects.has(part.key)));
-  assert.ok(pending.portable.parts.every(part => mock.privateObjects.has(part.key)));
   assert.ok(mock.privateObjects.has(oldArchive.key));
+  assert.deepEqual(new Set(mock.privateObjects.keys()), new Set(descriptor(third.candidateId).portable.parts.map(part => part.key)));
 });
 
-test('portable retention preserves an eligible review and sweeps stale private files only after grace', async () => {
+test('an interrupted historical correction can be retried on a different PC even if the data reverted', async () => {
   const mock = memoryR2();
-  let currentTime = Date.parse(firstDay);
-  const run = (mode, build, extra = {}) => deploy({ mode, store: path.join(home, 'retention'), commit, ...extra },
-    { client: mock.client, config, build, now: () => currentTime });
-  const clean = () => cleanPortable({ client: mock.client, bucket: config.stateBucket, readPointer: () => mock.metadata.get(CURRENT),
-    parallel: (items, _limit, work) => Promise.all(items.map(work)), now: currentTime });
+  const pointer = () => mock.metadata.get(CURRENT).value;
+  const run = (folder, mode, build, args = {}) => deploy({ mode, store: path.join(home, folder), commit, ...args },
+    { client: mock.client, config, build });
+  const first = await run('first-win', 'full', opts => fixture(thirdDay, 'original', opts));
+  const patch = async options => {
+    assert.equal(options.from, firstDay);
+    assert.equal(options.to, firstDay);
+    const { previousRelease } = await options.portable.restoreSource();
+    return fixture(thirdDay, 'replaced', options, previousRelease, dir => {
+      fs.writeFileSync(path.join(dir, 'robots.txt'), 'abandoned');
+      fs.writeFileSync(path.join(dir, 'extra.html'), 'abandoned');
+    });
+  };
+  mock.failPublic = 'index.html';
+  await assert.rejects(run('first-linux', 'daily', patch, { date: firstDay }), /public staged PUT failed/);
+  assert.equal(mock.publicObjects.get('robots.txt'), 'abandoned');
+  assert.equal(pointer().current.candidateId, first.candidateId);
+  await assert.rejects(run('second-linux', 'daily', patch, { date: secondDay }), /Retry the interrupted daily/);
+  mock.failPublic = null;
+  const retry = await run('second-mac', 'daily', async options => {
+    assert.deepEqual([options.from, options.to], [firstDay, firstDay]);
+    assert.ok(options.portable.interruptedKeys.has('index.html'));
+    const { previousRelease } = await options.portable.restoreSource();
+    return fixture(thirdDay, 'original', options, previousRelease);
+  });
+  assert.equal(retry.day, thirdDay);
+  assert.equal(pointer().pending, null);
+  assert.equal(mock.publicObjects.get('robots.txt'), 'User-agent: *');
+  assert.equal(mock.publicObjects.get('index.html'), '<p>original</p>');
+  assert.ok(!mock.publicObjects.has('extra.html'));
+  assert.ok(!mock.privateWrites.some(key => key.includes('/output/')));
+});
+
+test('a new full can replace interrupted daily or full uploads and reseeds all inputs', async () => {
+  const mock = memoryR2();
+  const run = (folder, mode, build, args = {}) => deploy({ mode, store: path.join(home, folder), commit, ...args },
+    { client: mock.client, config, build });
+  const first = await run('win-one', 'full', opts => fixture(firstDay, 'base', opts));
+  const pointer = () => mock.metadata.get(CURRENT).value;
+  const old = [...mock.privateObjects.keys()];
+  mock.failPublic = 'index.html';
+  await assert.rejects(run('runner-a', 'daily', async opts => {
+    const { previousRelease } = await opts.portable.restoreSource();
+    return fixture(secondDay, 'bad', opts, previousRelease, dir => fs.writeFileSync(path.join(dir, 'partial.html'), 'partial'));
+  }), /public staged PUT failed/);
+  assert.equal(pointer().pending.mode, 'daily');
+  await assert.rejects(run('win-two', 'full', opts => fixture(secondDay, 'replace', opts)), /public staged PUT failed/);
+  assert.equal(pointer().pending.mode, 'full');
+  assert.equal(pointer().current.candidateId, first.candidateId);
+  mock.failPublic = null;
+  const result = await run('mac-new', 'full', opts => fixture(thirdDay, 'rebuilt', opts));
+  assert.equal(pointer().current.candidateId, result.candidateId);
+  assert.equal(pointer().pending, null);
+  assert.equal(mock.publicObjects.get('index.html'), '<p>rebuilt</p>');
+  assert.ok(!mock.publicObjects.has('partial.html'));
+  assert.ok(mock.publicObjects.has('downloads/market/' + firstDay + '.csv'));
+  assert.ok(old.every(key => !mock.privateObjects.has(key)));
+  assert.equal([...mock.metadata.keys()].filter(key => key.startsWith('cd-release/candidates/')).length, 1);
+});
+
+test('an interrupted public cleanup retries its obsolete keys without replaying a published day', async () => {
+  const mock = memoryR2();
+  const key = '_next/static/chunks/old.js';
+  const run = (mode, build) => deploy({ mode, store: path.join(home, 'cleanup-retry'), commit }, { client: mock.client, config, build });
+  await run('full', options => fixture(firstDay, '1000', options, undefined, output => {
+    fs.mkdirSync(path.dirname(path.join(output, key)), { recursive: true });
+    fs.writeFileSync(path.join(output, key), 'old');
+  }));
+  const remove = mock.client.deleteKeys;
+  mock.client.deleteKeys = async (bucket, keys) => {
+    if (bucket === config.publicBucket) throw new Error('public delete interrupted');
+    await remove(bucket, keys);
+  };
+  await assert.rejects(run('full', options => fixture(secondDay, '1001', options)), /public delete interrupted/);
+  const current = () => mock.metadata.get(CURRENT).value;
+  assert.equal(current().current.day, secondDay);
+  assert.equal(current().retiring, true);
+  assert.equal([...mock.metadata.keys()].filter(key => key.startsWith('cd-release/candidates/')).length, 1);
+  const published = mock.publicWrites.length;
+  assert.ok(mock.publicObjects.has(key));
+  mock.client.deleteKeys = remove;
+  const report = await run('daily', async () => ({ unchanged: true, reason: 'same-publication' }));
+  assert.equal(report.putKeys, 0);
+  assert.equal(mock.publicWrites.length, published);
+  assert.equal(current().retiring, undefined);
+  assert.ok(!mock.publicObjects.has(key));
+  assert.ok(mock.publicObjects.has('downloads/market/' + firstDay + '.csv'));
+  assert.ok(mock.publicObjects.has('index.html'));
+});
+
+test('cleanup keeps exact live source keys, stops on missing files and ignores unrelated objects', async () => {
+  const mock = memoryR2();
+  const run = (mode, build) => deploy({ mode, store: path.join(home, 'retention'), commit }, { client: mock.client, config, build });
   const descriptor = id => mock.metadata.get(`cd-release/candidates/${id}.json`).value;
   const first = await run('full', options => fixture(firstDay, '1000', options));
-  const review = await run('verify', options => fixture(firstDay, 'corrected', options));
-  const currentParts = descriptor(first.candidateId).portable.parts;
-  const reviewParts = descriptor(review.candidateId).portable.parts;
-  const reviewOnly = reviewParts.filter(part => !currentParts.some(current => current.key === part.key));
-  assert.ok(reviewOnly.length);
+  const active = descriptor(first.candidateId);
+  const clean = () => cleanPortable({ client: mock.client, bucket: config.stateBucket, readPointer: () => mock.metadata.get(CURRENT),
+    descriptor: active, id: first.candidateId });
   const orphan = `cd-release/portable/source/release-orphan/${'0'.repeat(64)}.gz`;
   const unrelated = `cd-release/unrelated/${'0'.repeat(64)}.gz`;
   mock.privateObjects.set(orphan, Buffer.from('interrupted stage'));
-  mock.privateObjects.set(unrelated, Buffer.from('private R2 data outside release transport'));
-  await clean();
+  mock.privateObjects.set(unrelated, Buffer.from('unmanaged'));
+  const key = active.portable.parts[0].key, original = mock.privateObjects.get(key);
+  mock.privateObjects.delete(key);
+  await assert.rejects(clean(), /Incomplete active R2 listing/);
   assert.ok(mock.privateObjects.has(orphan));
-
-  currentTime += (13 * 60 * 60 * 1000);
-  await clean();
+  mock.privateObjects.set(key, original);
+  const review = await run('verify', options => fixture(firstDay, 'corrected', options));
+  const reviewParts = descriptor(review.candidateId).portable.parts;
+  const oldRef = `cd-release/portable/refs/${first.candidateId}.json`;
+  mock.metadata.set(oldRef, { value: { version: 1 } });
+  mock.metadata.set('cd-release/portable/cleanup.json', { value: { version: 1 } });
+  const second = await run('full', options => fixture(secondDay, '1001', options));
   assert.ok(!mock.privateObjects.has(orphan));
   assert.ok(mock.privateObjects.has(unrelated));
-  assert.ok(reviewOnly.every(part => mock.privateObjects.has(part.key)));
-
-  const second = await run('full', options => fixture(secondDay, '1001', options));
-  currentTime += (13 * 60 * 60 * 1000);
-  await clean();
-  assert.ok(reviewOnly.every(part => !mock.privateObjects.has(part.key)));
-  assert.ok(currentParts.every(part => mock.privateObjects.has(part.key)));
+  assert.ok(reviewParts.every(part => !mock.privateObjects.has(part.key)));
+  assert.ok(active.portable.parts.every(part => !mock.privateObjects.has(part.key)));
   assert.ok(descriptor(second.candidateId).portable.parts.every(part => mock.privateObjects.has(part.key)));
-  assert.ok(mock.metadata.has(`cd-release/candidates/${review.candidateId}.json`));
+  assert.ok(!mock.metadata.has(`cd-release/candidates/${review.candidateId}.json`));
+  assert.ok(!mock.metadata.has('cd-release/portable/cleanup.json'));
+  assert.ok(!mock.metadata.has(oldRef));
+  assert.equal(await clean(), 0);
 });
 
-test('a year rollover publishes raw HTML from compressed staging and retains exact public headers across resume', async () => {
+test('year rollover publishes local compressed HTML directly, revalidates the raw bytes and retries on another runner', async () => {
   const mock = memoryR2();
   const yearEnd = '2026-12-30', newYear = '2027-01-04';
-  const run = (mode, build) => deploy({ mode, store: path.join(home, 'year-rollover'), commit }, { client: mock.client, config, build });
+  const run = (mode, build, runner = 'year-rollover') => deploy({ mode, store: path.join(home, runner), commit }, { client: mock.client, config, build });
   const pointer = () => mock.metadata.get(CURRENT).value;
   const full = await run('full', options => fixture(yearEnd, '1000', options));
   const baseline = mock.metadata.get(`cd-release/candidates/${full.candidateId}.json`).value.portable;
   const originalArchive = baseline.parts.find(part => part.files.some(file => file.key === archiveKey));
-  let staged;
   const build = corrupt => async options => {
     const { previousRelease } = await options.portable.restoreSource();
-    staged = await fixture(newYear, '1001', options, previousRelease);
+    const staged = await fixture(newYear, '1001', options, previousRelease);
     const index = path.join(staged.output, 'index.html');
     const raw = fs.readFileSync(index);
     const file = path.join(staged.run, 'compressed-html', 'index.html.gz');
     fs.mkdirSync(path.dirname(file));
-    fs.writeFileSync(file, gzipSync(corrupt ? 'unplanned body' : raw));
+    fs.writeFileSync(file, gzipSync(corrupt ? 'header typo' : raw));
     fs.rmSync(index);
     staged.compressedHtml = new Map([['index.html', { file, bytes: raw.length, sha256: sha256(raw), dependencies: [] }]]);
     return staged;
   };
-
-  const publicWrites = mock.publicWrites.length;
-  await assert.rejects(run('daily', build(true)), /candidate file changed while building its private bundle/);
-  assert.equal(pointer().pending, null);
-  assert.equal(mock.publicWrites.length, publicWrites);
-
-  mock.failPublic = 'index.html';
-  await assert.rejects(run('daily', build(false)), /public staged PUT failed/);
+  await assert.rejects(run('daily', build(true)), /Candidate object changed/);
   assert.equal(pointer().current.releaseId, full.releaseId);
-  assert.equal(pointer().pending.next, 1);
-  assert.equal(fs.existsSync(staged.output), true);
-  assert.equal(fs.existsSync(path.join(staged.output, 'index.html')), false);
-  mock.failPublic = null;
-  mock.privateReads.length = 0;
-
-  const completed = await run('resume', () => assert.fail('rollover resumes without rebuilding'));
-  const pending = mock.metadata.get(`cd-release/candidates/${completed.candidateId}.json`).value;
-  assert.deepEqual(mock.privateReads, pending.portable.output[1].map(part => part.key));
-  assert.ok(pending.portable.parts.some(part => part.key === originalArchive.key));
+  assert.equal(pointer().pending.mode, 'daily');
+  const completed = await run('daily', build(false), 'second-year-runner');
   assert.equal(mock.privateWrites.filter(key => key === originalArchive.key).length, 1);
   assert.equal(completed.day, newYear);
   assert.equal(mock.publicObjects.get('index.html'), '<p>1001</p>');

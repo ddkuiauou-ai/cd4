@@ -48,8 +48,8 @@ try {
   if (remote) args.shift();
   if (args.includes('--help')) {
     console.log(remote
-      ? 'Usage: bun run deploy:r2 --mode status|provision|full|daily|verify|promote|resume|smoke [--candidate-id <ID>]'
-      : 'Usage: bun run build:release[:daily] [--input <snapshot>] [--previous <snapshot>] [--store <path>] [--candidate-only] [--clean]');
+      ? 'Usage: bun run deploy:r2 --mode status|provision|full|daily|verify|promote|resume|smoke [--date YYYY-MM-DD | --from YYYY-MM-DD [--to YYYY-MM-DD]] [--candidate-id <ID>]'
+      : 'Usage: bun run build:release[:daily] [--date YYYY-MM-DD | --from YYYY-MM-DD [--to YYYY-MM-DD]] [--input <snapshot>] [--previous <snapshot>] [--store <path>] [--candidate-only] [--clean]');
   } else {
     const tools = installedToolchain();
     if (args.includes('--version')) console.log(JSON.stringify({ node: nodeVersion, pnpm: pnpmVersion }));

@@ -29,6 +29,7 @@ function memoryR2() {
   const client = {
     async checkBucket(bucket) { assert.ok([config.publicBucket, config.stateBucket].includes(bucket)); },
     async probeBucket(bucket) { await client.checkBucket(bucket); return { headHttp: 200, listHttp: 200, readable: true }; },
+    async *listPortableKeys(prefix) { yield* [...values.keys()].filter(key => key.startsWith(prefix)); },
     async getJson(_bucket, key) { return values.has(key) ? structuredClone(values.get(key)) : null; },
     async putJson(bucket, key, value, etag = null) {
       assert.equal(bucket, config.stateBucket);

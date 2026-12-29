@@ -50,7 +50,7 @@ const { readMarketCsv } = require('../lib/data/market-csv.ts');
 const { MARKET_CSV_INPUT } = require('../lib/csv/market.ts');
 const { compareBusinessValues } = require('../lib/business-analysis.ts');
 const { scopedRankingPagePath } = require('../lib/ranking-page-address.ts');
-const { planDailyPublication, publicationHeads, readPreviousManifest, mergeBusinessDay,
+const { planDailyPublication, publicationHeads, readPreviousManifest, replaceHistory, dailyRange,
   planDailyInventory, dailyListingPeriodsMatch } = require('./static-daily-input.cjs');
 const { createFrozenArenaAccumulator } = require('../lib/static-build/frozen-arena.ts');
 const { FILE: SOURCE_INDEX, buildSourceIndex, rankNeighborsByValue } = require('./static-source-index.cjs');
@@ -120,18 +120,24 @@ async function prepare() {
 async function readDailyPlan(tx, headlines, oldManifest = readPreviousManifest(previous)) {
   const expectedDay = process.env.STATIC_RELEASE_DAY;
   if (expectedDay && businessDate(expectedDay) !== expectedDay) throw new Error('Invalid STATIC_RELEASE_DAY');
-  const dayPlan = planDailyPublication({ previous: oldManifest, publications: headlines, expectedDay });
+  const repair = dailyRange({ from: process.env.STATIC_DAILY_FROM || undefined, to: process.env.STATIC_DAILY_TO || undefined });
+  const dayPlan = planDailyPublication({ previous: oldManifest, publications: headlines, expectedDay, repair });
   if (dayPlan.requiresFull) return dayPlan;
   if (dayPlan.unchanged) {
+    if (repair) throw new Error('No complete published source for this correction');
     if (dayPlan.reason === 'publication-not-advanced') {
       const observed = await readObservedMarketDays(tx, dayPlan.from, expectedDay);
       return { ...dayPlan, observedTradingDay: observed.includes(expectedDay) };
     }
     return dayPlan;
   }
-  const days = await readObservedMarketDays(tx, dayPlan.from, dayPlan.day);
-  if (!days.includes(dayPlan.day)) return { requiresFull: true, reason: 'published-day-without-market-observation', day: dayPlan.day };
-  if (days.length !== 1) return { requiresFull: true, reason: 'missed-trading-day', days };
+  dayPlan.tradingDays = 0;
+  for (const { from, to } of dayPlan.ranges) {
+    const days = await readObservedMarketDays(tx, from, to);
+    if (!days.length) throw new Error('No market observations in the requested range');
+    if (to === dayPlan.day && !days.includes(to)) return { requiresFull: true, reason: 'published-day-without-market-observation', day: to };
+    dayPlan.tradingDays += days.length;
+  }
   return dayPlan;
 }
 
@@ -169,7 +175,7 @@ async function extract(tx, started, generatedAt) {
     inventoryChange = planDailyInventory({
       securities: raw.securities, companyIds: new Set(raw.companies.map(row => row.companyId)),
       periods: raw.listingPeriods, previousIdentities, previousCompanyIds,
-      before: listedSecurityPeriods(raw.securities, raw.listingPeriods, dayPlan.from), after: listed, day: dayPlan.day,
+      before: listedSecurityPeriods(raw.securities, raw.listingPeriods, dayPlan.from), after: listed, from: dayPlan.from, day: dayPlan.day,
     });
     if (!inventoryChange) return { requiresFull: true, reason: 'entity-inventory-or-membership-changed', day: dayPlan.day };
   }
@@ -300,9 +306,7 @@ async function extract(tx, started, generatedAt) {
   let completed = 0;
   const ids = [...neededSecurities];
   const lifecycle = await readBatchLifecycles(tx, ids);
-  // New listings and retrospectively adjusted securities both need a fresh
-  // history. All other securities keep their existing immutable archives.
-  const historyRefresh = new Set(inventoryChange?.added);
+  const historyRefresh = inventoryChange?.refresh ?? new Set();
   let adjustmentCounts;
   if (indexed && publicationDay) {
     const revisions = await readAdjustmentRevisions(tx, publicationDay,
@@ -311,13 +315,15 @@ async function extract(tx, started, generatedAt) {
     for (const id of revisions.changed) historyRefresh.add(id);
   }
   const existingIds = historyRefresh.size ? ids.filter(id => !historyRefresh.has(id)) : ids;
-  const dailyRows = dayPlan ? await readDailyHistorySources(tx, existingIds, dayPlan.day) : undefined;
+  // Keep a long catch-up bounded by the same memory budget as the historical extraction.
+  const dailyRows = dayPlan && dayPlan.tradingDays <= 10 ? await readDailyHistorySources(tx, existingIds, dayPlan.ranges) : null;
   for (let offset = 0; offset < ids.length; offset += batchMemory.batchSize) {
     const batchIds = ids.slice(offset, offset + batchMemory.batchSize);
     const refreshHistoryIds = batchIds.filter(id => historyRefresh.has(id));
     const oldFiles = new Map();
     const batch = await readSecurityBatch(tx, batchIds.map(id => secById.get(id)), coById, secPub, coPub, secRoutes,
       dayPlan ? async () => {
+        const updates = dailyRows ?? await readDailyHistorySources(tx, batchIds.filter(id => !historyRefresh.has(id)), dayPlan.ranges);
         const output = { prices: [], marketcaps: [], metrics: [] };
         for (const id of batchIds) {
           if (historyRefresh.has(id)) continue;
@@ -326,12 +332,17 @@ async function extract(tx, started, generatedAt) {
             ...old.archive, companyMarketcaps: old.rawCompanyMarketcaps ?? [],
           });
           if (!history) throw new Error('Previous private source archive is unavailable');
-          oldFiles.set(id, { security: old.security, assets: old.assets, historyParts: old.historyParts });
+          let corrected = false;
           for (const key of Object.keys(output)) {
             const companyCaps = history.companyMarketcaps?.length ? history.companyMarketcaps : old.rawCompanyMarketcaps;
             const rows = key === 'marketcaps' && companyCaps ? companyCaps : history[key];
-            for (const row of mergeBusinessDay(rows, dailyRows[key].get(id) ?? [], dayPlan.from, dayPlan.day)) output[key].push(row);
+            const merged = replaceHistory(rows, updates[key].get(id) ?? [], dayPlan.ranges, dayPlan.from);
+            if (merged.corrected) corrected = true;
+            for (const row of merged.rows) output[key].push(row);
           }
+          // Repack only modified archives, including ended listings and their company histories.
+          if (corrected) historyRefresh.add(id);
+          oldFiles.set(id, { security: old.security, ...(!corrected && { assets: old.assets, historyParts: old.historyParts }) });
         }
         return output;
       } : undefined, { lifecycle, refreshHistoryIds, officialOnly: indexed, pricesThrough: indexed ? rankCutoffs.at(-1) : undefined });
@@ -342,7 +353,7 @@ async function extract(tx, started, generatedAt) {
       if (dayPlan) {
         const old = oldFiles.get(id);
         if (old && !dailyListingPeriodsMatch(old.security.listingPeriods ?? [], security.listingPeriods,
-          inventoryChange.ended.get(id), dayPlan.day)) {
+          inventoryChange.ended.get(id), businessDate(member.delistingDate))) {
           return { requiresFull: true, reason: 'historical-listing-boundary-changed', day: dayPlan.day };
         }
         const matches = (field, rows, column = field) => security[field + 'State'] !== 'provided' || security[field + 'Date'] !== dayPlan.day
@@ -362,7 +373,7 @@ async function extract(tx, started, generatedAt) {
       }
       arena?.observe(member, archive.metrics, rawCompanyMarketcaps ?? archive.marketcaps);
 
-      const oldYearly = oldFiles.get(id)?.assets.yearly;
+      const oldYearly = oldFiles.get(id)?.assets?.yearly;
       const detailPrices = adjustedDetailPrices(archive.prices, archive.marketcaps);
       const through = packs && !listed.has(id) ? archivedSecurityThrough(security, publicationDay,
         Object.values(archive).map(rows => rows.at(-1)?.date)) : undefined;
@@ -471,7 +482,8 @@ async function extract(tx, started, generatedAt) {
     const representativeAssets = detailRepresentative ? sources.get(detailRepresentative.securityId).assets : undefined;
     let refs;
     if (packs) {
-      const refreshCompany = active.some(member => historyRefresh.has(member.securityId));
+      // A departed member changes older company totals even though it is no longer active.
+      const refreshCompany = allMembers.some(member => historyRefresh.has(member.securityId) || inventoryChange?.ended.has(member.securityId));
       const priorCompanyIndex = dayPlan && oldManifest.separatedCompanyAssets && !refreshCompany ? priorCompanyAssets[id] : undefined;
       refs = { yearly: { companyHistory: active.length || registeredHistory.length ? packs.addCompany(id, registeredHistory,
         companyColumns, priorCompanyIndex?.yearly?.companyHistory) : {},
@@ -584,6 +596,7 @@ async function extract(tx, started, generatedAt) {
     routes,aliases:[],securityCodes,companyCodes,assets: [...new Map([...inheritedAssets.values(), ...assets].map(entry => [entry.path, entry])).values()],requiredFiles,securityAliases,companyAliases,companyRoutes:Object.fromEntries(coRoutes),sourceRevisions,
     sourcePublications,referenceDate:secPub?businessDate(secPub.asOf):null,marketCsv:marketCsv?.metadata,
     sourceIndexDigest:sourceIndex?.digest, separatedCompanyAssets: indexed, historyPacks: Boolean(packs),
+    ...(dayPlan && { daily: { ranges: dayPlan.ranges, tradingDays: dayPlan.tradingDays, refreshedSecurities: historyRefresh.size } }),
     extraction:{seconds:(Date.now()-started)/1000,sourceSecurities:raw.securities.length,sourceCompanies:raw.companies.length,
       preparedSecurities:neededSecurities.size,batchMemory,rankingPrices:preparedRankings.stats}};
 }

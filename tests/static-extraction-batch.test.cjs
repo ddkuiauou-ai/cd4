@@ -24,6 +24,8 @@ test('SQL-free counter counts sent statements, transaction control and zero-quer
 test('daily observations use three date-bounded reads for the existing market size, with bounded SQL parameters', async () => {
   const dialect = new PgDialect();
   const date = '2026-10-05';
+  const single = [{ from: date, to: date }];
+  const expectedRanges = [];
   const ids = Array.from({ length: 10_001 }, (_, index) => `security-${index}`);
   const queries = [];
   const accurate = { securityId: ids[0], date, exchange: 'KOSPI', ticker: '000001', close: '9007199254740993.125' };
@@ -37,16 +39,18 @@ test('daily observations use three date-bounded reads for the existing market si
     select: () => ({ from: table => ({ where: where => ({ orderBy: (...order) => {
       const tableName = getTableName(table);
       const { params } = dialect.sqlToQuery(where);
-      assert.deepEqual(params.slice(-2), Array(2).fill(day(date).toISOString()));
+      const { from, to } = expectedRanges.shift() ?? single[0];
+      assert.deepEqual(params.slice(-2), [from, to].map(d => day(d).toISOString()));
       assert.deepEqual(order.map(term => dialect.sqlToQuery(term).sql),
         ['date', 'exchange', 'ticker'].map(column => `"${tableName}"."${column}" asc`));
       queries.push({ tableName, parameters: params.length });
       const selected = new Set(params.slice(0, -2));
-      return Promise.resolve(observations[tableName].filter(row => selected.has(row.securityId)));
+      return Promise.resolve(observations[tableName].filter(row => selected.has(row.securityId))
+        .map(row => ({ ...row, date: to })));
     } }) }) }),
   };
   const { readDailyHistorySources } = fixture().load('lib/static-build/read-security-batch.ts');
-  const market = await readDailyHistorySources(tx, ids.slice(0, 5_496), date);
+  const market = await readDailyHistorySources(tx, ids.slice(0, 5_496), single);
   assert.deepEqual(queries.splice(0), ['price', 'marketcap', 'bppedd'].map(tableName => ({ tableName, parameters: 5_498 })));
   assert.deepEqual(market.prices.get(ids[0]), [secondListing, accurate]);
   assert.deepEqual(market.marketcaps.get(ids[0]), observations.marketcap);
@@ -54,11 +58,18 @@ test('daily observations use three date-bounded reads for the existing market si
   assert.equal(market.prices.has(ids[1]), false);
   assert.equal(market.prices.has(ids.at(-1)), false);
 
-  const extended = await readDailyHistorySources(tx, [...ids, ids[0]], date);
+  const extended = await readDailyHistorySources(tx, [...ids, ids[0]], single);
   assert.deepEqual(queries.splice(0).map(row => row.parameters), [10_002, 10_002, 10_002, 3, 3, 3]);
   assert.deepEqual(extended.prices.get(ids.at(-1)), [observations.price.at(-1)]);
   assert.deepEqual(extended.prices.get(ids[0]), market.prices.get(ids[0]));
-  const empty = await readDailyHistorySources(tx, [], date);
+  const disjoint = [{ from: '2026-04-13', to: '2026-04-17' }, { from: '2026-10-02', to: date }];
+  expectedRanges.push(...disjoint.flatMap(range => Array(3).fill(range)));
+  const corrected = await readDailyHistorySources(tx, [ids[0]], disjoint);
+  assert.equal(expectedRanges.length, 0);
+  assert.deepEqual(queries.splice(0).map(row => row.parameters), Array(6).fill(3));
+  assert.deepEqual(corrected.prices.get(ids[0]).map(row => row.date), ['2026-04-17', '2026-04-17', date, date]);
+  assert.deepEqual(corrected.marketcaps.get(ids[0]).map(row => row.date), ['2026-04-17', date]);
+  const empty = await readDailyHistorySources(tx, [], single);
   assert.deepEqual(empty, { prices: new Map(), marketcaps: new Map(), metrics: new Map() });
   assert.equal(queries.length, 0);
 });

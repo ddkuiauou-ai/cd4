@@ -4,7 +4,7 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 require('../scripts/register-typescript.cjs');
-const { mergeBusinessDay, planDailyPublication, publicationHeads, planDailyInventory, dailyListingPeriodsMatch } = require('../scripts/static-daily-input.cjs');
+const { replaceHistory, dailyRange, planDailyPublication, publicationHeads, planDailyInventory, dailyListingPeriodsMatch } = require('../scripts/static-daily-input.cjs');
 const { listedSecurityPeriods } = require('../lib/data/listed-security-periods.ts');
 const { encodePrivateHistory, readPrivateHistory } = require('../lib/static-build/private-history.ts');
 const { gzipSync } = require('node:zlib');
@@ -22,22 +22,43 @@ test('daily input requires a prior successful freeze and no-ops on a reread or i
   assert.equal(planDailyPublication({ previous, publications: publications('2027-01-04', 53n).slice(0, -1) }).reason, 'publication-bundle-incomplete');
 });
 
-test('the next available business day may roll the calendar year, while corrections and skipped revisions require full', () => {
-  assert.deepEqual(planDailyPublication({ previous, publications: publications('2027-01-04', 53n) }), { from: '2026-12-30', day: '2027-01-04' });
-  const correction = planDailyPublication({ previous, publications: publications('2026-12-30', 53n) });
-  assert.equal(correction.requiresFull, true);
-  assert.equal(correction.reason, 'historical-or-same-day-correction');
-  const missed = planDailyPublication({ previous, publications: publications('2027-01-04', 54n) });
-  assert.equal(missed.requiresFull, true);
-  assert.equal(missed.reason, 'publication-revision-gap');
+test('catch-up handles multiple trading days, skipped revisions and a year boundary', () => {
+  const next = planDailyPublication({ previous, publications: publications('2027-01-04', 54n) });
+  assert.deepEqual(next, { from: '2026-12-30', day: '2027-01-04', ranges: [{ from: '2026-12-31', to: '2027-01-04' }] });
+  const changed = planDailyPublication({ previous, publications: publications('2026-12-30', 53n) });
+  assert.deepEqual(changed.ranges, [{ from: '2026-12-30', to: '2026-12-30' }]);
+  assert.equal(planDailyPublication({ previous, publications: publications('2026-12-29', 53n) }).reason, 'publication-regression');
+  assert.equal(planDailyPublication({ previous, publications: publications('2027-01-04', 52n) }).reason, 'invalid-publication-revision');
+  assert.equal(planDailyPublication({ previous, publications: publications('2027-01-04', 54n), expectedDay: '2027-01-03' }).reason,
+    'publication-day-mismatch');
 });
 
-test('frozen row merge keeps exact zeros, nulls and large values and rejects a mixed date response', () => {
-  const old = [{ date: '2026-12-29', value: '9007199254740993' }, { date: '2026-12-30', value: '0' },
-    { date: '2026-12-31', value: '999999999' }];
-  const today = [{ date: '2027-01-04', value: null }];
-  assert.deepEqual(mergeBusinessDay(old, today, '2026-12-30', '2027-01-04'), [...old.slice(0, 2), ...today]);
-  assert.throws(() => mergeBusinessDay(old, today, '2026-12-30', '2027-01-05'), /unexpected business day/);
+test('explicit repairs run even with identical headers, always keep the latest cutoff and skip the intervening months', () => {
+  const plan = (request, day = '2026-12-30') => planDailyPublication({ previous,
+    publications: publications(day, day === '2026-12-30' ? 52n : 54n), repair: dailyRange(request) });
+  const past = { from: '2026-06-15', to: '2026-06-15' };
+  assert.deepEqual(plan({ date: past.from }), { from: '2026-12-30', day: '2026-12-30', ranges: [past] });
+  assert.deepEqual(plan({ from: past.from }).ranges, [{ from: past.from, to: '2026-12-30' }]);
+  assert.deepEqual(plan(past, '2027-01-04').ranges, [past, { from: '2026-12-31', to: '2027-01-04' }]);
+  assert.deepEqual(plan({ from: '2026-12-29', to: '2026-12-31' }, '2027-01-04').ranges,
+    [{ from: '2026-12-29', to: '2027-01-04' }]);
+  assert.deepEqual(plan({ date: '2027-01-04' }, '2027-01-04').ranges, [{ from: '2026-12-31', to: '2027-01-04' }]);
+  for (const args of [{ date: '2026-02-29' }, { to: '2026-12-17' }, { date: '2027-01-01' },
+    { date: '2026-12-01', from: '2026-11-01' }, { from: '2026-03-02', to: '2026-03-01' }, { date: '2026/03/05' }]) {
+    assert.throws(() => plan(args));
+  }
+});
+
+test('corrections replace rather than append, including withdrawn observations and exact values', () => {
+  const old = [{ date: '2026-06-12', value: '9007199254740993' }, { date: '2026-06-15', value: '123' },
+    { date: '2026-06-16', value: '456' }, { date: '2026-10-16', value: '0' }];
+  const additions = [{ date: '2026-06-15', value: null }, { date: '2026-10-19', value: '-123.0' }];
+  const ranges = [{ from: '2026-06-15', to: '2026-06-16' }, { from: '2026-10-17', to: '2026-10-19' }];
+  const expected = [old[0], additions[0], old[3], additions[1]];
+  assert.deepEqual(replaceHistory(old, additions, ranges, '2026-10-16'), { rows: expected, corrected: true });
+  assert.deepEqual(replaceHistory(expected, additions, ranges, '2026-10-19'), { rows: expected, corrected: false });
+  assert.deepEqual(replaceHistory(old, [], ranges, '2026-10-16'), { rows: [old[0], old[3]], corrected: true });
+  assert.throws(() => replaceHistory(old, [old[3]], ranges), /Unexpected daily history date/);
 });
 
 test('gzip history sidecars restore exact stored rows in order across a calendar boundary', () => {
@@ -80,20 +101,40 @@ function marketTransition() {
     companyIds: new Set(['existing-company', 'first-company']), previousCompanyIds: new Set(['existing-company']),
   };
 }
-function inventory(fixture) {
-  return planDailyInventory({ ...fixture, day,
+function inventory(fixture, dates = {}) {
+  return planDailyInventory({ ...fixture, day, ...dates,
     before: listedSecurityPeriods(fixture.securities, fixture.periods, from),
     after: listedSecurityPeriods(fixture.securities, fixture.periods, day) });
 }
 
 test('equal-sized listing and delisting transition keeps old identities and admits the new company', () => {
   const fixture = marketTransition();
-  assert.deepEqual(inventory(fixture), { added: new Set(['first']), ended: new Map([['former', 'former-period']]) });
+  assert.deepEqual(inventory(fixture), { refresh: new Set(['first']), ended: new Map([['former', 'former-period']]) });
   const closed = fixture.periods[0], open = { ...closed, delistingDate: null };
   assert.equal(dailyListingPeriodsMatch([open], [closed], 'former-period', day), true);
   assert.equal(dailyListingPeriodsMatch([open], [closed], undefined, day), false);
   assert.equal(dailyListingPeriodsMatch([open], [{ ...closed, listingDate: '1995-05-03' }], 'former-period', day), false);
   assert.equal(dailyListingPeriodsMatch([open], [{ ...closed, delistingDate: from }], 'former-period', day), false);
+});
+
+test('a first listing or delisting within the missing window need not be on the final day', () => {
+  const fixture = marketTransition();
+  assert.deepEqual(inventory(fixture, { from: '2026-10-13', day: '2026-10-16' }),
+    { refresh: new Set(['first']), ended: new Map([['former', 'former-period']]) });
+});
+
+test('a market move or class change with a stable identity refreshes only the affected history', () => {
+  for (const field of ['exchange', 'type', 'ticker']) {
+    const fixture = marketTransition();
+    const continuing = { ...fixture.securities[0], securityId: 'continuing', delistingDate: null };
+    fixture.securities.push(continuing);
+    fixture.periods.push({ ...fixture.periods[0], securityId: continuing.securityId, periodId: 'open', delistingDate: null });
+    fixture.previousIdentities.set(continuing.securityId, { ...continuing });
+    assert.deepEqual(inventory(fixture).refresh, new Set(['first']));
+    continuing[field] = { exchange: 'KOSDAQ', type: '우선주', ticker: '000002' }[field];
+    if (field === 'ticker') assert.equal(inventory(fixture), null);
+    else assert.deepEqual(inventory(fixture).refresh, new Set(['first', 'continuing']));
+  }
 });
 
 test('daily inventory sends relistings and unrelated identity or company changes to full', () => {

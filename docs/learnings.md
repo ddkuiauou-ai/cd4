@@ -211,3 +211,7 @@ Recharts의 키보드 이벤트와 Radix UI의 검색창·툴팁이 실패하면
 ## L31 — Windows 빌드 홈의 pnpm 저장소
 
 기존 컴파일 작업 폴더에서 오프라인 의존성 복사가 실패하면 그 폴더의 `node_modules/.modules.yaml`에 기록된 `storeDir`과 러너의 `npm_config_store_dir`이 같은 저장소를 가리키는지 확인한다. **기준** [Windows 러너](windows-full-runner.md#이-pc의-설치-상태) · **근거** [전체 빌드 재실행](r2-capacity-2026-12-28.md#gzip-적용-후-전-종목-검증)
+
+## L32 — 중단된 거래일과 과거 정정의 기준일
+
+과거 관측을 다시 읽어도 화면과 순위의 기준일은 공식 최신일로 유지한다. 미게시 구간과 요청한 날짜만 교체하고 최신 결과를 한 번 게시한다. **기준** [누락일과 날짜 정정](static-export.md#누락일과-날짜-정정) · **근거** [기간 병합·삭제 회귀](../tests/static-daily-input.test.cjs) · [러너 전환과 재시도](../tests/static-portable-r2.test.cjs)

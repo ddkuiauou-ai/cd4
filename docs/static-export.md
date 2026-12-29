@@ -2,7 +2,7 @@
 
 ## R2 운영
 
-CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다. GitHub Actions가 HTML·JSON·CSV를 R2의 `cd-static`에 게시한다. [Worker](../workers/r2-site.mjs)는 방문자의 문서 경로를 `index.html` 키로 해석하고 JSON·CSV는 해당 키로 읽는다. 두 버킷 모두 직접 공개를 끄고 Worker에는 사이트 파일 버킷만 연결한다. `cd-static-state`는 배포 기준과 복구 자료를 보관한다. [버킷 바인딩](../wrangler.jsonc)
+CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다. GitHub Actions가 HTML·JSON·CSV를 R2의 `cd-static`에 게시한다. [Worker](../workers/r2-site.mjs)는 방문자의 문서 경로를 `index.html` 키로 해석하고 JSON·CSV는 해당 키로 읽는다. 두 버킷 모두 직접 공개를 끄고 Worker에는 사이트 파일 버킷만 연결한다. `cd-static-state`에는 다음 데일리에 필요한 최신 배포 명세와 동결 입력을 둔다. [버킷 바인딩](../wrangler.jsonc)
 
 정식 도메인은 보류 중이다. [검색 주소와 사이트맵](#검색-주소와-사이트맵)에서 검색용 주소와 현재 방문자 주소의 차이를 확인한다.
 
@@ -10,25 +10,40 @@ CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다
 
 | 모드 | 실행 시점·러너 | 처리 |
 | --- | --- | --- |
-| `full` | 최초 공개, 과거 정정, 새 앱 코드 반영 시 수동 · Mac 또는 Windows | `full_runner`에서 선택한다. 기본값은 `macos`다. DB를 새로 읽어 전체를 빌드하고 활성 공개 파일과 데일리 기준을 게시한다. |
-| `daily` | 월~금 17:30 또는 수동 · GitHub Ubuntu | 직전 성공 기준에 새 거래일 자료를 합쳐 바뀐 파일을 올린다. 당일 첫 상장은 새 종목의 이력을 읽어 추가하고, 당일 상장폐지는 기존 상세 주소와 과거 이력을 보존한다. 같은 공개일·revision이면 업로드 0건이다. 거래일 누락·재상장·과거 정정·기존 종목의 기업 연결 변경 등으로 `requiresFull`이 나오면 `full`을 실행한다. |
+| `full` | 최초 공개, 새 앱 코드 반영, 기준 재생성 시 수동 · Mac 또는 Windows | `full_runner`에서 선택한다. 기본값은 `macos`다. DB를 새로 읽어 전체를 빌드하고 활성 공개 파일과 데일리 기준을 게시한다. |
+| `daily` | 월~금 17:30 또는 수동 · GitHub Ubuntu | 마지막 성공일 다음 날부터 공식 최신일까지의 관측을 한 번에 반영한다. 같은 공개일·revision이면 자동 실행의 PUT은 0건이다. 과거 정정은 아래 날짜 입력을 쓴다. |
 | `verify` | 매월 첫 토요일 09:00 또는 수동 · Mac | 마지막 성공 기준일·앱 커밋으로 독립 전체 빌드를 한다. 활성 파일의 경로·본문·응답 헤더가 같으면 공개 PUT 0건으로 끝난다. 차이가 있으면 검토할 후보 ID를 남긴다. |
 | `promote` | 차이의 원인을 확인한 후 수동 · Mac | 검토한 후보의 `candidate_id`를 지정해 전체를 게시한다. 비교 기준이 된 릴리스가 여전히 활성인지 확인한다. |
 | `status` / `smoke` | 상태 확인 / 배포 후 확인 · GitHub Ubuntu | `status`는 최근 성공·중단 후보, 버킷 접근과 DB TLS 상태를 보여준다. `smoke`는 완료된 릴리스의 삼성전자 PER과 해당일 시장 CSV를 검증한다. |
-| `resume` | 게시 중단 후 수동 · 후보를 만든 러너 | 일별 변경 묶음은 Ubuntu, 승격 후보는 Mac에서 이어간다. 전체 후보는 `full_runner`에서 파일을 보관한 PC를 선택한다. |
+| `resume` | 게시 중단 후 수동 · 후보를 만든 러너 | 데일리 중단 시에는 Ubuntu에서 `daily`로 다시 실행한다. 승격 후보는 Mac에서 이어간다. 전체 후보는 `full_runner`에서 파일을 보관한 PC를 선택한다. |
 | `provision` | 버킷 미존재 확인 후 수동 · Mac | 설정된 버킷 중 누락된 버킷을 만든다. |
 
-**누락된 거래일 이후 수동 데일리.** 운영 공개일보다 뒤인 공식 최신일 하나만 게시하려면 `mode=daily`와 `daily_refresh_day`를 지정한다. Ubuntu에서 해당 날짜의 동결 입력을 새로 만들고, 기존 앱 커밋과 공개 인벤토리를 사용해 변경 파일을 게시한다. 이전 날짜별 순위를 다시 게시하지 않는다.
+### 누락일과 날짜 정정
+
+Actions의 `mode=daily`와 직접 실행하는 `bun run deploy:r2 --mode daily`에서 같은 날짜를 사용한다. 직접 실행하면 아래 옵션을 명령 끝에 붙인다. [대상 기간과 교체 규칙](../scripts/static-daily-input.cjs)
+
+| 목적 | Actions 입력 | 명령 옵션 |
+| --- | --- | --- |
+| 평소 실행 또는 며칠 중단 후 재개 | 세 칸 모두 공란 | 없음 |
+| 과거 하루 정정 | `date=2026-04-16` | `--date 2026-04-16` |
+| 양 끝 날짜를 포함한 기간 정정 | `from=2026-04-13`, `to=2026-04-17` | `--from 2026-04-13 --to 2026-04-17` |
+| 지정일부터 최신까지 재처리 | `from=2026-04-13` | `--from 2026-04-13` |
+
+- 업무 DB에서 정정·공개를 마친 뒤 실행한다. 선택한 기간의 가격·시가총액·지표 행을 교체하며 원천에서 사라진 행도 반영한다. 다른 미게시 거래일이 있으면 함께 처리한다. 서로 떨어진 두 기간 사이의 이력은 유지한다. 신규 상장·소급 조정이나 동일 종목의 시장·유형 변경으로 전체 이력이 필요한 종목은 별도로 읽는다.
+- 월요일까지 게시한 뒤 목요일에 실행하면 화~목 관측을 합쳐 목요일 기준으로 한 번 게시한다. 순위와 전일 비교는 최신 공식 공개값을 쓴다. 건너뛴 날짜의 순위 화면이나 시장 CSV를 소급 생성하지 않는다. 이미 게시한 날짜별 시장 CSV는 유지한다.
+- `date`와 `from`·`to`를 함께 쓰거나 최신 공개일을 넘길 수 없다. 거래 관측이 없는 기간만 지정하면 중단한다. 자동 실행 중 공식 공개 묶음이 덜 준비됐으면 기존 게시물을 유지한다. 재상장·기존 기업 연결 변경·계산 규칙 변경 등으로 `requiresFull`이 나오면 `full`을 실행한다.
 
 **접속과 공개 확인.** `status`에서 `databaseAccess: verified-tls`와 `databaseRead: verified`를 확인하면 러너가 인증서를 검증하고 실제 DB 조회까지 마친 것이다. `smoke`의 `bucket.verified`는 서명된 R2 읽기, `publicOrigin.verified`는 방문자 주소에서 내려받은 본문 SHA-256·Content-Type의 대조 결과다. 공개 주소를 확인할 때는 두 값이 모두 `true`인지 본다. `R2_PUBLIC_ORIGIN`이 비어 있으면 방문자 검사는 생략된다.
 
-**중단·복구.** 비공개 `cd-release/current.json`이 현재·직전 성공 릴리스와 게시 중인 후보를 가리킨다. 전체 후보는 처음 실행한 PC에서 같은 빌드 홈을 사용해 `resume`으로 이어간다. 첫 체크포인트 전에 멈췄다면 `status`의 `fullCandidates`에서 후보 ID를 찾아 함께 지정한다. 공개 객체는 공유 파일, 데이터, HTML, 사이트맵 순으로 적용한 뒤 철회 대상 키를 정리한다. 이전 날짜의 시장 CSV는 계속 제공하며, 직전 HTML이 참조한 해시 파일은 다음 전환 동안 보존한다. [게시·재개 코드](../scripts/deploy-static-r2.cjs)
+**중단·재실행.** 먼저 이전 실행이 멈췄는지 확인하고 한 번에 하나만 게시한다. 공개 파일 업로드 중에는 새 파일과 이전 파일이 섞여 보일 수 있다. `cd-release/current.json`은 마지막 성공 기준과 진행 중인 후보만 가리킨다. 데일리 게시 도중 실패하면 날짜를 비워 `daily`를 다시 실행한다. 등록된 정정 기간과 마지막 성공 입력을 사용해 재생성한다. 게시 시작 전 빌드 단계에서 실패한 수동 정정은 같은 날짜를 다시 입력한다. [게시·재개 코드](../scripts/deploy-static-r2.cjs)
 
-**빌드 환경.** `daily`와 `verify`는 마지막 성공 앱 커밋을 사용하고 배포 도구는 신뢰된 `main`에서 실행한다. 모든 러너는 인증서 검증 TLS로 업무 DB를 조회한다. Mac의 빌드 홈은 `~/.local/state/cd4-r2`, Ubuntu는 `RUNNER_TEMP/cd4-r2`이며, Windows는 러너를 시작할 때 전용 경로를 지정한다. 전체 후보를 재개할 파일은 해당 PC의 빌드 홈에 있고, 비공개 버킷의 참조가 끝난 복구 묶음은 최소 12시간 유예 후 정리한다. [Windows 운영 러너 설정](windows-full-runner.md#운영-풀에서-windows-선택) · [검증 규칙](rules/verification.md#실행-환경) · [복구 자료 관리](../scripts/static-portable-r2.cjs)
+**새 기준 만들기.** 데일리든 전체든 중단된 경우 어느 PC에서나 새 `full`로 교체할 수 있다. 기존 전체 후보를 그대로 이어갈 때만 원래 PC의 빌드 홈과 `resume`을 쓴다. 등록 직후 게시 시작 전에 멈췄다면 `status`의 `fullCandidates` 또는 실행 로그의 `R2 candidate registered`에서 확인한 ID를 `candidate_id`에 넣는다. 전체·데일리는 성공 후 이전 명세와 사용하지 않는 입력·공개 파일을 정리한다. 현재 HTML이 참조하는 지연 로딩 파일도 남긴다. [보관 기준](../scripts/static-portable-r2.cjs)
+
+**빌드 환경.** `daily`와 `verify`는 마지막 성공 앱 커밋을 사용하고 배포 도구는 신뢰된 `main`에서 실행한다. 모든 러너는 인증서 검증 TLS로 업무 DB를 조회한다. Mac의 빌드 홈은 `~/.local/state/cd4-r2`, Ubuntu는 `RUNNER_TEMP/cd4-r2`이며 Windows는 러너를 시작할 때 전용 경로를 지정한다. [Windows 운영 러너 설정](windows-full-runner.md#운영-풀에서-windows-선택) · [검증 규칙](rules/verification.md#실행-환경)
 
 ### R2 저장과 압축
 
-[게시 도구](../scripts/deploy-static-r2.cjs)는 전체·데일리·재개에서 같은 [R2 클라이언트](../scripts/static-r2-client.cjs)를 쓴다. 공개 HTML·JSON·CSV와 비공개 후보 명세(`cd-release/candidates/<id>.json`)를 PUT 직전에 gzip 레벨 6으로 압축한다. 더 작을 때만 기존 키에 `Content-Encoding: gzip`을 붙여 한 벌을 저장한다. 상태 포인터와 복구용 참조는 원문으로 유지하고 이미 압축된 복구 묶음은 그대로 둔다. 기존 원문 명세도 읽을 수 있다.
+[게시 도구](../scripts/deploy-static-r2.cjs)는 전체·데일리·재개에서 같은 [R2 클라이언트](../scripts/static-r2-client.cjs)를 쓴다. 공개 HTML·JSON·CSV와 비공개 후보 명세(`cd-release/candidates/<id>.json`)를 PUT 직전에 gzip 레벨 6으로 압축한다. 더 작을 때만 기존 키에 `Content-Encoding: gzip`을 붙여 한 벌을 저장한다. 상태 포인터는 원문으로 유지하고 이미 압축된 입력 묶음은 그대로 둔다. 데일리의 공개 출력 사본은 따로 저장하지 않는다. 기존 원문 명세도 읽을 수 있다.
 
 - 로컬 후보와 변경 판정, 파일 주소, 릴리스 ID, `smoke` 대조에는 원문을 사용한다. PUT 서명은 실제 전송 본문으로 계산한다. 공개 PUT 계획의 `putBytes`는 원문 합계다. 게시가 끝나면 `uploadedBytes`에 이번 실행에서 성공한 공개 PUT 본문 합계를 기록한다. 재개할 때는 남은 구간만 집계하며 재시도·비공개 객체는 제외한다.
 - [Worker](../workers/r2-site.mjs)는 gzip을 받는 방문자에게 저장한 본문을 그대로 보내고 필요한 경우 압축을 풀어 보낸다. 기존 주소·콘텐츠 유형·CSV 다운로드 이름을 유지한다. 전환 시 이 Worker를 먼저 반영하고 `full`을 게시한 뒤 `smoke`로 확인한다. [용량 실측](r2-capacity-2026-12-28.md)
@@ -37,7 +52,7 @@ CD의 공개 주소는 [cd4 Worker](https://cd4.craigchoi-ktnet.workers.dev/)다
 
 전체와 데일리 모두 [Turbopack으로 빌드](../scripts/build-static-release.cjs)한다. 컴파일 폴더 안에 소스와 의존성을 함께 두고 이 폴더를 Turbopack의 루트로 지정한다. 같은 소스는 같은 빌드 ID를 쓴다. Windows 전체 러너는 최대 6개 작업자, Ubuntu 데일리는 기본 4개를 사용한다.
 
-**이번 변경의 첫 배포는 `full`로 실행한다.** [도구 버전](rules/verification.md#실행-환경)을 전체·데일리 양쪽에 맞추고 과거 `--input`을 지정하지 않고 새로 추출한다. 기존 Webpack 앱은 이전 Node·pnpm 버전을 요구하며 이전 동결본에는 종목별 당해 묶음이 없다. 새 버전을 운영에 반영한 뒤 첫 예약 데일리 전에 전체 게시를 완료한다.
+전체·데일리 양쪽에 같은 [도구 버전](rules/verification.md#실행-환경)을 사용한다. 앱이나 동결 입력 형식을 바꿨으면 새 코드에서 `full`로 다시 추출해 게시한다.
 
 GitHub Actions에서 `full`을 완료하면 평일 `daily`가 다른 러너에서 자동으로 이어진다. 수동으로 두 PC를 쓸 때도 폴더를 복사할 필요가 없다. 같은 사이트 버킷과 비공개 상태 버킷, 같은 업무 DB와 TLS 설정을 사용한다. 각 PC의 `STATIC_RELEASE_HOME`은 체크아웃 밖의 전용 폴더로 지정한다.
 
@@ -47,7 +62,7 @@ GitHub Actions에서 `full`을 완료하면 평일 `daily`가 다른 러너에�
 | PC B에서 상태 확인 | `bun run deploy:r2 --mode status --pointer-only` | `activePortable: true`, `interruptedRelease: false`를 확인한다. 직접 실행할 때는 `releaseCommit`과 같은 깨끗한 체크아웃을 쓴다. Actions는 이 커밋을 자동으로 선택한다. |
 | PC B에서 다음 거래일 게시 | `bun run deploy:r2 --mode daily` | 변경 파일만 게시한다. 같은 공개일과 revision이면 PUT 0건이다. |
 
-같은 소스의 LF·CRLF 차이는 허용한다. 앱 코드 변경이나 과거 자료 정정은 `full`로 반영한다. 동일한 불변 주소에서 다른 내용이 발견되면 게시를 멈추고 원인을 확인한다. 이전 HTML이 사용하는 차트용 JS는 해당 HTML이 남아 있는 동안 보존한다. 첫 체크포인트 전에 중단된 전체 후보는 빌드 도구를 바꾸기 전에 원래 러너에서 복구한다.
+같은 소스의 LF·CRLF 차이는 허용한다. 동일한 불변 주소에서 다른 내용이 발견되면 게시를 멈추고 원인을 확인한다. [누락일과 날짜 정정](#누락일과-날짜-정정)은 이전 PC의 파일 없이도 같은 방식으로 실행한다.
 
 ### 검색 주소와 사이트맵
 
@@ -79,7 +94,7 @@ GitHub Actions에서 `full`을 완료하면 평일 `daily`가 다른 러너에�
 
 ## 로컬 R2 후보
 
-최초에는 전체 빌드 결과를 로컬 저장소(`.static-build/local-release`)에 게시하고 미리보기로 연다. 다음 거래일부터는 `bun run build:release:daily`로 같은 저장소를 갱신한다.
+최초에는 전체 빌드 결과를 로컬 저장소(`.static-build/local-release`)에 게시하고 미리보기로 연다. 이후 `bun run build:release:daily`로 같은 저장소를 갱신한다. DB에서 다시 읽을 때는 [정정 옵션](#누락일과-날짜-정정)을 쓸 수 있다.
 
 ```sh
 bun run build:release

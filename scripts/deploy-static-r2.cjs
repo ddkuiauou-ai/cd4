@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const { hash } = require('node:crypto');
+const { gunzipSync } = require('node:zlib');
 const path = require('node:path');
 const { parseArgs } = require('node:util');
 const { execFileSync } = require('node:child_process');
@@ -8,8 +9,8 @@ const { acquireStoreLock, jsonHash, operationPhase, planRelease, publishRelease,
 const { RUNS, markReleaseRun, cleanReleaseRuns } = require('./clean-static-release.cjs');
 const { createR2Client, r2Config, compareObjectResponse } = require('./static-r2-client.cjs');
 const { buildRelease } = require('./build-static-release.cjs');
-const { archiveSource, restoreSource, archiveOutput, restoreOutput, registerPortableReferences,
-  cleanPortable } = require('./static-portable-r2.cjs');
+const { dailyRange } = require('./static-daily-input.cjs');
+const { archiveSource, restoreSource, cleanPortable } = require('./static-portable-r2.cjs');
 
 const CURRENT = 'cd-release/current.json';
 const digest = /^[a-f0-9]{64}$/;
@@ -148,13 +149,43 @@ function fullOperations(plan) {
     ...plan.operations.filter(operation => operation.action === 'retire')];
 }
 
+// A failed writer can have replaced even a file whose corrected bytes now
+// match the last success. Re-publish those paths and sweep partial new keys.
+function reconcilePending(operations, inventory, interrupted) {
+  if (!interrupted) return operations;
+  const objects = new Map(inventory.objects.map(row => [row.key, row]));
+  const active = new Set(inventory.activeKeys);
+  const done = new Set(operations.map(row => row.key));
+  const result = operations.slice();
+  for (const { key, sha256 } of interrupted.operations) {
+    if (done.has(key)) continue;
+    if (!objects.has(key)) result.push({ action: 'retire', key, sha256 });
+    else if (active.has(key) && operationPhase(key) !== 0) result.push({ action: 'put', ...objects.get(key) });
+  }
+  return result;
+}
+
 function plannedCounts(operations) {
   const puts = operations.filter(row => row.action === 'put');
   return { putKeys: puts.length, putBytes: puts.reduce((total, row) => total + row.bytes, 0),
     deleteKeys: operations.length - puts.length };
 }
 
-async function executePending({ client, config, entry, descriptor, candidate, temporary, concurrency = 24 }) {
+// Public deletions are idempotent and follow the switch. If interrupted, use the
+// committed inventory to finish only its obsolete keys before the next publication.
+async function finishRetirement(client, config, entry, descriptor) {
+  const { retiring, ...state } = entry.value;
+  if (!retiring) return entry;
+  if (state.pending || !state.current) throw new Error('Invalid R2 cleanup pointer');
+  descriptor ??= await checkActiveInventory(client, config, state.current);
+  const live = new Set(descriptor.inventory.objects.map(object => object.key));
+  const keys = descriptor.operations.filter(row => row.action === 'retire').map(row => relativeFile(row.key));
+  if (keys.some(key => live.has(key))) throw new Error('Cannot remove a live R2 object');
+  for (let offset = 0; offset < keys.length; offset += 1000) await client.deleteKeys(config.publicBucket, keys.slice(offset, offset + 1000));
+  return { value: state, etag: await putPointer(client, config, state, entry.etag, 'cleanup') };
+}
+
+async function executePending({ client, config, entry, descriptor, candidate, compressedHtml, concurrency = 24 }) {
   let { value, etag } = entry;
   const pending = value.pending;
   if (!pending || pending.id !== jsonHash(descriptor) || pending.base !== (value.current?.releaseId ?? null)
@@ -163,8 +194,6 @@ async function executePending({ client, config, entry, descriptor, candidate, te
   }
   const ordered = batches(descriptor.operations);
   if (pending.next > ordered.length) throw new Error('Invalid R2 checkpoint');
-  const remoteOutput = descriptor.portable?.output;
-  if (remoteOutput && remoteOutput.length !== ordered.length) throw new Error('Invalid portable R2 checkpoint');
   for (const operation of descriptor.operations) {
     relativeFile(operation.key);
     if (operation.action !== 'retire' && (operation.action !== 'put' || !digest.test(operation.sha256))) throw new Error('Invalid R2 key operation');
@@ -172,31 +201,35 @@ async function executePending({ client, config, entry, descriptor, candidate, te
   let uploadedBytes = 0;
   for (let index = pending.next; index < ordered.length; index++) {
     const group = ordered[index];
-    if (group.phase === 4) await client.deleteKeys(config.publicBucket, group.operations.map(operation => operation.key));
-    else {
-      const restored = !candidate && fs.mkdtempSync(path.join(temporary, 'batch-'));
-      try {
-        if (restored) await restoreOutput({ client, parts: remoteOutput[index], operations: group.operations,
-          root: restored, run: descriptor.run, temporary });
-        await bounded(group.operations, concurrency, async operation => {
-          const file = path.join(candidate || restored, ...operation.key.split('/'));
-          const raw = await fs.promises.readFile(file);
-          if (raw.length !== operation.bytes || hash('sha256', raw) !== operation.sha256) {
-            throw new Error(`Candidate object changed: ${operation.key}`);
-          }
-          const bytes = await client.putObject(config.publicBucket, operation, raw);
-          uploadedBytes += bytes;
-        });
-      } finally { if (restored) fs.rmSync(restored, { recursive: true, force: true }); }
+    if (group.phase === 4) break;
+    await bounded(group.operations, concurrency, async operation => {
+      const compressed = compressedHtml?.get(operation.key);
+      const raw = compressed
+        ? gunzipSync(await fs.promises.readFile(compressed.file), { maxOutputLength: operation.bytes + 1 })
+        : await fs.promises.readFile(path.join(candidate, ...operation.key.split('/')));
+      if (raw.length !== operation.bytes || hash('sha256', raw) !== operation.sha256) {
+        throw new Error(`Candidate object changed: ${operation.key}`);
+      }
+      const bytes = await client.putObject(config.publicBucket, operation, raw);
+      uploadedBytes += bytes;
+    });
+    if (descriptor.mode !== 'daily' || !descriptor.portable) {
+      value = { ...value, pending: { ...pending, next: index + 1 } };
+      etag = await putPointer(client, config, value, etag, 'checkpoint');
     }
-    value = { ...value, pending: { ...pending, next: index + 1 } };
-    etag = await putPointer(client, config, value, etag, 'checkpoint');
   }
   const current = { releaseId: descriptor.releaseId, candidateId: pending.id, commit: descriptor.commit, day: descriptor.day,
     ...(descriptor.portable && { portable: descriptor.portable.head }) };
-  const completed = { version: 1, current, previous: value.current, pending: null };
-  await putPointer(client, config, completed, etag, 'commit');
-  return uploadedBytes;
+  const completed = { version: 1, current, pending: null };
+  if (ordered.at(-1)?.phase === 4) completed.retiring = true;
+  etag = await putPointer(client, config, completed, etag, 'commit');
+  let cleaned;
+  if (descriptor.portable) {
+    try { cleaned = await cleanPortable({ client, bucket: config.stateBucket, readPointer: () => getState(client, config), id: pending.id, descriptor }); }
+    catch (error) { console.warn('Portable R2 cleanup deferred:', error.code ?? error.name); }
+  }
+  await finishRetirement(client, config, { value: completed, etag }, descriptor);
+  return { uploadedBytes, cleaned };
 }
 
 function previousRelease(current, descriptor) {
@@ -230,7 +263,7 @@ function requireLocal(file, expected, directory = false) {
   }
 }
 
-async function checkPortableRecovery(client, config, id, descriptor, source, state, manifest) {
+async function checkPortableRecovery(client, descriptor, source, state, manifest) {
   const { portable } = descriptor;
   if (!portable) return;
   const head = { sample: manifest.sample, sourcePublications: manifest.sourcePublications, referenceDate: manifest.referenceDate };
@@ -240,11 +273,7 @@ async function checkPortableRecovery(client, config, id, descriptor, source, sta
     || jsonHash(head) !== jsonHash(portable.head) || jsonHash(expectedState) !== jsonHash(portable.state)) {
     throw new Error('Registered portable baseline differs from the local full candidate');
   }
-  const references = { version: 1, mode: descriptor.mode, baseCandidateId: descriptor.baseCandidateId,
-    source: portable.parts.map(part => part.key), output: [] };
-  const ref = await client.getJson(config.stateBucket, `cd-release/portable/refs/${id}.json`);
-  if (!ref || jsonHash(ref.value) !== jsonHash(references)) throw new Error('Registered portable references are missing or differ');
-  const missing = new Set(references.source);
+  const missing = new Set(portable.parts.map(part => part.key));
   for await (const key of client.listPortableKeys()) missing.delete(key);
   if (missing.size) throw new Error('A registered portable source bundle is missing');
   const root = fs.realpathSync(source);
@@ -270,7 +299,7 @@ async function checkPortableRecovery(client, config, id, descriptor, source, sta
   }
 }
 
-async function verifyFullRecovery({ client, config, descriptor, id, current, store, scratch, fingerprint, platform }) {
+async function verifyFullRecovery({ client, config, descriptor, current, store, scratch, fingerprint, platform }) {
   const ownerPlatform = descriptor.runnerPlatform ?? 'darwin';
   if (platform !== ownerPlatform) {
     throw new Error(`A registered full candidate requires its owning ${ownerPlatform === 'win32' ? 'Windows' : 'Mac'} runner`);
@@ -315,7 +344,7 @@ async function verifyFullRecovery({ client, config, descriptor, id, current, sto
     throw new Error('Frozen full candidate day, snapshot or commit differs from its registration');
   }
   const baseline = previousRelease(current, await checkActiveInventory(client, config, current));
-  await checkPortableRecovery(client, config, id, descriptor, source, state, manifest);
+  await checkPortableRecovery(client, descriptor, source, state, manifest);
   let plan;
   try { plan = await planRelease({ candidate: output, previous: baseline }); }
   catch { throw new Error('Owning runner could not verify the full candidate output'); }
@@ -340,9 +369,13 @@ async function adoptLocal(store, descriptor) {
   return result;
 }
 
-async function deploy(options, { client, config, build = buildRelease, now = Date.now,
+async function deploy(options, { client, config, build = buildRelease,
   platform = process.platform, fingerprint = committedFingerprint } = {}) {
   const { mode, store, candidateId, commit, concurrency = 24, day, input, pointerOnly } = options;
+  let repair = dailyRange(options);
+  if (repair && (mode !== 'daily' || day !== undefined || input !== undefined)) {
+    throw new Error('Use --date or --from [--to] only with a daily DB build');
+  }
   if (input !== undefined && (mode !== 'daily' || !valid(daySyntax, day) || !path.isAbsolute(input))) {
     throw new Error('A refreshed input requires daily mode, an explicit business day, and an absolute input path');
   }
@@ -369,7 +402,16 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
     await checkActiveInventory(client, config, entry.value.current);
     const pendingMode = entry.value.pending && (entry.value.pending.mode
       ?? (await getDescriptor(client, config, entry.value.pending.id)).mode);
-    return { mode, ...entry.value, pendingMode, buckets, readable: true };
+    const fullCandidates = [];
+    for await (const key of client.listPortableKeys('cd-release/candidates/')) {
+      const id = /^cd-release\/candidates\/([a-f0-9]{64})\.json$/.exec(key)?.[1];
+      if (!id || id === entry.value.current?.candidateId) continue;
+      const candidate = await getDescriptor(client, config, id);
+      if (candidate.mode === 'full' && candidate.baseCandidateId === (entry.value.current?.candidateId ?? null)) {
+        fullCandidates.push({ candidateId: id, run: candidate.run });
+      }
+    }
+    return { mode, ...entry.value, pendingMode, fullCandidates, buckets, readable: true };
   }
   if (mode === 'provision') {
     const unlock = acquireStoreLock(store, 'r2-operation');
@@ -387,6 +429,7 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
   function scratch() { return temporary ??= fs.mkdtempSync(path.join(store, 'portable-')); }
   try {
     let entry = await getState(client, config);
+    if (entry.value.retiring) entry = await finishRetirement(client, config, entry);
     const current = entry.value.current;
     if (input !== undefined) {
       if (!current?.portable || entry.value.pending) {
@@ -401,13 +444,22 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
         throw new Error('Refreshed input must contain a complete official publication for the requested business day');
       }
     }
-    const retryDaily = mode === 'daily' && entry.value.pending?.mode === 'daily';
+    const pending = entry.value.pending;
+    const rebuild = pending && (mode === 'full' || (mode === 'daily' && pending.mode === 'daily'));
+    const interrupted = rebuild ? await getDescriptor(client, config, pending.id) : null;
+    if (interrupted && (interrupted.baseCandidateId !== (current?.candidateId ?? null)
+      || interrupted.base !== (current?.releaseId ?? null))) throw new Error('Interrupted release base changed');
+    if (mode === 'daily' && interrupted?.repair) {
+      const retry = dailyRange(interrupted.repair);
+      if (repair && JSON.stringify(repair) !== JSON.stringify(retry)) throw new Error('Retry the interrupted daily first without date arguments');
+      repair = retry;
+    }
     const targetedResume = mode === 'resume' && candidateId !== undefined;
     if (targetedResume && !valid(digest, candidateId)) throw new Error('Invalid candidate ID');
     if (targetedResume && entry.value.pending && entry.value.pending.id !== candidateId) {
       throw new Error('A different R2 candidate is pending');
     }
-    if (entry.value.pending && !retryDaily && !['resume', 'promote'].includes(mode)) {
+    if (pending && !rebuild && !['resume', 'promote'].includes(mode)) {
       throw new Error('Resume the interrupted R2 release before starting another');
     }
     if (targetedResume && !entry.value.pending && current?.candidateId === candidateId) {
@@ -424,9 +476,9 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
       return { mode, releaseId: current.releaseId, ...plannedCounts([]) };
     }
     const base = current?.releaseId ?? null;
-    let descriptor, id;
-    if (retryDaily || mode === 'resume' || mode === 'promote') {
-      id = retryDaily || (mode === 'resume' && !targetedResume) ? entry.value.pending?.id : candidateId;
+    let descriptor, id, compressedHtml, daily;
+    if (mode === 'resume' || mode === 'promote') {
+      id = (mode === 'resume' && !targetedResume) ? entry.value.pending?.id : candidateId;
       if (entry.value.pending && entry.value.pending.id !== id) throw new Error('A different R2 candidate is pending');
       descriptor = await getDescriptor(client, config, id);
       if (mode === 'promote' && descriptor.mode !== 'verify') throw new Error('Only an independent review candidate can be promoted');
@@ -443,6 +495,7 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
         const source = path.join(scratch(), 'source');
         writeJson(path.join(source, 'manifest.json'), current.portable);
         buildOptions = { previousRelease: { releaseId: base }, previousState: { source }, portable: {
+          interruptedKeys: interrupted && new Set(interrupted.operations.map(row => row.key)),
           async restoreSource() {
             baselineDescriptor = await checkActiveInventory(client, config, current);
             baseline = previousRelease(current, baselineDescriptor);
@@ -460,33 +513,33 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
         if (mode !== 'daily') buildOptions = { previousRelease: baseline, previousState: null };
       }
       const report = await build({ store, daily: mode === 'daily', candidateOnly: true, clean: mode === 'verify',
-        independent: mode === 'verify', day: targetDay, ...(input !== undefined && { input }), ...buildOptions });
+        independent: mode === 'verify', day: targetDay, ...(input !== undefined && { input }), ...repair, ...buildOptions });
       if (report.requiresFull) return { mode, requiresFull: true, reason: report.reason, ...plannedCounts([]) };
+      if (report.unchanged && (interrupted || (repair && !report.daily))) throw new Error('The requested daily could not be rebuilt');
       if (report.unchanged) return { mode, releaseId: base, day: current?.day,
-        reason: report.reason, ...(report.key && { publicationKey: report.key }), ...plannedCounts([]) };
+        reason: report.reason, ...(report.daily && { daily: report.daily }), ...(report.key && { publicationKey: report.key }), ...plannedCounts([]) };
       if (!daySyntax.test(report.day)) throw new Error('R2 publication requires a valid frozen business day');
-      const plan = report.plan ?? await planRelease({ candidate: report.output, root: store, previous: baseline });
+      const plan = report.plan ?? await planRelease({ candidate: report.output, root: store, previous: baseline, retainPrevious: false });
       const diff = compareActive(baseline?.inventory, plan.inventory);
       if (mode === 'verify' && !diff.changed.length && !diff.removed.length) {
         markReleaseRun(report.run, store, 'unchanged');
         try { cleanReleaseRuns({ store }); } catch (error) { console.warn('Local release cleanup deferred:', error.code ?? error.name); }
         return { mode, equal: true, releaseId: base, ...plannedCounts([]) };
       }
-      const operations = mode === 'daily' ? plan.operations : fullOperations(plan);
+      daily = report.daily;
+      compressedHtml = report.compressedHtml;
+      const operations = reconcilePending(mode === 'daily' ? plan.operations : fullOperations(plan), plan.inventory, interrupted);
       descriptor = { version: 1, mode, run: path.basename(report.run), base, baseCandidateId: entry.value.current?.candidateId ?? null,
         releaseId: plan.releaseId, commit,
-        day: report.day, inventory: plan.inventory, operations,
+        day: report.day, inventory: plan.inventory, operations, ...(repair && { repair }),
         ...(mode === 'full' && platform === 'win32' && { runnerPlatform: platform }) };
-      if (mode === 'daily' && !operations.length) return { mode, releaseId: base, ...plannedCounts([]) };
+      if (mode === 'daily' && !operations.length && !report.state) return { mode, releaseId: base, ...plannedCounts([]) };
       if (report.state) {
         descriptor.portable = await archiveSource({ client, state: report.state, run: descriptor.run, temporary: scratch(),
-          previous: baselineDescriptor?.portable, parallel: bounded });
-        if (mode === 'daily') descriptor.portable.output = await archiveOutput({ client, ordered: batches(operations),
-          root: report.output, run: descriptor.run, temporary, parallel: bounded, compressedHtml: report.compressedHtml });
+          previous: mode === 'full' ? undefined : baselineDescriptor?.portable, parallel: bounded });
       } else if (current?.portable) throw new Error('Candidate has no portable daily baseline');
       id = await register(client, config, descriptor);
       console.log('R2 candidate registered:', id);
-      if (descriptor.portable) await registerPortableReferences(client, config.stateBucket, id, descriptor);
       if (mode === 'verify') return { mode, equal: false, candidateId: id, releaseId: plan.releaseId,
         changedKeys: diff.changed.length, removedKeys: diff.removed.length, ...plannedCounts([]), promotion: plannedCounts(operations) };
     }
@@ -497,25 +550,22 @@ async function deploy(options, { client, config, build = buildRelease, now = Dat
       throw new Error('A registered full candidate requires its owning Windows runner');
     }
     if (targetedResume && !entry.value.pending) {
-      await verifyFullRecovery({ client, config, descriptor, id, current, store, scratch, fingerprint, platform });
+      await verifyFullRecovery({ client, config, descriptor, current, store, scratch, fingerprint, platform });
     }
     const localCandidate = path.join(RUNS, descriptor.run, 'out');
     const candidate = fs.existsSync(path.join(localCandidate, 'index.html')) ? localCandidate : null;
-    if (!candidate && !descriptor.portable?.output) throw new Error('Candidate unavailable on this runner; restore its dedicated release storage');
-    if (!entry.value.pending) {
-      const value = { ...entry.value, pending: { id, base, next: 0, mode: descriptor.mode,
+    if (mode === 'resume' && descriptor.mode === 'daily' && descriptor.portable) throw new Error('Run daily again to rebuild the interrupted update');
+    if (!candidate && !compressedHtml?.has('index.html')) throw new Error('Candidate unavailable on this runner; start a new full build');
+    if (!pending || rebuild) {
+      const value = { version: 1, current, pending: { id, base, next: 0, mode: descriptor.mode,
         ...(descriptor.portable && { portable: true }) } };
       entry = { value, etag: await putPointer(client, config, value, entry.etag, 'claim') };
     }
-    const uploadedBytes = await executePending({ client, config, entry, descriptor, candidate, temporary: candidate ? undefined : scratch(), concurrency });
+    const { uploadedBytes, cleaned } = await executePending({ client, config, entry, descriptor, candidate: candidate ?? localCandidate, compressedHtml, concurrency });
     if (!descriptor.portable) await adoptLocal(store, descriptor);
     else if (fs.existsSync(localCandidate)) markReleaseRun(path.dirname(localCandidate), store, 'published');
-    if (descriptor.portable) {
-      try { await cleanPortable({ client, bucket: config.stateBucket, readPointer: () => getState(client, config), parallel: bounded, now: now() }); }
-      catch (error) { console.warn('Portable R2 cleanup deferred:', error.code ?? error.name); }
-    }
     try { cleanReleaseRuns({ store }); } catch (error) { console.warn('Local release cleanup deferred:', error.code ?? error.name); }
-    return { mode, candidateId: id, releaseId: descriptor.releaseId, day: descriptor.day, ...plannedCounts(descriptor.operations), uploadedBytes };
+    return { mode, candidateId: id, releaseId: descriptor.releaseId, day: descriptor.day, ...plannedCounts(descriptor.operations), uploadedBytes, cleaned, daily };
   } finally {
     try { if (temporary) fs.rmSync(temporary, { recursive: true, force: true }); }
     finally { unlock(); }
@@ -553,6 +603,7 @@ function githubSummary(report) {
     `- 후보: ${report.candidateId ?? '—'}`, `- 공개 PUT 계획: ${report.putKeys ?? 0}개 (원문 ${report.putBytes ?? 0} bytes)`,
     `- 이번 실행의 공개 PUT 본문: ${report.uploadedBytes ?? 0} bytes`,
     `- 철회: ${report.deleteKeys ?? 0}`,
+    ...(report.daily ? ['- 반영한 기간 ' + report.daily.ranges.map(r => r.from + ' ~ ' + r.to).join(', ') + ' (' + report.daily.tradingDays + '거래일)'] : []),
     ...(report.mode === 'daily' && report.reason && !report.requiresFull
       ? [`- 유지한 공개일: ${report.day} (${report.reason}${report.publicationKey ? ', ' + report.publicationKey : ''})`] : []),
     ...(report.equal === false ? [`- 변경 ${report.changedKeys}, 제거 ${report.removedKeys}. 후보 ID로 promote를 실행해 검수본을 게시합니다.`] : []),
@@ -563,12 +614,13 @@ function githubSummary(report) {
 if (require.main === module) {
   Promise.resolve().then(async () => {
     const { values } = parseArgs({ options: { mode: { type: 'string' }, store: { type: 'string' }, day: { type: 'string' },
+      date: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' },
       'candidate-id': { type: 'string' }, 'pointer-only': { type: 'boolean' }, input: { type: 'string' } } });
     if (!['full', 'daily', 'verify', 'promote', 'resume', 'status', 'provision', 'smoke'].includes(values.mode)) {
       throw new Error('Choose --mode full, daily, verify, promote, resume, status, provision or smoke');
     }
     if (values['pointer-only'] && (values.mode !== 'status' || values.day !== undefined || values['candidate-id'] !== undefined
-      || values.input !== undefined)) {
+      || values.input !== undefined || values.date !== undefined || values.from !== undefined || values.to !== undefined)) {
       throw new Error('--pointer-only is only for release status without a day or candidate');
     }
     if (!process.env.STATIC_RELEASE_HOME) throw new Error('Set STATIC_RELEASE_HOME to the dedicated persistent runner directory');
@@ -580,6 +632,7 @@ if (require.main === module) {
     if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 64) throw new Error('R2_PUT_CONCURRENCY must be between 1 and 64');
     const result = await deploy({ mode: values.mode, store: path.resolve(values.store ?? path.join(STAGE, 'r2-local-release')),
       commit, concurrency, candidateId: values['candidate-id'],
+      date: values.date, from: values.from, to: values.to,
       day: values.day, input: values.input, pointerOnly: values['pointer-only'] }, { client, config, build });
     if (values.mode === 'status' && result.readable && process.env.GITHUB_OUTPUT) {
       fs.appendFileSync(process.env.GITHUB_OUTPUT, `release_commit=${result.current?.commit ?? ''}\nrelease_day=${result.current?.day ?? ''}\n` +
@@ -590,9 +643,9 @@ if (require.main === module) {
     if (values.mode === 'status') {
       console.log(JSON.stringify({ mode: 'status', ...(values['pointer-only'] && { pointerOnly: true }), buckets: result.buckets,
         ...(result.readable ? { activeRelease: Boolean(result.current), releaseId: result.current?.releaseId ?? null,
-          releaseCommit: result.current?.commit ?? null, activePortable: Boolean(result.current?.portable),
+          releaseCommit: result.current?.commit ?? null, releaseDay: result.current?.day ?? null, activePortable: Boolean(result.current?.portable),
           interruptedRelease: Boolean(result.pending), pendingMode: modes.includes(result.pendingMode) ? result.pendingMode : null,
-          pendingNext: result.pending?.next ?? null } : {}),
+          pendingNext: result.pending?.next ?? null, fullCandidates: result.fullCandidates } : {}),
         publicOrigin: config.origin.href }));
       if (!result.readable) process.exitCode = 1;
     } else if (values.mode === 'provision') {

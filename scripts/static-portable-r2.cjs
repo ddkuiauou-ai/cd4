@@ -12,11 +12,8 @@ const digest = /^[a-f0-9]{64}$/;
 const sourceObject = /^cd-release\/portable\/source\/release-[a-zA-Z0-9]+\/([a-f0-9]{64})\.gz$/;
 const outputObject = /^cd-release\/portable\/output\/release-[a-zA-Z0-9]+\/[a-f0-9]{64}\.gz$/;
 const referenceObject = /^cd-release\/portable\/refs\/([a-f0-9]{64})\.json$/;
-const referenceKey = id => `${PREFIX}/refs/${id}.json`;
-const CLEANUP = `${PREFIX}/cleanup.json`;
+const candidateObject = /^cd-release\/candidates\/[a-f0-9]{64}\.json$/;
 const runName = /^release-[A-Za-z0-9]+$/;
-// A reader can keep using a previously current baseline until its job timeout.
-const CLEANUP_GRACE = 12 * 60 * 60 * 1000;
 const sourceMetadata = ['manifest.json', 'identities.json', 'companies.json', 'company-assets.json'];
 const isSecurityFile = key => /^data\/security\/[^/]+\.json(?:\.gz)?$/.test(key);
 const isHistoryFile = key => /^data\/security-history\/[0-9a-f-]+\.(archive|current)\.json(?:\.gz)?$/.test(key);
@@ -44,15 +41,13 @@ function groups(files) {
   return result;
 }
 
-async function bundle(client, kind, root, temporary, files, compressedHtml) {
+async function bundle(client, kind, root, temporary, files) {
   const filename = path.join(temporary, randomUUID() + '.gz');
   async function* contents() {
     for (const { key, bytes, sha256: hash } of files) {
       const actual = createHash('sha256');
       let length = 0;
-      const compressed = compressedHtml?.get(key);
-      const stream = fs.createReadStream(compressed ? compressed.file : path.join(root, key));
-      for await (const chunk of compressed ? stream.compose(createGunzip()) : stream) {
+      for await (const chunk of fs.createReadStream(path.join(root, key))) {
         length += chunk.length;
         if (length > bytes) throw new Error('A candidate file changed while building its private bundle');
         actual.update(chunk);
@@ -70,15 +65,15 @@ async function bundle(client, kind, root, temporary, files, compressedHtml) {
   } finally { fs.rmSync(filename, { force: true }); }
 }
 
-async function restoreBundle(client, kind, root, temporary, bundle) {
+async function restoreBundle(client, root, temporary, bundle) {
   const { key, bytes, sha256: hash, files } = bundle;
-  const expectedKey = kind === 'source' ? sourceObject.exec(key)?.[1] === hash : key === `${PREFIX}/${kind}/${hash}.gz`;
+  const expectedKey = sourceObject.exec(key)?.[1] === hash;
   if (!digest.test(hash) || !expectedKey || !Number.isSafeInteger(bytes) || bytes <= 0
       || !Array.isArray(files) || !files.length) throw new Error('Invalid portable R2 bundle');
   for (const file of files) {
     relativeFile(file.key);
     if (!Number.isSafeInteger(file.bytes) || file.bytes < 0 || !digest.test(file.sha256)) throw new Error('Invalid portable R2 file');
-    if (kind === 'source' && !sourceMetadata.includes(file.key) && !isSecurityFile(file.key) && !isHistoryFile(file.key)) {
+    if (!sourceMetadata.includes(file.key) && !isSecurityFile(file.key) && !isHistoryFile(file.key)) {
       throw new Error('Unexpected portable source entry');
     }
   }
@@ -173,98 +168,33 @@ async function restoreSource({ client, checkpoint, source, temporary, parallel }
   if (checkpoint?.version !== 1 || !checkpoint.state || !Array.isArray(checkpoint.parts)) {
     throw new Error('Invalid portable daily baseline');
   }
-  await parallel(checkpoint.parts, 4, part => restoreBundle(client, 'source', source, temporary, part));
+  await parallel(checkpoint.parts, 4, part => restoreBundle(client, source, temporary, part));
   const manifest = readJson(path.join(source, 'manifest.json'));
   if (JSON.stringify(portableHead(manifest)) !== JSON.stringify(checkpoint.head)) throw new Error('Portable publication head changed');
   return { ...checkpoint.state, source };
 }
 
-async function archiveOutput({ client, ordered, root, run, temporary, parallel, compressedHtml }) {
-  const result = new Array(ordered.length);
-  await parallel(ordered.map((batch, index) => ({ ...batch, index })), 4, async ({ operations, index }) => {
-    const files = operations.filter(operation => operation.action === 'put').map(({ key, bytes, sha256 }) => {
-      const compressed = compressedHtml?.get(key);
-      const actual = compressed ?? describe(root, key);
-      if (actual.bytes !== bytes || actual.sha256 !== sha256) throw new Error(`Candidate object changed: ${key}`);
-      if (compressed && (!relativeFile(key).endsWith('.html') || !fs.lstatSync(compressed.file).isFile())) {
-        throw new Error(`Invalid compressed candidate object: ${key}`);
-      }
-      return { key, bytes, sha256 };
-    });
-    result[index] = [];
-    for (const part of groups(files)) result[index].push(await bundle(client, `output/${run}`, root, temporary, part, compressedHtml));
-  });
-  return result;
-}
-
-async function restoreOutput({ client, parts, operations, root, run, temporary }) {
-  const expected = operations.filter(operation => operation.action === 'put').map(({ key, bytes, sha256 }) => ({ key, bytes, sha256 }));
-  if (!Array.isArray(parts) || JSON.stringify(parts.flatMap(part => part.files)) !== JSON.stringify(expected)) {
-    throw new Error('Portable R2 output differs from its pending batch');
-  }
-  for (const part of parts) await restoreBundle(client, `output/${run}`, root, temporary, part);
-}
-
-async function registerPortableReferences(client, bucket, id, descriptor) {
-  const key = referenceKey(id);
-  const value = { version: 1, mode: descriptor.mode, baseCandidateId: descriptor.baseCandidateId,
-    source: descriptor.portable.parts.map(part => part.key),
-    output: (descriptor.portable.output ?? []).flat().map(part => part.key) };
-  try { await client.putJson(bucket, key, value); }
-  catch (error) {
-    if (error.code !== 'R2_CONFLICT') throw error;
-    if (JSON.stringify((await client.getJson(bucket, key))?.value) !== JSON.stringify(value)) {
-      throw new Error('Portable R2 candidate references differ');
-    }
-  }
-}
-
-async function cleanPortable({ client, bucket, readPointer, parallel, now = Date.now() }) {
+// Sweep only the CD deployment namespace after a successful switch. A source bundle
+// can be much older than the current release. Its exact key, not its age, governs reuse.
+async function cleanPortable({ client, bucket, readPointer, id, descriptor }) {
   const pointer = await readPointer();
-  const { current, previous, pending } = pointer.value;
-  const protectedIds = new Set([current?.portable && current.candidateId, previous?.portable && previous.candidateId,
-    pending?.portable && pending.id].filter(Boolean));
-  const [previousMarks, listing] = await Promise.all([
-    client.getJson(bucket, CLEANUP),
-    (async () => {
-      const refs = new Map(), keys = new Set();
-      for await (const key of client.listPortableKeys()) {
-        const id = referenceObject.exec(key)?.[1];
-        if (id) refs.set(id, key);
-        if (id || sourceObject.test(key) || outputObject.test(key)) keys.add(key);
-      }
-      return { refs, keys };
-    })(),
-  ]);
-  for (const id of protectedIds) if (!listing.refs.has(id)) throw new Error('A live portable R2 reference is missing');
-  const keep = new Set();
-  await parallel([...listing.refs], 8, async ([id, key]) => {
-    const ref = (await client.getJson(bucket, key))?.value;
-    if (!ref || ref.version !== 1 || !Array.isArray(ref.source) || !ref.source.every(part => sourceObject.test(part))
-      || !Array.isArray(ref.output) || !ref.output.every(part => outputObject.test(part))) {
-      throw new Error('Invalid portable R2 candidate references');
-    }
-    const eligibleReview = ref.mode === 'verify' && ref.baseCandidateId === current?.candidateId;
-    if (protectedIds.has(id) || eligibleReview) {
-      keep.add(key);
-      for (const part of ref.source) keep.add(part);
-      if (pending?.id === id) for (const part of ref.output) keep.add(part);
-    }
-  });
-  const oldMarks = previousMarks?.value;
-  if (oldMarks && (oldMarks.version !== 1 || typeof oldMarks.keys !== 'object' || !oldMarks.keys)) {
-    throw new Error('Invalid portable R2 cleanup state');
+  if (pointer.value.pending || pointer.value.current?.candidateId !== id) return 0;
+  const keep = new Set(['cd-release/candidates/' + id + '.json']);
+  for (const part of descriptor.portable.parts) {
+    if (sourceObject.exec(part.key)?.[1] !== part.sha256) throw new Error('Invalid active source key');
+    keep.add(part.key);
   }
-  const grace = {}, obsolete = [];
-  for (const key of listing.keys) {
-    if (keep.has(key)) continue;
-    const marked = oldMarks?.keys[key];
-    if (Number.isSafeInteger(marked) && now - marked >= CLEANUP_GRACE) obsolete.push(key);
-    else grace[key] = Number.isSafeInteger(marked) && marked <= now ? marked : now;
+  if (!descriptor.portable.parts.length || !pointer.etag) throw new Error('Missing active R2 baseline');
+  const missing = new Set(keep), obsolete = [];
+  for await (const key of client.listPortableKeys('cd-release/')) {
+    if (keep.has(key)) { missing.delete(key); continue; }
+    if (candidateObject.test(key) || referenceObject.test(key) || sourceObject.test(key)
+      || outputObject.test(key) || key === PREFIX + '/cleanup.json') obsolete.push(key);
   }
-  if (obsolete.length && (await readPointer()).etag !== pointer.etag) return;
+  if (missing.size) throw new Error('Incomplete active R2 listing');
+  if (obsolete.length && (await readPointer()).etag !== pointer.etag) return 0;
   for (let offset = 0; offset < obsolete.length; offset += 1000) await client.deleteKeys(bucket, obsolete.slice(offset, offset + 1000));
-  if (previousMarks || Object.keys(grace).length) await client.putJson(bucket, CLEANUP, { version: 1, keys: grace }, previousMarks?.etag);
+  return obsolete.length;
 }
 
-module.exports = { archiveSource, restoreSource, archiveOutput, restoreOutput, registerPortableReferences, cleanPortable };
+module.exports = { archiveSource, restoreSource, cleanPortable };

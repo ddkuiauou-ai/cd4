@@ -244,11 +244,11 @@ function createR2Client(config, { request = fetch, now = () => new Date(), pause
     if (length !== bytes || digest.digest('hex') !== sha256) throw new Error('R2 private bundle digest mismatch');
   }
 
-  async function* listPortableKeys() {
+  async function* listPortableKeys(prefix = 'cd-release/portable/') {
     let continuation;
     do {
       const response = await call('GET', config.stateBucket, '', { query: { 'list-type': '2', 'encoding-type': 'url',
-        prefix: 'cd-release/portable/', ...(continuation ? { 'continuation-token': continuation } : {}) } });
+        prefix, ...(continuation ? { 'continuation-token': continuation } : {}) } });
       if (!response.ok) throw new Error('R2 private bundle listing failed');
       const xml = await response.text();
       if (!/<(?:\w+:)?ListBucketResult(?:\s|>)/.test(xml)) throw new Error('Invalid R2 private bundle listing');

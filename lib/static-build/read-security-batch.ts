@@ -58,8 +58,8 @@ type HistorySources = {
   metrics: Awaited<ReturnType<typeof readStaticMetricRows>>;
 };
 
-/** Fetch only the new day's observations independently of the history decode batch size. */
-export async function readDailyHistorySources(tx: ReadDatabase, ids: string[], day: string) {
+/** The optional correction precedes the new trading days. Both windows are inclusive and disjoint. */
+export async function readDailyHistorySources(tx: ReadDatabase, ids: string[], ranges: { from: string; to: string }[]) {
   const grouped = {
     prices: new Map<string, HistorySources['prices']>(),
     marketcaps: new Map<string, HistorySources['marketcaps']>(),
@@ -70,19 +70,21 @@ export async function readDailyHistorySources(tx: ReadDatabase, ids: string[], d
   const queryBatchSize = 10_000;
   function group<Row extends { securityId: string | null }>(records: Row[], destination: Map<string, Row[]>) {
     for (const [id, rows] of Map.groupBy(records, row => row.securityId)) {
-      if (id !== null) destination.set(id, rows);
+      if (id !== null) destination.set(id, (destination.get(id) ?? []).concat(rows));
     }
   }
   for (let offset = 0; offset < uniqueIds.length; offset += queryBatchSize) {
     const batch = uniqueIds.slice(offset, offset + queryBatchSize);
-    const [prices, marketcaps, metrics] = await Promise.all([
-      readStaticPriceRows(tx, batch, day, day),
-      readStaticMarketcapRows(tx, batch, day, day),
-      readStaticMetricRows(tx, batch, day, day),
-    ]);
-    group(prices, grouped.prices);
-    group(marketcaps, grouped.marketcaps);
-    group(metrics, grouped.metrics);
+    for (const { from, to } of ranges) {
+      const [prices, marketcaps, metrics] = await Promise.all([
+        readStaticPriceRows(tx, batch, from, to),
+        readStaticMarketcapRows(tx, batch, from, to),
+        readStaticMetricRows(tx, batch, from, to),
+      ]);
+      group(prices, grouped.prices);
+      group(marketcaps, grouped.marketcaps);
+      group(metrics, grouped.metrics);
+    }
   }
   return grouped;
 }
@@ -117,7 +119,7 @@ export async function readObservedMarketDays(tx: ReadDatabase, from: string, thr
   const rows = await tx.execute<{ day: string }>(sql`
     SELECT DISTINCT to_char(date AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD') AS day
     FROM price
-    WHERE date > ${lower!.toISOString()}::timestamptz AND date <= ${upper!.toISOString()}::timestamptz
+    WHERE date >= ${lower!.toISOString()}::timestamptz AND date <= ${upper!.toISOString()}::timestamptz
       AND exchange IN ('KOSPI', 'KOSDAQ', 'KONEX') AND close > 0 ORDER BY day
   `);
   return rows.map(row => row.day);

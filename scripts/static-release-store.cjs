@@ -143,7 +143,7 @@ async function forEachCandidateFile(directory, keys, visit) {
   }
 }
 
-async function planRelease({ candidate, root, previous = readRelease(root), retained = new Map(), previousDocuments, compressedHtml }) {
+async function planRelease({ candidate, root, previous = readRelease(root), retainPrevious = Boolean(root), retained = new Map(), previousDocuments, compressedHtml }) {
   const input = fs.realpathSync(candidate);
   const objects = new Map();
   const sources = new Map();
@@ -205,11 +205,11 @@ async function planRelease({ candidate, root, previous = readRelease(root), reta
   }
   const activeKeys = [...objects.keys()].sort(order);
   const activeDigest = jsonHash(activeKeys.map(key => objects.get(key)));
-  if (previous?.activeDigest === activeDigest) {
+  if (retainPrevious && previous?.activeDigest === activeDigest) {
     return { inventory: previous.inventory, releaseId: previous.releaseId, sources, documents, operations: [], rollbackOperations: [] };
   }
   for (const [key, object] of previous?.objects ?? []) {
-    if (!objects.has(key) && preserve(key) && (marketDate(key) || previous.active.has(key) || dependencies.has(key))) {
+    if (!objects.has(key) && preserve(key) && (marketDate(key) || (retainPrevious && previous.active.has(key)) || dependencies.has(key))) {
       objects.set(key, object);
     }
   }

@@ -23,7 +23,7 @@
    ```
 
 2. 러너가 작업을 기다리는 상태가 되면 운영 Actions에서 Windows 풀을 선택한다. 워크플로는 GitHub Secrets의 DB·R2 설정과 CA 변수를 쓰며, Windows의 전용 빌드 홈에 후보를 보관한다. Node는 `.nvmrc`를 따르고 pnpm과 cwRsync는 `CD4_WINDOWS_TOOLS`에서 읽는다.
-3. 작업이 중단된 뒤 이어갈 때는 같은 PC에 같은 빌드 홈으로 러너를 연결하고 `mode=resume`, `full_runner=windows`를 선택한다. 첫 체크포인트 전에 멈췄다면 `status`에서 확인한 `candidate_id`도 입력한다.
+3. 중단된 작업은 새 `full`로 교체할 수 있다. 기존 전체 후보를 이어갈 때만 같은 PC에 같은 빌드 홈으로 러너를 연결하고 `mode=resume`, `full_runner=windows`를 선택한다. 등록 직후 게시 시작 전에 멈췄다면 `status`의 `fullCandidates` 또는 실행 로그의 `R2 candidate registered`에서 확인한 ID를 `candidate_id`에 입력한다. 데일리는 [날짜 정정과 재실행 절차](static-export.md#누락일과-날짜-정정)를 따른다.
 
 Windows에서는 Next 출력 폴더로 향하는 파일 핸들이 잠시 남아 있을 수 있다. 후보 위치로 옮기는 중 `EPERM`, `EACCES`, `EBUSY`가 발생하면 최대 60초 동안 재시도한다.
 
